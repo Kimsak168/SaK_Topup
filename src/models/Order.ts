@@ -399,7 +399,7 @@ function dispatchTelegramEvents() {
   }
 }
 
-OrderSchema.post("init", function (doc: any) {
+OrderSchema.post("init", function (doc: IOrder) {
   doc.$locals = doc.$locals || {};
   doc.$locals.notificationSnapshot = {
     paymentStatus: doc.paymentStatus,
@@ -409,7 +409,7 @@ OrderSchema.post("init", function (doc: any) {
 });
 
 OrderSchema.pre("save", async function () {
-  const orderDoc = this as any;
+  const orderDoc = this as IOrder;
   if (orderDoc.isNew) {
     orderDoc.telegramNotifications.push(...createOrderStatusEvents({}, orderDoc.toObject() as unknown as Record<string, unknown>));
     return;
@@ -478,7 +478,7 @@ OrderSchema.pre(["findOneAndUpdate", "updateOne"], async function () {
   query.setUpdate(updateRecord);
 });
 
-OrderSchema.post("save", async function (order: any) {
+OrderSchema.post("save", async function (order: IOrder) {
   order.$where = {};
   order.$locals = order.$locals || {};
   order.$locals.notificationSnapshot = {
@@ -490,8 +490,8 @@ OrderSchema.post("save", async function (order: any) {
   }
 });
 
-OrderSchema.post("findOneAndUpdate", async function (order: any) {
-  const update = (this as any).getUpdate() as Record<string, unknown> | null;
+OrderSchema.post("findOneAndUpdate", async function (order: IOrder | null) {
+  const update = this.getUpdate() as Record<string, unknown> | null;
   if (order?.orderNumber && update?.$inc && "notificationRevision" in (update.$inc as object)) {
     dispatchTelegramEvents();
   }

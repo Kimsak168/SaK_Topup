@@ -39,11 +39,7 @@ async function notifyManualFulfillmentNeeded(order: IOrder, rawReason: string): 
     });
 
     if (!res?.ok) {
-      if (typeof (Order as any).updateOne === "function") {
-        await (Order as any).updateOne({ _id: order._id }, { $unset: { manualAlertSentAt: "" } }).catch(() => {});
-      } else if (typeof (Order as any).findOneAndUpdate === "function") {
-        await (Order as any).findOneAndUpdate({ _id: order._id }, { $unset: { manualAlertSentAt: "" } }).catch(() => {});
-      }
+      await Order.updateOne({ _id: order._id }, { $unset: { manualAlertSentAt: "" } }).catch(() => {});
     }
   } catch (err) {
     console.error(`[ManualFulfillmentAlert] Error claiming manual alert for ${order.orderNumber}:`, err);

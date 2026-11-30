@@ -1,3 +1,4 @@
+/* eslint @typescript-eslint/no-require-imports: off */
 // Local fixtures only. Payment envelopes follow the supplier's public example;
 // game responses exercise the existing adapter shape (the public spec omits it).
 const http = require("node:http");

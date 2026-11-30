@@ -1,5 +1,5 @@
 export interface CronLogEntry {
-  tag: "CRON_PAYMENTS" | "CRON_SUPPLIER" | "CRON_TELEGRAM" | "CRON_ALL" | "CRON_AUTH";
+  tag: "CRON_PAYMENTS" | "CRON_SUPPLIER" | "CRON_TELEGRAM" | "CRON_LARASTOCK" | "CRON_ALL" | "CRON_AUTH";
   event: "start" | "progress" | "success" | "transient_error" | "permanent_error" | "busy" | "summary";
   orderNumber?: string;
   transactionId?: string;

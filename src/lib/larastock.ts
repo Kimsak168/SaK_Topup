@@ -68,7 +68,8 @@ function getCredentials(): { apiKey: string; apiUrl: string } {
 async function larastockRequest<T = Record<string, unknown>>(
   method: "GET" | "POST",
   path: string,
-  body?: Record<string, unknown>
+  body?: Record<string, unknown>,
+  timeoutMs = 15000
 ): Promise<T> {
   const { apiKey, apiUrl } = getCredentials();
   const url = `${apiUrl}${path.startsWith("/") ? path : `/${path}`}`;
@@ -77,11 +78,13 @@ async function larastockRequest<T = Record<string, unknown>>(
     method,
     headers: {
       Authorization: `Bearer ${apiKey}`,
+      "X-API-Key": apiKey,
       "Content-Type": "application/json",
       Accept: "application/json",
     },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   let data: Record<string, unknown>;
@@ -135,8 +138,20 @@ export async function getLarastockBalance(): Promise<number | null> {
 export async function getLarastockOrder(orderId: string): Promise<LarastockOrder | null> {
   try {
     const safe = encodeURIComponent(orderId);
-    const data = await larastockRequest<{ order?: LarastockOrder }>("GET", `/order/${safe}`);
-    return (data.order as LarastockOrder) ?? null;
+    const data = await larastockRequest<Record<string, unknown>>("GET", `/order/${safe}`, undefined, 8000);
+    const responseData = data.data && typeof data.data === "object" ? data.data as Record<string, unknown> : data;
+    const nested = responseData.order && typeof responseData.order === "object"
+      ? responseData.order as Record<string, unknown>
+      : null;
+    const target = nested ?? responseData;
+    if (!target || typeof target.status !== "string") return null;
+    return {
+      id: String(target.id || target.order_id || orderId),
+      product_id: String(target.product_id || ""),
+      status: String(target.status),
+      codes: Array.isArray(target.codes) ? target.codes.map(String) : [],
+      created_at: typeof target.created_at === "string" ? target.created_at : undefined,
+    };
   } catch {
     return null;
   }

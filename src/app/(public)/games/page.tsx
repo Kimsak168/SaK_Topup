@@ -1,9 +1,7 @@
 import { getClientGames } from "@/lib/services/gameService";
 import { GameSearch } from "@/components/public/GameSearch";
 import { Metadata } from "next";
-
-// Cache at Vercel Edge with ISR; revalidates every 60 seconds or on admin catalogue updates.
-export const revalidate = 60;
+import { connection } from "next/server";
 
 export const metadata: Metadata = {
   title: "Games Catalogue — Asura Store",
@@ -12,6 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default async function GamesCataloguePage() {
+  // Catalogue data comes from MongoDB, so wait for a real request instead of
+  // querying the production database while building the static page.
+  await connection();
   const games = await getClientGames(undefined, undefined, { throwOnError: true });
 
   return (

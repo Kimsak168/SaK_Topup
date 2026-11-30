@@ -1,3 +1,4 @@
+/* eslint @typescript-eslint/no-require-imports: off */
 // Catalogue envelopes follow authenticated read-only provider responses.
 // Values and identities are fictional. Purchase routes are deliberately absent.
 const http = require("node:http");

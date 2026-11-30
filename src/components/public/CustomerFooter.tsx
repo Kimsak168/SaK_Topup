@@ -84,6 +84,8 @@ export function CustomerFooter() {
             <ul className="space-y-0.5">
               <li><Link href="/" className="storefront-footer-link">Home</Link></li>
               <li><Link href="/games" className="storefront-footer-link">Browse games</Link></li>
+              <li><Link href="/topups" className="storefront-footer-link">Game top-up packages</Link></li>
+              <li><Link href="/products" className="storefront-footer-link">Digital products</Link></li>
               <li><Link href="/services" className="storefront-footer-link inline-flex items-center gap-1"><span>🌊</span> SMM Services</Link></li>
               <li><Link href="/orders" className="storefront-footer-link">Track your order</Link></li>
             </ul>

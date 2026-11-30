@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+import { randomUUID } from "node:crypto";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { Game } from "@/models/Game";
+import { GamePackage } from "@/models/GamePackage";
 import { escapeTelegramHtml } from "@/lib/notifications/telegramFormat";
+import { cleanProductDescription } from "@/lib/productDescription";
+import { generateVngZz2Qr } from "@/lib/services/vngzzPayWayService";
 import {
   fetchLarastockProducts,
-  purchaseLarastock,
+  getLarastockBalance,
   productDisplayName,
   productPrice,
   isProductInStock,
@@ -27,6 +32,8 @@ const SUPPORT_URL =
   process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT || "https://t.me/Asuratopupstore";
 const CHANNEL_URL = "https://t.me/asura_botstore";
 const ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || "";
+const TELEGRAM_API_BASE_URL = (process.env.TELEGRAM_API_BASE_URL?.trim() || "https://api.telegram.org")
+  .replace(/\/+$/, "");
 
 // ─── LaraStock product cache (module-level, TTL = 5 min) ─────────────────────
 
@@ -49,10 +56,6 @@ async function getCachedProducts(): Promise<LarastockProduct[]> {
   }
 }
 
-function invalidateCache(): void {
-  _lsCache = null;
-}
-
 // ─── Telegram API helpers ────────────────────────────────────────────────────
 
 function botToken(): string {
@@ -67,10 +70,11 @@ async function tgCall(method: string, payload: object): Promise<boolean> {
   const token = botToken();
   if (!token) return false;
   try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    const res = await fetch(`${TELEGRAM_API_BASE_URL}/bot${token}/${method}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
       const err = await res.text().catch(() => "");
@@ -107,6 +111,68 @@ async function sendMsg(
   await tgCall("sendMessage", payload);
 }
 
+async function sendPaymentQr(
+  chatId: number | string,
+  caption: string,
+  qr: { qrImage?: string; qrPngUrl?: string; payUrl?: string; deepLink?: string }
+): Promise<boolean> {
+  const token = botToken();
+  if (!token) return false;
+
+  const replyMarkup = {
+    inline_keyboard: [
+      ...(qr.payUrl?.startsWith("https://") ? [[{ text: "💳 Open Payment", url: qr.payUrl }]] : []),
+      [{ text: "💬 Contact Admin", url: SUPPORT_URL }],
+    ],
+  };
+  const imageMatch = qr.qrImage?.match(/^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/=]+)$/i);
+
+  try {
+    let response: Response;
+    if (imageMatch) {
+      const form = new FormData();
+      form.append("chat_id", String(chatId));
+      form.append("caption", caption);
+      form.append("parse_mode", "HTML");
+      form.append("reply_markup", JSON.stringify(replyMarkup));
+      const extension = imageMatch[1].toLowerCase().startsWith("jpg") ? "jpg" : imageMatch[1].toLowerCase();
+      form.append("photo", new Blob([Buffer.from(imageMatch[2], "base64")], { type: `image/${extension}` }), `payment.${extension}`);
+      response = await fetch(`${TELEGRAM_API_BASE_URL}/bot${token}/sendPhoto`, {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(10000),
+      });
+    } else {
+      if (qr.qrPngUrl?.startsWith("https://")) {
+        response = await fetch(`${TELEGRAM_API_BASE_URL}/bot${token}/sendPhoto`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, photo: qr.qrPngUrl, caption, parse_mode: "HTML", reply_markup: replyMarkup }),
+          signal: AbortSignal.timeout(10000),
+        });
+      } else if (qr.payUrl?.startsWith("https://")) {
+        return tgCall("sendMessage", {
+          chat_id: chatId,
+          text: `${caption}\n\nQR is unavailable; open the secure payment page below.`,
+          parse_mode: "HTML",
+          reply_markup: { inline_keyboard: [[{ text: "Open Payment", url: qr.payUrl }], ...replyMarkup.inline_keyboard] },
+        });
+      } else {
+        return false;
+      }
+    }
+    const result = await response.json().catch(() => null) as { ok?: boolean; description?: string } | null;
+    if (!response.ok || result?.ok !== true) {
+      console.error("[Telegram API] sendPhoto failed:", result?.description || response.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("[Telegram API] sendPhoto exception:", error instanceof Error ? error.name : "UnknownError");
+    return false;
+  }
+}
+
 async function editMsg(
   chatId: number | string,
   messageId: number,
@@ -139,6 +205,28 @@ async function notifyAdmin(text: string): Promise<void> {
   await sendMsg(ADMIN_CHAT_ID, text);
 }
 
+async function claimVoucherCheckout(chatId: number, messageId: number, userId: number): Promise<boolean> {
+  await connectDB();
+  const collection = mongoose.connection.db?.collection("telegram_voucher_checkouts");
+  if (!collection) throw new Error("Database connection is not ready");
+
+  try {
+    await collection.insertOne({
+      _id: `${chatId}:${messageId}:${userId}`,
+      chatId,
+      messageId,
+      telegramUserId: userId,
+      createdAt: new Date(),
+    });
+    return true;
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 // ─── Keyboards ───────────────────────────────────────────────────────────────
 
 function mainKeyboard(): object {
@@ -146,10 +234,13 @@ function mainKeyboard(): object {
     keyboard: [
       [
         { text: "🎮 ហ្គេម", style: "primary", web_app: { url: STORE_URL } },
-        { text: "🎁 Vouchers", style: "success" },
+        { text: "🛍️ Products", style: "success", web_app: { url: `${STORE_URL}/products` } },
       ],
       [
         { text: "💎 ទិញពេជ្រ", style: "primary", web_app: { url: STORE_URL } },
+      ],
+      [
+        { text: "📦 Top-Up Packages" },
       ],
       [
         { text: "📦 Order", web_app: { url: `${STORE_URL}/orders` } },
@@ -165,12 +256,13 @@ function storeInline(): InlineRow[] {
   return [
     [
       { text: "🎮 ហ្គេម", web_app: { url: STORE_URL }, style: "primary" },
-      { text: "🎁 Vouchers", callback_data: "ls:0" },
+      { text: "🛍️ Products", callback_data: "ls:0" },
     ],
     [
       { text: "📢 Channel", url: CHANNEL_URL },
       { text: "💬 ជំនួយ", url: SUPPORT_URL },
     ],
+    [{ text: "📦 Top-Up Packages", callback_data: "tp:0" }],
   ];
 }
 
@@ -206,7 +298,7 @@ async function handleVouchersPage(
   const products = await getCachedProducts();
 
   if (!products.length) {
-    const text = "🎁 <b>Vouchers</b>\n⚠️ មិនមានទំនិញនៅពេលនេះទេ។";
+    const text = "🛍️ <b>Products</b>\n⚠️ មិនមានទំនិញនៅពេលនេះទេ។";
     if (messageId) await editMsg(chatId, messageId, text);
     else await sendMsg(chatId, text, { replyMarkup: mainKeyboard() });
     return;
@@ -217,7 +309,7 @@ async function handleVouchersPage(
   const inline = voucherListInline(products, safePage);
 
   const text = [
-    `🎁 <b>Vouchers</b>`,
+    `🛍️ <b>Products</b>`,
     `⚡ កូដភ្លាមៗ · 🤝 Admin ផ្ញើជូន`,
     `<i>ទំព័រ ${safePage + 1}/${totalPages} (${products.length} មុខ)</i>`,
   ].join("\n");
@@ -229,27 +321,88 @@ async function handleVouchersPage(
   }
 }
 
+const TOPUP_PAGE_SIZE = 8;
+
+async function handleTopupPackagesPage(
+  chatId: number | string,
+  page: number,
+  messageId?: number
+): Promise<void> {
+  await connectDB();
+  const games = await Game.find({ isActive: true, checkoutSupported: { $ne: false } })
+    .select("name slug supplier supplierGameCode")
+    .sort({ sortOrder: 1, name: 1 })
+    .lean();
+  const gameBySlug = new Map(games.map((game) => [game.slug, game]));
+  const filter = {
+    gameSlug: { $in: games.map((game) => game.slug) },
+    isActive: { $ne: false },
+    supplierAvailable: { $ne: false },
+    sellingPrice: { $gt: 0 },
+  };
+  const total = await GamePackage.countDocuments(filter);
+  if (!total) {
+    const text = "No top-up packages are available right now. Open the store to browse the catalogue.";
+    const inline: InlineRow[] = [[{ text: "Open Store", web_app: { url: STORE_URL } }]];
+    if (messageId) await editMsg(chatId, messageId, text, inline);
+    else await sendMsg(chatId, text, { inline });
+    return;
+  }
+
+  const totalPages = Math.ceil(total / TOPUP_PAGE_SIZE);
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const packages = await GamePackage.find(filter)
+    .select("gameSlug name sellingPrice sortOrder")
+    .sort({ gameSlug: 1, sortOrder: 1, sellingPrice: 1 })
+    .skip(safePage * TOPUP_PAGE_SIZE)
+    .limit(TOPUP_PAGE_SIZE)
+    .lean();
+
+  const inline: InlineRow[] = packages.flatMap((pkg) => {
+    const game = gameBySlug.get(pkg.gameSlug);
+    if (!game || typeof pkg.sellingPrice !== "number") return [];
+    const supplier = game.supplier || "webbuilder";
+    const code = game.supplierGameCode || game.slug;
+    const label = `${game.name} · ${pkg.name} — $${pkg.sellingPrice.toFixed(2)}`;
+    return [[{
+      text: label.slice(0, 64),
+      web_app: { url: `${STORE_URL}/games/${supplier}/${code}` },
+    }]];
+  });
+
+  const navigation: { text: string; callback_data: string }[] = [];
+  if (safePage > 0) navigation.push({ text: "‹ Previous", callback_data: `tp:${safePage - 1}` });
+  if (safePage + 1 < totalPages) navigation.push({ text: "Next ›", callback_data: `tp:${safePage + 1}` });
+  if (navigation.length) inline.push(navigation);
+  inline.push([{ text: "Open Full Store", web_app: { url: STORE_URL } }]);
+
+  const text = `<b>Top-Up Packages</b>\n${total} available · Page ${safePage + 1}/${totalPages}\nChoose a package to open its game page and complete checkout.`;
+  if (messageId) await editMsg(chatId, messageId, text, inline);
+  else await sendMsg(chatId, text, { inline });
+}
+
 // ─── LaraStock: Product detail ───────────────────────────────────────────────
 
 async function handleViewProduct(
   chatId: number | string,
-  messageId: number,
+  messageId: number | undefined,
   productId: string
 ): Promise<void> {
   const products = await getCachedProducts();
   const p = products.find((x) => x.id === productId);
 
   if (!p) {
-    await editMsg(chatId, messageId, "❌ ទំនិញនេះមិនមានទៀតទេ។", [
-      [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
-    ]);
+    const unavailable = "Product unavailable.";
+    const inline: InlineRow[] = [[{ text: "Back", callback_data: "ls:0" }]];
+    if (messageId) await editMsg(chatId, messageId, unavailable, inline);
+    else await sendMsg(chatId, unavailable, { inline });
     return;
   }
 
   const delivery = p.is_manual ? "🤝 Admin ផ្ញើជូន" : "⚡ ភ្លាមៗ";
   const price = productPrice(p);
   const stock = formatStock(p);
-  const desc = (p.desc_en || p.desc_ar || "").trim();
+  const desc = cleanProductDescription(p.desc_en || p.desc_ar || "");
   const shortDesc = desc.length > 350 ? desc.slice(0, 347) + "…" : desc;
 
   const text = [
@@ -272,7 +425,8 @@ async function handleViewProduct(
   }
   inline.push([{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }]);
 
-  await editMsg(chatId, messageId, text, inline);
+  if (messageId) await editMsg(chatId, messageId, text, inline);
+  else await sendMsg(chatId, text, { inline });
 }
 
 // ─── LaraStock: Buy confirmation ─────────────────────────────────────────────
@@ -330,116 +484,110 @@ async function handleExecutePurchase(
     return;
   }
 
-  // Show processing state
-  await editMsg(chatId, messageId, "⏳ <b>កំពុងដំណើរការ…</b>");
+  await editMsg(chatId, messageId, "⏳ <b>កំពុងបង្កើត QR សម្រាប់បង់ប្រាក់…</b>");
 
   const buyerInfo = user.username
     ? `@${user.username}`
     : [user.first_name, user.last_name].filter(Boolean).join(" ") || String(user.id);
+  let orderRef: string | undefined;
 
   try {
-    const result = await purchaseLarastock(productId, 1, buyerInfo);
     const name = productDisplayName(p);
     const price = productPrice(p);
-    const finalPrice = (result.total_price ?? price).toFixed(2);
-
-    if (result.status === "completed" && result.codes?.length) {
-      // ⚡ Instant — codes ready
-      const codesHtml = result.codes
-        .map((c) => `<code>${escapeTelegramHtml(c)}</code>`)
-        .join("\n");
-
-      await editMsg(
-        chatId,
-        messageId,
-        [
-          `✅ <b>ទិញបានជោគជ័យ!</b>`,
-          `📦 <b>${escapeTelegramHtml(name)}</b> · $${finalPrice}`,
-          "",
-          `🎁 <b>កូដរបស់អ្នក៖</b>`,
-          codesHtml,
-        ].join("\n"),
-        [
-          [{ text: "🎁 ទិញបន្ថែម", callback_data: "ls:0" }],
-          [{ text: "💬 ជំនួយ", url: SUPPORT_URL }],
-        ]
-      );
-
-      await notifyAdmin(
-        [
-          `🛍️ <b>Voucher Order — Completed</b>`,
-          `Product: ${escapeTelegramHtml(name)}`,
-          `Buyer: ${escapeTelegramHtml(buyerInfo)} (ID: ${user.id})`,
-          `Price: $${finalPrice}`,
-          `Codes: ${result.codes.length}`,
-          `Status: ✅ Instant delivered`,
-        ].join("\n")
-      );
-
-      invalidateCache();
-    } else if (result.status === "pending_manual") {
-      // 🤝 Manual — admin will deliver
-      await editMsg(
-        chatId,
-        messageId,
-        [
-          `✅ <b>Order Received!</b>`,
-          "",
-          `📦 <b>${escapeTelegramHtml(name)}</b>`,
-          result.order_id
-            ? `🆔 Order ID: <code>${escapeTelegramHtml(result.order_id)}</code>`
-            : "",
-          `💰 Total: <b>$${finalPrice}</b>`,
-          "",
-          `⏳ Your order is being processed manually.`,
-          `You will receive your code(s) within a few minutes.`,
-          "",
-          `Contact support if delivery takes more than 30 minutes.`,
-        ]
-          .filter((l) => l !== undefined)
-          .join("\n"),
-        [
-          [{ text: "💬 Contact Support", url: SUPPORT_URL }],
-          [{ text: "🎁 More Vouchers", callback_data: "ls:0" }],
-        ]
-      );
-
-      await notifyAdmin(
-        [
-          `🛍️ <b>Voucher Order — Manual Pending</b>`,
-          `Product: ${escapeTelegramHtml(name)}`,
-          result.order_id ? `Order ID: ${escapeTelegramHtml(result.order_id)}` : "",
-          `Buyer: ${escapeTelegramHtml(buyerInfo)} (ID: ${user.id})`,
-          `Price: $${finalPrice}`,
-          `Status: 🤝 Needs manual delivery`,
-        ]
-          .filter((l) => l !== undefined)
-          .join("\n")
-      );
-    } else {
-      await editMsg(
-        chatId,
-        messageId,
-        "❌ Purchase could not be completed. Please contact support.",
-        [
-          [{ text: "💬 Support", url: SUPPORT_URL }],
-          [{ text: "‹ Back", callback_data: "ls:0" }],
-        ]
-      );
+    const supplierBalance = await getLarastockBalance();
+    if (supplierBalance === null || supplierBalance < price) {
+      await editMsg(chatId, messageId, "❌ ទំនិញនេះមិនទាន់អាចទិញបានទេ។ សូមទាក់ទង Admin។", [
+        [{ text: "💬 ទាក់ទង Admin", url: SUPPORT_URL }],
+        [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: `lv:${productId}` }],
+      ]);
+      await notifyAdmin([
+        "⚠️ <b>Voucher checkout paused</b>",
+        `Product: ${escapeTelegramHtml(name)}`,
+        `Required supplier balance: $${price.toFixed(2)}`,
+        supplierBalance === null ? "LaraStock balance could not be verified." : `Current balance is below the product price.`,
+      ].join("\n"));
+      return;
     }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Unknown error";
-    const friendly =
-      msg === "Insufficient balance"
-        ? "❌ This product is temporarily unavailable. Please contact support."
-        : msg === "Not enough stock"
-          ? "❌ This product just went out of stock."
-          : "❌ Purchase failed. Please try again or contact support.";
+    orderRef = `TG-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+    await connectDB();
+    const collection = mongoose.connection.db?.collection("larastock_orders");
+    if (!collection) throw new Error("Database connection is not ready");
+    await collection.insertOne({
+      telegramOrderRef: orderRef,
+      chatId,
+      telegramUserId: user.id,
+      buyerInfo,
+      productId,
+      productName: name,
+      price,
+      status: "creating_payment",
+      paymentStatus: "PENDING",
+      delivered: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
-    console.error("[LaraStock Purchase]", msg);
-    await editMsg(chatId, messageId, friendly, [
-      [{ text: "💬 Support", url: SUPPORT_URL }],
-      [{ text: "‹ Back", callback_data: "ls:0" }],
+    const qr = await generateVngZz2Qr({
+      amount: price,
+      currency: "USD",
+      orderNumber: orderRef,
+      idempotencyKey: `telegram-voucher:${orderRef}`,
+      metadata: { productId, productName: name, telegramUserId: user.id },
+    });
+    await collection.updateOne(
+      { telegramOrderRef: orderRef },
+      {
+        $set: {
+          status: "pending_payment",
+          transactionId: qr.transactionId,
+          paymentExpiresAt: new Date(Date.now() + qr.expireInSec * 1000),
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    const caption = [
+      `💳 <b>បង់ប្រាក់សម្រាប់ Order</b>`,
+      `📦 ${escapeTelegramHtml(name)}`,
+      `💰 <b>$${price.toFixed(2)} USD</b>`,
+      `🆔 <code>${escapeTelegramHtml(orderRef)}</code>`,
+      "",
+      "ស្កេន QR ខាងលើដើម្បីបង់ប្រាក់។ កូដនឹងផ្ញើមក Telegram នេះ បន្ទាប់ពីការបង់ប្រាក់ត្រូវបានបញ្ជាក់។",
+    ].join("\n");
+    const photoSent = await sendPaymentQr(chatId, caption, qr);
+    if (!photoSent && qr.payUrl?.startsWith("https://")) {
+      await sendMsg(chatId, `${caption}\n\nQR មិនអាចបង្ហាញបាន។ សូមបើកតំណបង់ប្រាក់៖`, {
+        inline: [[{ text: "🏦 បើកការបង់ប្រាក់", url: qr.payUrl }], [{ text: "💬 ទាក់ទង Admin", url: SUPPORT_URL }]],
+      });
+    } else if (!photoSent) {
+      await collection.updateOne(
+        { telegramOrderRef: orderRef, status: "pending_payment" },
+        { $set: { status: "payment_delivery_failed", updatedAt: new Date() } }
+      );
+      await editMsg(chatId, messageId, "❌ មិនអាចបង្ហាញ QR បានទេ។ សូមទាក់ទង Admin មុនបង់ប្រាក់។", [
+        [{ text: "💬 ទាក់ទង Admin", url: SUPPORT_URL }],
+      ]);
+      return;
+    }
+    await editMsg(chatId, messageId, `✅ QR សម្រាប់បង់ប្រាក់ត្រូវបានបង្កើត។ Order <code>${escapeTelegramHtml(orderRef)}</code>`);
+    await notifyAdmin([
+      "🧾 <b>Telegram Voucher Payment Pending</b>",
+      `Product: ${escapeTelegramHtml(name)}`,
+      `Buyer: ${escapeTelegramHtml(buyerInfo)} (ID: ${user.id})`,
+      `Amount: $${price.toFixed(2)} USD`,
+      `Order: ${escapeTelegramHtml(orderRef)}`,
+    ].join("\n"));
+  } catch (err) {
+    console.error("[Telegram Voucher Checkout]", err instanceof Error ? err.name : "UnknownError");
+    if (orderRef) {
+      await mongoose.connection.db?.collection("larastock_orders").updateOne(
+        { telegramOrderRef: orderRef, status: "creating_payment" },
+        { $set: { status: "payment_creation_failed", updatedAt: new Date() } }
+      ).catch(() => {});
+    }
+    await editMsg(chatId, messageId, "❌ មិនអាចបង្កើត QR បង់ប្រាក់បានទេ។ សូមព្យាយាមម្ដងទៀត ឬទាក់ទង Admin។", [
+      [{ text: "💬 ជំនួយ", url: SUPPORT_URL }],
+      [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
     ]);
   }
 }
@@ -469,6 +617,14 @@ async function handleCallbackQuery(cq: {
     return;
   }
 
+  // tp:PAGE — website game top-up packages
+  if (data.startsWith("tp:")) {
+    await answerCB(cq.id);
+    const page = Math.max(0, parseInt(data.slice(3), 10) || 0);
+    await handleTopupPackagesPage(chatId, page, msgId);
+    return;
+  }
+
   // lv:PRODUCT_ID — View product detail
   if (data.startsWith("lv:")) {
     await answerCB(cq.id);
@@ -487,6 +643,11 @@ async function handleCallbackQuery(cq: {
 
   // lbc:PRODUCT_ID — Confirm buy (execute purchase)
   if (data.startsWith("lbc:")) {
+    const claimed = await claimVoucherCheckout(chatId, msgId, cq.from.id);
+    if (!claimed) {
+      await answerCB(cq.id, "This checkout has already been started.");
+      return;
+    }
     await answerCB(cq.id, "Processing…");
     const productId = data.slice(4);
     await handleExecutePurchase(chatId, msgId, productId, cq.from);
@@ -556,6 +717,10 @@ export async function POST(req: NextRequest) {
   try {
     // Webhook secret verification
     const configuredSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+    if (process.env.NODE_ENV === "production" && !configuredSecret) {
+      console.error("[Telegram Webhook] TELEGRAM_WEBHOOK_SECRET is required in production.");
+      return NextResponse.json({ ok: false, error: "Webhook secret is not configured" }, { status: 503 });
+    }
     if (configuredSecret) {
       const headerSecret = req.headers.get("x-telegram-bot-api-secret-token");
       if (headerSecret !== configuredSecret) {
@@ -582,16 +747,16 @@ export async function POST(req: NextRequest) {
           [
             `🌸 <b>Asura Store Top-Up</b>`,
             "",
-            `🎮 Game Top-Up · 🎁 Vouchers`,
+            `🎮 Game Top-Up · 🛍️ Products`,
             `💡 24/7 — ABA KHQR payment`,
             "",
-            `👇 Tap below to open the store or browse vouchers:`,
+            `👇 Tap below to open the store or browse products:`,
           ].join("\n"),
           {
             inline: [
               [
                 { text: "🎮 Games", url: STORE_URL, style: "primary" },
-                { text: "🎁 Vouchers", url: STORE_URL },
+                { text: "🛍️ Products", url: STORE_URL },
               ],
               [
                 { text: "🗒️ Orders", url: `${STORE_URL}/orders` },
@@ -618,6 +783,13 @@ export async function POST(req: NextRequest) {
 
     const lower = rawText.toLowerCase();
 
+    const productStart = rawText.match(/^\/start(?:@\w+)?\s+product_([a-z0-9_-]{1,56})$/i);
+    if (productStart) {
+      const productId = Buffer.from(productStart[1], "base64url").toString("utf8");
+      await handleViewProduct(chatId, undefined, productId);
+      return NextResponse.json({ ok: true });
+    }
+
     // /start · /menu · /shop
     if (lower.startsWith("/start") || lower.startsWith("/menu") || lower.startsWith("/shop")) {
       await sendMsg(
@@ -626,7 +798,7 @@ export async function POST(req: NextRequest) {
           `🌸 <b>Asura Store</b>`,
           `សួស្តី <b>${firstName}</b>! 👋`,
           "",
-          `🎮 ទិញពេជ្រហ្គេម · 🎁 Vouchers`,
+          `🎮 ទិញពេជ្រហ្គេម · 🛍️ Products`,
           `⚡ លឿន 24/7 តាម ABA KHQR`,
         ].join("\n"),
         { replyMarkup: mainKeyboard() }
@@ -668,8 +840,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (rawText === "📦 Top-Up Packages" || lower === "top-up packages" || lower === "/topups") {
+      await handleTopupPackagesPage(chatId, 0);
+      return NextResponse.json({ ok: true });
+    }
+
     // 🎁 Vouchers — LaraStock
-    if (rawText === "🎁 Vouchers" || lower === "vouchers" || lower === "/vouchers") {
+    if (rawText === "🛍️ Products" || lower === "product" || lower === "/product" || lower === "vouchers" || lower === "/vouchers") {
       await handleVouchersPage(chatId, 0);
       return NextResponse.json({ ok: true });
     }
@@ -693,12 +870,12 @@ export async function POST(req: NextRequest) {
           `• <b>Telegram ID:</b> <code>${escapeTelegramHtml(String(from.id || chatId))}</code>`,
           `• <b>Status:</b> 🟢 Active`,
           "",
-          `💡 Top up games or buy vouchers anytime — no account registration needed.`,
+          `💡 Browse products or top up games anytime — no account registration needed.`,
         ].join("\n"),
         {
           inline: [
             [{ text: "🛍️ Open Store", web_app: { url: STORE_URL }, style: "success" }],
-            [{ text: "🎁 Browse Vouchers", callback_data: "ls:0" }],
+            [{ text: "🛍️ Browse Products", callback_data: "ls:0" }],
           ],
         }
       );
@@ -789,6 +966,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[Telegram Webhook] Unhandled error:", error);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: false, error: "Webhook processing failed" }, { status: 500 });
   }
 }

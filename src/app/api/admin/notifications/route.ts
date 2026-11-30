@@ -156,6 +156,12 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    if (process.env.NODE_ENV === "production" && !process.env.TELEGRAM_WEBHOOK_SECRET?.trim()) {
+      return NextResponse.json(
+        { success: false, error: "TELEGRAM_WEBHOOK_SECRET must be configured before setting up the production webhook." },
+        { status: 400 }
+      );
+    }
 
     const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
     const storeUrl =
@@ -166,7 +172,7 @@ export async function POST(req: NextRequest) {
     const base = `https://api.telegram.org/bot${token}`;
 
     try {
-      const [menuRes, cmdRes, clearGroupCmdRes, webhookRes] = await Promise.all([
+      const [menuRes, nameRes, descriptionRes, shortDescriptionRes, cmdRes, clearGroupCmdRes, webhookRes] = await Promise.all([
         fetch(`${base}/setChatMenuButton`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -178,12 +184,30 @@ export async function POST(req: NextRequest) {
             },
           }),
         }).then((r) => r.json()),
+        fetch(`${base}/setMyName`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "SakSuuu Store" }),
+        }).then((r) => r.json()),
+        fetch(`${base}/setMyDescription`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            description: "Shop game top-ups and digital products. Browse products, place orders, and receive delivery updates in Telegram.",
+          }),
+        }).then((r) => r.json()),
+        fetch(`${base}/setMyShortDescription`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ short_description: "Game top-ups and digital products from SakSuuu Store." }),
+        }).then((r) => r.json()),
         fetch(`${base}/setMyCommands`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             scope: { type: "all_private_chats" },
             commands: [
+              { command: "product", description: "Browse products" },
               { command: "start", description: "🛍️ បើកហាងទិញពេជ្រហ្គេម (Open Asura Store)" },
               { command: "shop", description: "💎 ទិញពេជ្រហ្គេម & សេវាកម្ម (Launch Mini App)" },
               { command: "track", description: "📦 ឆែកមើលស្ថានភាព Order (e.g. /track ASURA-xxx)" },
@@ -204,7 +228,7 @@ export async function POST(req: NextRequest) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             url: webhookUrl,
-            allowed_updates: ["message", "channel_post"],
+            allowed_updates: ["message", "channel_post", "callback_query"],
             ...(process.env.TELEGRAM_WEBHOOK_SECRET?.trim()
               ? { secret_token: process.env.TELEGRAM_WEBHOOK_SECRET.trim() }
               : {}),
@@ -213,10 +237,11 @@ export async function POST(req: NextRequest) {
       ]);
 
       return NextResponse.json({
-        success: Boolean(menuRes?.ok && cmdRes?.ok && clearGroupCmdRes?.ok && webhookRes?.ok),
+        success: Boolean(menuRes?.ok && nameRes?.ok && descriptionRes?.ok && shortDescriptionRes?.ok && cmdRes?.ok && clearGroupCmdRes?.ok && webhookRes?.ok),
         storeUrl,
         webhookUrl,
         menuOk: Boolean(menuRes?.ok),
+        profileOk: Boolean(nameRes?.ok && descriptionRes?.ok && shortDescriptionRes?.ok),
         commandsOk: Boolean(cmdRes?.ok),
         webhookOk: Boolean(webhookRes?.ok),
       });

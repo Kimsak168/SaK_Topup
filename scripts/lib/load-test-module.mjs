@@ -10,8 +10,8 @@ export function loadTestModules(mocks = {}, globals = {}) {
   function load(filename) {
     const path = resolve(filename.endsWith(".ts") ? filename : `${filename}.ts`);
     if (cache.has(path)) return cache.get(path).exports;
-    const module = { exports: {} };
-    cache.set(path, module);
+    const moduleRecord = { exports: {} };
+    cache.set(path, moduleRecord);
     const source = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
     const localRequire = name => {
       if (name in mocks) return mocks[name];
@@ -20,11 +20,11 @@ export function loadTestModules(mocks = {}, globals = {}) {
       if (name.startsWith(".")) return load(resolve(dirname(path), name));
       return require(name);
     };
-    vm.runInNewContext(source, { module, exports: module.exports, require: localRequire,
+    vm.runInNewContext(source, { module: moduleRecord, exports: moduleRecord.exports, require: localRequire,
       process, console, Date, Error, SyntaxError, TypeError, Buffer, setTimeout, clearTimeout,
       Request, Response, Headers, AbortSignal, AbortController, URL, URLSearchParams, fetch: globalThis.fetch,
       FormData: globalThis.FormData, Blob: globalThis.Blob, ...globals }, { filename: path });
-    return module.exports;
+    return moduleRecord.exports;
   }
   return load;
 }

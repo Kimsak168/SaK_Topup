@@ -1,0 +1,694 @@
+from __future__ import annotations
+
+import base64
+import binascii
+import html
+import json
+import logging
+import math
+import os
+import threading
+import time
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urlparse
+
+import requests
+import telebot
+from cryptography.fernet import Fernet, InvalidToken
+from dotenv import load_dotenv
+from pymongo import ASCENDING, MongoClient, ReplaceOne
+from pymongo.errors import DuplicateKeyError
+from telebot import types
+
+
+load_dotenv()
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+log = logging.getLogger("telegram-store-bot")
+
+
+def required_env(name: str) -> str:
+    value = os.getenv(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} must be configured")
+    return value
+
+
+BOT_TOKEN = required_env("TELEGRAM_BOT_TOKEN")
+ENCRYPTION_KEY = required_env("BOT_ENCRYPTION_KEY").encode("ascii")
+try:
+    cipher = Fernet(ENCRYPTION_KEY)
+except (ValueError, TypeError) as exc:
+    raise RuntimeError("BOT_ENCRYPTION_KEY must be a valid Fernet key") from exc
+
+try:
+    ADMIN_IDS = {int(value.strip()) for value in os.getenv("BOT_ADMIN_IDS", "").split(",") if value.strip()}
+except ValueError as exc:
+    raise RuntimeError("BOT_ADMIN_IDS must contain comma-separated Telegram numeric IDs") from exc
+if not ADMIN_IDS:
+    raise RuntimeError("Set at least one numeric Telegram ID in BOT_ADMIN_IDS")
+
+try:
+    SYNC_INTERVAL = max(10, int(os.getenv("SYNC_INTERVAL_SECONDS", "30")))
+except ValueError as exc:
+    raise RuntimeError("SYNC_INTERVAL_SECONDS must be an integer") from exc
+
+mongo = MongoClient(required_env("MONGODB_URI"), serverSelectionTimeoutMS=10000)
+db = mongo[os.getenv("MONGODB_DB_NAME", "saksuuu_topup_telegram").strip() or "saksuuu_topup_telegram"]
+settings = db["bot_settings"]
+products = db["products"]
+orders = db["orders"]
+events = db["provider_events"]
+balance_snapshots = db["balance_snapshots"]
+processed_callbacks = db["processed_callbacks"]
+orders.create_index([("provider_order_id", ASCENDING)], unique=True, sparse=True)
+orders.create_index([("status", ASCENDING), ("created_at", ASCENDING)])
+products.create_index([("product_id", ASCENDING)], unique=True)
+events.create_index([("event_id", ASCENDING)], unique=True, sparse=True)
+processed_callbacks.create_index([("callback_id", ASCENDING)], unique=True)
+
+bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML", threaded=True)
+purchase_locks: dict[tuple[int, str], threading.Lock] = {}
+purchase_locks_guard = threading.Lock()
+SHOP_BUTTON = "Shop"
+BALANCE_BUTTON = "Supplier balance"
+HELP_BUTTON = "Help"
+
+
+class ProviderError(Exception):
+    pass
+
+
+def parse_connection_code(code: str) -> dict[str, str]:
+    value = code.strip()
+    if not value.startswith("conn_"):
+        raise RuntimeError("CONNECTION_CODE must start with conn_")
+    encoded = value[len("conn_"):]
+    try:
+        raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+        payload = json.loads(raw)
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise RuntimeError("CONNECTION_CODE is not valid encoded JSON") from exc
+    api_key = payload.get("k") if isinstance(payload, dict) else None
+    api_url = payload.get("u") if isinstance(payload, dict) else None
+    parsed_url = urlparse(api_url) if isinstance(api_url, str) else None
+    if not isinstance(api_key, str) or not api_key.strip() or not parsed_url or parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise RuntimeError("CONNECTION_CODE must contain a non-empty key and an HTTPS API URL")
+    return {"api_key": api_key.strip(), "api_url": api_url.rstrip("/")}
+
+
+def initialize_connection() -> None:
+    stored = settings.find_one({"_id": "provider_connection"})
+    bootstrap_code = os.getenv("CONNECTION_CODE", "").strip()
+    if stored:
+        if bootstrap_code:
+            log.warning("A provider connection is already stored; ignoring CONNECTION_CODE")
+        return
+    if not bootstrap_code:
+        raise RuntimeError("No provider connection in MongoDB. Set CONNECTION_CODE once to initialize it.")
+    parsed = parse_connection_code(bootstrap_code)
+    settings.update_one(
+        {"_id": "provider_connection"},
+        {"$setOnInsert": {
+            "connection_code_encrypted": cipher.encrypt(bootstrap_code.encode("utf-8")),
+            "api_url": parsed["api_url"],
+            "created_at": datetime.now(timezone.utc),
+        }},
+        upsert=True,
+    )
+    log.info("Encrypted provider connection initialized in MongoDB")
+
+
+def provider_credentials() -> dict[str, str]:
+    stored = settings.find_one({"_id": "provider_connection"})
+    if not stored or not stored.get("connection_code_encrypted"):
+        raise ProviderError("Provider connection is not configured.")
+    try:
+        connection_code = cipher.decrypt(stored["connection_code_encrypted"]).decode("utf-8")
+    except (InvalidToken, UnicodeDecodeError) as exc:
+        raise ProviderError("Stored provider connection cannot be decrypted. Check BOT_ENCRYPTION_KEY.") from exc
+    try:
+        return parse_connection_code(connection_code)
+    except RuntimeError as exc:
+        raise ProviderError("Stored provider connection is invalid.") from exc
+
+
+def api_request(method: str, endpoint: str, *, params: dict[str, Any] | None = None,
+                body: dict[str, Any] | None = None) -> dict[str, Any]:
+    credentials = provider_credentials()
+    url = f"{credentials['api_url']}/{endpoint.lstrip('/')}"
+    try:
+        response = requests.request(
+            method,
+            url,
+            headers={"Authorization": f"Bearer {credentials['api_key']}", "Accept": "application/json"},
+            params=params,
+            json=body,
+            timeout=(5, 20),
+            allow_redirects=False,
+        )
+    except requests.RequestException as exc:
+        log.warning("Provider request failed (%s %s): %s", method, endpoint, type(exc).__name__)
+        raise ProviderError("The supplier API is temporarily unavailable.") from exc
+    if response.is_redirect:
+        raise ProviderError("The supplier API returned an unexpected redirect.")
+    try:
+        data = response.json()
+    except requests.JSONDecodeError as exc:
+        raise ProviderError(f"The supplier API returned invalid JSON (HTTP {response.status_code}).") from exc
+    if not isinstance(data, dict):
+        raise ProviderError("The supplier API returned an unexpected response.")
+    if not response.ok or data.get("success") is False or data.get("error"):
+        # Do not log or surface response bodies: providers can echo credentials.
+        provider_error = str(data.get("error") or data.get("message") or "")
+        if provider_error in {"Insufficient balance", "Not enough stock"}:
+            error = provider_error
+        else:
+            error = f"Supplier request failed (HTTP {response.status_code})."
+        raise ProviderError(error)
+    return data
+
+
+def product_title(product: dict[str, Any]) -> str:
+    return str(product.get("name_en") or product.get("name_ar") or product.get("name") or "Product").strip() or "Product"
+
+
+def extract_codes(data: dict[str, Any]) -> list[str]:
+    """Read delivery codes from the provider's top-level or nested order response."""
+    nested = data.get("order") if isinstance(data.get("order"), dict) else {}
+    raw_codes = data.get("codes")
+    if not isinstance(raw_codes, list) or not raw_codes:
+        nested_codes = nested.get("codes")
+        if isinstance(nested_codes, list) and nested_codes:
+            raw_codes = nested_codes
+    if isinstance(raw_codes, list) and raw_codes:
+        return [str(code).strip() for code in raw_codes if code is not None and str(code).strip()]
+
+    # Some provider responses return one code instead of a codes array.
+    for key in ("code", "voucher_code"):
+        code = data.get(key) or nested.get(key)
+        if isinstance(code, str) and code.strip():
+            return [code.strip()]
+    return []
+
+
+def clean_product(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or raw.get("id") is None:
+        return None
+    try:
+        raw_price = raw.get("your_price")
+        price = float(raw_price if raw_price is not None else raw.get("store_price"))
+        if not math.isfinite(price) or price < 0:
+            return None
+    except (TypeError, ValueError):
+        return None
+    stock = raw.get("stock", 0)
+    if not (stock == "unlimited" or (isinstance(stock, (int, float)) and not isinstance(stock, bool) and math.isfinite(stock) and stock >= 0)):
+        stock = 0
+    return {
+        "product_id": str(raw["id"]),
+        "name_en": str(raw.get("name_en") or "").strip(),
+        "name_ar": str(raw.get("name_ar") or "").strip(),
+        "desc_en": str(raw.get("desc_en") or "").strip(),
+        "your_price": price,
+        "stock": stock,
+        "is_manual": raw.get("is_manual") is True,
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+
+def refresh_products() -> int:
+    data = api_request("GET", "/products")
+    raw_products = data.get("products")
+    if not isinstance(raw_products, list):
+        raise ProviderError("Supplier product list is missing or malformed.")
+    fresh = [product for item in raw_products if (product := clean_product(item)) is not None]
+    fresh_ids = [item["product_id"] for item in fresh]
+    if fresh:
+        products.bulk_write([
+            ReplaceOne({"product_id": item["product_id"]}, item, upsert=True)
+            for item in fresh
+        ])
+    products.delete_many({"product_id": {"$nin": fresh_ids}})
+    settings.update_one({"_id": "sync_state"}, {"$set": {"products_synced_at": datetime.now(timezone.utc)}}, upsert=True)
+    return len(fresh)
+
+
+def read_stock(product: dict[str, Any]) -> str:
+    stock = product.get("stock", 0)
+    return "Unlimited" if stock == "unlimited" else str(stock)
+
+
+def is_in_stock(product: dict[str, Any]) -> bool:
+    return product.get("stock") == "unlimited" or (isinstance(product.get("stock"), (int, float)) and product["stock"] > 0)
+
+
+def is_admin(user_id: int) -> bool:
+    return user_id in ADMIN_IDS
+
+
+def main_keyboard(user_id: int) -> types.ReplyKeyboardMarkup:
+    keyboard = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    keyboard.row(types.KeyboardButton(SHOP_BUTTON), types.KeyboardButton(HELP_BUTTON))
+    if is_admin(user_id):
+        keyboard.row(types.KeyboardButton(BALANCE_BUTTON))
+    return keyboard
+
+
+def escaped(value: Any) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def format_price(value: Any) -> str:
+    try:
+        amount = float(value)
+        if math.isfinite(amount):
+            return f"{amount:.2f}"
+    except (TypeError, ValueError):
+        pass
+    return escaped(value)
+
+
+def product_keyboard(items: list[dict[str, Any]], page: int = 0) -> types.InlineKeyboardMarkup:
+    keyboard = types.InlineKeyboardMarkup(row_width=1)
+    page_size = 8
+    start = page * page_size
+    for item in items[start:start + page_size]:
+        delivery = "Manual" if item.get("is_manual") else "Instant"
+        label = f"{product_title(item)} | {delivery} | {item['your_price']}"
+        keyboard.add(types.InlineKeyboardButton(label[:64], callback_data=f"product:{item['product_id']}"[:64]))
+    nav: list[types.InlineKeyboardButton] = []
+    if page > 0:
+        nav.append(types.InlineKeyboardButton("Previous", callback_data=f"products:{page - 1}"))
+    if start + page_size < len(items):
+        nav.append(types.InlineKeyboardButton("Next", callback_data=f"products:{page + 1}"))
+    if nav:
+        keyboard.row(*nav)
+    return keyboard
+
+
+def show_products(chat_id: int, page: int = 0, message_id: int | None = None) -> None:
+    try:
+        refresh_products()
+    except ProviderError as exc:
+        if products.count_documents({}) == 0:
+            text = f"Products are temporarily unavailable: {escaped(exc)}"
+            if message_id:
+                bot.edit_message_text(text, chat_id, message_id)
+            else:
+                bot.send_message(chat_id, text)
+            return
+        log.info("Using last cached catalogue after supplier refresh failure")
+    items = list(products.find({}).sort("name_en", ASCENDING))
+    if not items:
+        text = "No products are available right now."
+        if message_id:
+            bot.edit_message_text(text, chat_id, message_id)
+        else:
+            bot.send_message(chat_id, text)
+        return
+    markup = product_keyboard(items, max(page, 0))
+    text = "<b>Available products</b>\nChoose a product to see its price, stock, and delivery method."
+    if message_id:
+        bot.edit_message_text(text, chat_id, message_id, reply_markup=markup)
+    else:
+        bot.send_message(chat_id, text, reply_markup=markup)
+
+
+@bot.message_handler(commands=["start"])
+def start(message: types.Message) -> None:
+    bot.send_message(
+        message.chat.id,
+        "<b>Welcome to SakSuuu Store</b>\nBrowse products, review the price, and confirm before placing an order. Delivery codes are sent here when ready.",
+        reply_markup=main_keyboard(message.from_user.id),
+    )
+
+
+@bot.message_handler(commands=["help"])
+def help_command(message: types.Message) -> None:
+    bot.send_message(
+        message.chat.id,
+        "<b>How ordering works</b>\n1. Open Shop and choose a product.\n2. Review the price and confirm the order.\n3. Delivery codes are sent here when the supplier provides them.\n\nThis bot does not collect customer payments. Confirm an order only when you are ready to place it with the supplier.",
+        reply_markup=main_keyboard(message.from_user.id),
+    )
+
+
+@bot.message_handler(func=lambda message: message.text == SHOP_BUTTON)
+def products_button(message: types.Message) -> None:
+    show_products(message.chat.id)
+
+
+@bot.message_handler(func=lambda message: message.text == HELP_BUTTON)
+def help_button(message: types.Message) -> None:
+    help_command(message)
+
+
+@bot.message_handler(func=lambda message: message.text == BALANCE_BUTTON)
+def balance_button(message: types.Message) -> None:
+    if not is_admin(message.from_user.id):
+        bot.send_message(message.chat.id, "Customer wallet balances are not available in this bot yet.")
+        return
+    try:
+        data = api_request("GET", "/balance")
+        balance = data.get("balance", data.get("remaining_balance", data.get("your_balance")))
+        balance_snapshots.insert_one({"balance": balance, "captured_at": datetime.now(timezone.utc)})
+        bot.send_message(message.chat.id, f"<b>Supplier balance:</b> {escaped(balance if balance is not None else data)}")
+    except ProviderError as exc:
+        bot.send_message(message.chat.id, f"Could not fetch supplier balance: {escaped(exc)}")
+
+
+@bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("products:"))
+def products_page(call: types.CallbackQuery) -> None:
+    try:
+        page = max(0, int(call.data.split(":", 1)[1]))
+        bot.answer_callback_query(call.id)
+        show_products(call.message.chat.id, page, call.message.message_id)
+    except (ValueError, telebot.apihelper.ApiTelegramException):
+        bot.answer_callback_query(call.id, "Could not open that page.", show_alert=True)
+
+
+@bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("product:"))
+def select_product(call: types.CallbackQuery) -> None:
+    product_id = call.data.split(":", 1)[1]
+    product = products.find_one({"product_id": product_id})
+    if not product:
+        bot.answer_callback_query(call.id, "This product is no longer available.", show_alert=True)
+        return
+    delivery = "Manual delivery" if product.get("is_manual") else "Instant delivery"
+    description = product.get("desc_en") or "No description provided."
+    text = (
+        f"<b>{escaped(product_title(product))}</b>\n{escaped(description)}\n\n"
+        f"Price: <b>{format_price(product['your_price'])}</b>\n"
+        f"Stock: <b>{escaped(read_stock(product))}</b>\n"
+        f"Delivery: <b>{delivery}</b>"
+    )
+    keyboard = types.InlineKeyboardMarkup()
+    if is_in_stock(product):
+        keyboard.add(types.InlineKeyboardButton("Review order", callback_data=f"confirm:{product_id}"[:64]))
+    else:
+        text += "\n\n<b>Currently out of stock.</b>"
+    keyboard.add(types.InlineKeyboardButton("Back to products", callback_data="products:0"))
+    bot.answer_callback_query(call.id)
+    bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+
+
+@bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("confirm:"))
+def confirm_purchase(call: types.CallbackQuery) -> None:
+    product_id = call.data.split(":", 1)[1]
+    product = products.find_one({"product_id": product_id})
+    if not product or not is_in_stock(product):
+        bot.answer_callback_query(call.id, "This product is no longer available.", show_alert=True)
+        return
+    delivery = "Manual" if product.get("is_manual") else "Instant"
+    text = (
+        "<b>Review your order</b>\n"
+        f"Product: {escaped(product_title(product))}\n"
+        f"Price: <b>{format_price(product['your_price'])}</b>\n"
+        f"Delivery: {delivery}\n\n"
+        "Confirm to place this order with the supplier. This bot does not collect customer payment."
+    )
+    keyboard = types.InlineKeyboardMarkup()
+    keyboard.row(
+        types.InlineKeyboardButton("Confirm order", callback_data=f"checkout:{product_id}"[:64]),
+        types.InlineKeyboardButton("Cancel", callback_data=f"product:{product_id}"[:64]),
+    )
+    bot.answer_callback_query(call.id)
+    bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+
+
+def buyer_info(user: types.User) -> str:
+    if user.username:
+        return f"@{user.username}"
+    name = " ".join(filter(None, [user.first_name, user.last_name])).strip()
+    return name or str(user.id)
+
+
+def save_order(order: dict[str, Any]) -> None:
+    try:
+        orders.insert_one(order)
+    except DuplicateKeyError:
+        pass
+
+
+def notify_admins(text: str) -> None:
+    for admin_id in ADMIN_IDS:
+        try:
+            bot.send_message(admin_id, text)
+        except telebot.apihelper.ApiTelegramException:
+            log.warning("Could not notify configured admin %s", admin_id)
+
+
+@bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("checkout:"))
+def buy_product(call: types.CallbackQuery) -> None:
+    product_id = call.data.split(":", 1)[1]
+    key = (call.from_user.id, product_id)
+    with purchase_locks_guard:
+        lock = purchase_locks.setdefault(key, threading.Lock())
+    if not lock.acquire(blocking=False):
+        bot.answer_callback_query(call.id, "Your purchase is being processed.")
+        return
+    try:
+        try:
+            processed_callbacks.insert_one({
+                "callback_id": call.id,
+                "telegram_user_id": call.from_user.id,
+                "product_id": product_id,
+                "status": "processing",
+                "created_at": datetime.now(timezone.utc),
+            })
+        except DuplicateKeyError:
+            bot.answer_callback_query(call.id, "This purchase request was already processed.", show_alert=True)
+            return
+        bot.answer_callback_query(call.id, "Processing…")
+        # Re-fetch before purchase to reduce stale-stock buys. The provider remains
+        # authoritative if another customer buys the last unit at the same time.
+        refresh_products()
+        product = products.find_one({"product_id": product_id})
+        if not product or not is_in_stock(product):
+            bot.send_message(call.message.chat.id, "This product is out of stock.")
+            return
+        user_info = buyer_info(call.from_user)
+        try:
+            result = api_request("POST", "/purchase", body={
+                "product_id": product_id,
+                "qty": 1,
+                "buyer_info": user_info,
+            })
+        except ProviderError as exc:
+            processed_callbacks.update_one({"callback_id": call.id}, {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc)}})
+            bot.send_message(call.message.chat.id, f"Purchase could not be completed: {escaped(exc)}")
+            return
+
+        nested_result = result.get("order") if isinstance(result.get("order"), dict) else {}
+        codes = extract_codes(result)
+        result_status = str(result.get("status") or nested_result.get("status") or "")
+        manual = not codes and (product.get("is_manual") is True or result_status == "pending_manual")
+        provider_order_id = str(result.get("order_id") or nested_result.get("order_id") or nested_result.get("id") or "")
+        status = "completed" if codes else ("pending_manual" if manual else "pending_delivery")
+        order = {
+            "telegram_user_id": call.from_user.id,
+            "username": call.from_user.username,
+            "buyer_info": user_info,
+            "product_id": product_id,
+            "product_name": product_title(product),
+            "quantity": 1,
+            "total_price": result.get("total_price", product["your_price"]),
+            "status": status,
+            "codes": codes,
+            "delivered_notified": False,
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+        }
+        if provider_order_id:
+            order["provider_order_id"] = provider_order_id
+        save_order(order)
+        processed_callbacks.update_one({"callback_id": call.id}, {"$set": {"status": "completed", "updated_at": datetime.now(timezone.utc)}})
+        if result.get("new_balance") is not None:
+            balance_snapshots.insert_one({"balance": result["new_balance"], "captured_at": datetime.now(timezone.utc), "source": "purchase"})
+
+        if codes:
+            rendered_codes = "\n".join(f"<code>{escaped(code)}</code>" for code in codes)
+            customer_text = f"<b>Purchase complete.</b>\nYour code(s):\n{rendered_codes}"
+        elif manual:
+            customer_text = "<b>Order received.</b> The supplier is preparing it. I’ll send your codes here when they’re ready."
+        else:
+            customer_text = "<b>Order received.</b> I’m checking with the supplier and will send your codes here automatically when they’re ready."
+        try:
+            bot.send_message(call.message.chat.id, customer_text)
+            if codes:
+                orders.update_one({"telegram_user_id": call.from_user.id, "product_id": product_id, "created_at": order["created_at"]}, {"$set": {"delivered_notified": True}})
+        except telebot.apihelper.ApiTelegramException:
+            log.warning("Could not send purchase result to Telegram user %s", call.from_user.id)
+
+        admin_text = (
+            f"<b>New supplier order</b>\nProduct: {escaped(product_title(product))}\n"
+            f"Buyer: {escaped(user_info)} (ID {call.from_user.id})\n"
+            f"Quantity: 1\nTotal: {format_price(order['total_price'])}\n"
+            f"Status: {escaped(status)}"
+            + (f"\nOrder ID: <code>{escaped(provider_order_id)}</code>" if provider_order_id else "")
+        )
+        notify_admins(admin_text)
+        try:
+            refresh_products()
+        except ProviderError:
+            log.info("Catalogue refresh after purchase failed")
+    except ProviderError as exc:
+        processed_callbacks.update_one(
+            {"callback_id": call.id},
+            {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc)}},
+        )
+        bot.send_message(call.message.chat.id, f"Supplier API error: {escaped(exc)}")
+    finally:
+        lock.release()
+
+
+def poll_changes() -> int:
+    state = settings.find_one({"_id": "sync_state"}) or {}
+    cursor = state.get("cursor", 0)
+    data = api_request("GET", "/changes", params={"since": cursor})
+    changed_events = data.get("events", [])
+    if not isinstance(changed_events, list):
+        raise ProviderError("Supplier changes response is malformed.")
+    now = datetime.now(timezone.utc)
+    for event in changed_events:
+        if not isinstance(event, dict):
+            continue
+        event_id = str(event.get("event_id") or event.get("id") or "")
+        if event_id:
+            events.update_one(
+                {"event_id": event_id},
+                {"$setOnInsert": {"event_id": event_id, "event": event, "received_at": now}},
+                upsert=True,
+            )
+    if changed_events:
+        # Do not advance the cursor unless the local catalogue refresh also worked;
+        # otherwise a temporary API failure could permanently skip these events.
+        refresh_products()
+    next_cursor = data.get("cursor", cursor)
+    settings.update_one(
+        {"_id": "sync_state"},
+        {"$set": {"cursor": next_cursor, "last_changes_at": now}},
+        upsert=True,
+    )
+    return len(changed_events)
+
+
+def check_pending_orders() -> int:
+    pending = list(orders.find({
+        "delivered_notified": {"$ne": True},
+        "$or": [
+            {"status": {"$in": ["pending_manual", "pending_delivery", "completed"]}, "provider_order_id": {"$type": "string", "$ne": ""}},
+            {"codes": {"$type": "array", "$ne": []}},
+        ],
+    }).sort("created_at", ASCENDING).limit(100))
+    delivered = 0
+    for order in pending:
+        codes = [str(code).strip() for code in order.get("codes", []) if code is not None and str(code).strip()]
+        if not codes and not order.get("provider_order_id"):
+            continue
+        try:
+            if not codes:
+                order_id = requests.utils.quote(order["provider_order_id"], safe="")
+                data = api_request("GET", f"/order/{order_id}")
+                codes = extract_codes(data)
+                if not codes:
+                    continue
+                orders.update_one({"_id": order["_id"]}, {"$set": {
+                    "status": "completed",
+                    "codes": codes,
+                    "updated_at": datetime.now(timezone.utc),
+                }})
+
+            text = "<b>Your order is ready.</b>\n" + "\n".join(f"<code>{escaped(code)}</code>" for code in codes)
+            bot.send_message(order["telegram_user_id"], text)
+            orders.update_one({"_id": order["_id"]}, {"$set": {
+                "status": "completed",
+                "codes": codes,
+                "delivered_notified": True,
+                "updated_at": datetime.now(timezone.utc),
+            }})
+            delivered += 1
+        except ProviderError as exc:
+            log.warning("Could not check supplier order %s: %s", order.get("provider_order_id", "unknown"), exc)
+        except telebot.apihelper.ApiTelegramException:
+            log.warning("Could not deliver completed order %s to Telegram user", order["_id"])
+    return delivered
+
+
+def sync_once() -> tuple[int, int]:
+    changed = poll_changes()
+    completed = check_pending_orders()
+    return changed, completed
+
+
+def background_sync() -> None:
+    while True:
+        try:
+            changed, completed = sync_once()
+            if changed or completed:
+                log.info("Provider sync: %s change(s), %s completed manual order(s)", changed, completed)
+        except Exception as exc:  # Keep the bot running through temporary upstream/database errors.
+            log.warning("Background provider sync failed: %s", type(exc).__name__)
+        time.sleep(SYNC_INTERVAL)
+
+
+@bot.message_handler(commands=["sync"])
+def sync_command(message: types.Message) -> None:
+    if not is_admin(message.from_user.id):
+        bot.reply_to(message, "This command is for admins only.")
+        return
+    try:
+        changed, completed = sync_once()
+        total = refresh_products()
+        bot.reply_to(message, f"<b>Sync complete.</b>\nEvents: {changed}\nManual orders completed: {completed}\nCached products: {total}")
+    except ProviderError as exc:
+        bot.reply_to(message, f"Sync failed: {escaped(exc)}")
+
+
+@bot.message_handler(commands=["orders"])
+def orders_command(message: types.Message) -> None:
+    if not is_admin(message.from_user.id):
+        bot.reply_to(message, "This command is for admins only.")
+        return
+    try:
+        data = api_request("GET", "/orders")
+    except ProviderError as exc:
+        bot.reply_to(message, f"Could not fetch supplier orders: {escaped(exc)}")
+        return
+    rows = data.get("orders", [])
+    if not isinstance(rows, list) or not rows:
+        bot.reply_to(message, "No recent supplier orders.")
+        return
+    lines = ["<b>Recent supplier orders</b>"]
+    for row in rows[:20]:
+        if isinstance(row, dict):
+            lines.append(f"• <code>{escaped(row.get('id', row.get('order_id', '?')))}</code> — {escaped(row.get('status', 'unknown'))}")
+    bot.reply_to(message, "\n".join(lines))
+
+
+@bot.message_handler(func=lambda message: True, content_types=["text"])
+def help_message(message: types.Message) -> None:
+    bot.send_message(
+        message.chat.id,
+        "Choose Shop to browse products, or Help to learn how ordering works.",
+        reply_markup=main_keyboard(message.from_user.id),
+    )
+
+
+def main() -> None:
+    mongo.admin.command("ping")
+    initialize_connection()
+    try:
+        refresh_products()
+    except ProviderError as exc:
+        log.warning("Initial product sync failed: %s", escaped(exc))
+    threading.Thread(target=background_sync, name="provider-sync", daemon=True).start()
+    log.info("Telegram store bot started")
+    bot.infinity_polling(skip_pending=True, allowed_updates=["message", "callback_query"])
+
+
+if __name__ == "__main__":
+    main()

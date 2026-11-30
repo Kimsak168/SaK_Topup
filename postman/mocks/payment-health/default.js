@@ -1,3 +1,4 @@
+/* eslint @typescript-eslint/no-require-imports: off */
 // Status envelope follows the application's saved VNGZZ2 contract and adapter.
 // Delay and failure bodies are test conditions, not observed provider behavior.
 const http = require("node:http");

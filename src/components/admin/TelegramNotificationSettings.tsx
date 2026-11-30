@@ -168,7 +168,7 @@ export function TelegramNotificationSettings() {
       const data = await res.json();
 
       if (data.success) {
-        toast.success("Telegram Mini App Menu Button & Bot Webhook activated!");
+        toast.success("Telegram profile, product command, Mini App menu button, and webhook configured.");
       } else {
         toast.error(data.error || "Failed to configure Telegram Mini App");
       }
