@@ -146,11 +146,10 @@ function mainKeyboard(): object {
     keyboard: [
       [
         { text: "🎮 Games", style: "primary", web_app: { url: STORE_URL } },
-        { text: "🚀 Services", style: "primary", web_app: { url: `${STORE_URL}/services` } },
+        { text: "🎁 Vouchers", style: "success" },
       ],
       [
-        { text: "🎁 Vouchers", style: "success" },
-        { text: "💎 ទិញពេជ្រ", web_app: { url: STORE_URL } },
+        { text: "💎 ទិញពេជ្រ", style: "primary", web_app: { url: STORE_URL } },
       ],
       [
         { text: "🗒️ Orders", web_app: { url: `${STORE_URL}/orders` } },
@@ -166,9 +165,8 @@ function storeInline(): InlineRow[] {
   return [
     [
       { text: "🎮 Games", web_app: { url: STORE_URL }, style: "primary" },
-      { text: "🚀 Services", web_app: { url: `${STORE_URL}/services` } },
+      { text: "🎁 Vouchers", callback_data: "ls:0" },
     ],
-    [{ text: "🎁 Vouchers", callback_data: "ls:0" }],
     [
       { text: "📢 Channel", url: CHANNEL_URL },
       { text: "💬 Support", url: SUPPORT_URL },
@@ -594,7 +592,7 @@ export async function POST(req: NextRequest) {
           [
             `🌸 <b>Asura Store Top-Up</b>`,
             "",
-            `🎮 Game Top-Up · 🚀 SMM Services · 🎁 Vouchers`,
+            `🎮 Game Top-Up · 🎁 Vouchers`,
             `💡 24/7 — ABA KHQR payment`,
             "",
             `👇 Tap below to open the store or browse vouchers:`,
@@ -603,9 +601,8 @@ export async function POST(req: NextRequest) {
             inline: [
               [
                 { text: "🎮 Games", url: STORE_URL, style: "primary" },
-                { text: "🚀 Services", url: `${STORE_URL}/services` },
+                { text: "🎁 Vouchers", url: STORE_URL },
               ],
-              [{ text: "🎁 Vouchers — codes delivered instantly", url: STORE_URL }],
               [
                 { text: "🗒️ Orders", url: `${STORE_URL}/orders` },
                 { text: "💬 Support", url: SUPPORT_URL },
@@ -640,7 +637,7 @@ export async function POST(req: NextRequest) {
           "",
           `👋 Welcome, <b>${firstName}</b>!`,
           "",
-          `🎮 Top up your games · 🚀 SMM services · 🎁 Digital Vouchers`,
+          `🎮 Top up your games · 🎁 Digital Vouchers`,
           `💡 ABA KHQR · Fast · 24/7`,
           "",
           `Choose an option below ↓`,
@@ -680,37 +677,6 @@ export async function POST(req: NextRequest) {
         chatId,
         `🎮 <b>Select a game to top up:</b>\n<i>Tap a game to choose a package and pay via ABA KHQR.</i>`,
         { inline: gameButtons }
-      );
-      return NextResponse.json({ ok: true });
-    }
-
-    // 🚀 Services
-    if (
-      rawText === "🚀 Services" ||
-      rawText === "🎁 Vouchers_OLD" ||
-      lower === "services" ||
-      lower === "/services"
-    ) {
-      await sendMsg(
-        chatId,
-        `🚀 <b>SMM Services:</b>\n<i>Followers, Likes, Views — TikTok, Telegram, Facebook & more.</i>`,
-        {
-          inline: [
-            [
-              { text: "🎵 TikTok", web_app: { url: `${STORE_URL}/services/tiktok` } },
-              { text: "📘 Facebook", web_app: { url: `${STORE_URL}/services/facebook` } },
-            ],
-            [
-              { text: "✈️ Telegram", web_app: { url: `${STORE_URL}/services/telegram` } },
-              { text: "📸 Instagram", web_app: { url: `${STORE_URL}/services/instagram` } },
-            ],
-            [
-              { text: "▶️ YouTube", web_app: { url: `${STORE_URL}/services/youtube` } },
-              { text: "🎰 Lucky Draw", web_app: { url: `${STORE_URL}/lucky-draw` } },
-            ],
-            [{ text: "🚀 All Services", web_app: { url: `${STORE_URL}/services` }, style: "primary" }],
-          ],
-        }
       );
       return NextResponse.json({ ok: true });
     }
