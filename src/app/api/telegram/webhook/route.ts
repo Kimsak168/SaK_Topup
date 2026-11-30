@@ -145,15 +145,15 @@ function mainKeyboard(): object {
   return {
     keyboard: [
       [
-        { text: "🎮 Games", style: "primary", web_app: { url: STORE_URL } },
+        { text: "🎮 ហ្គេម", style: "primary", web_app: { url: STORE_URL } },
         { text: "🎁 Vouchers", style: "success" },
       ],
       [
         { text: "💎 ទិញពេជ្រ", style: "primary", web_app: { url: STORE_URL } },
       ],
       [
-        { text: "🗒️ Orders", web_app: { url: `${STORE_URL}/orders` } },
-        { text: "💬 Support" },
+        { text: "📦 Order", web_app: { url: `${STORE_URL}/orders` } },
+        { text: "💬 ជំនួយ" },
       ],
     ],
     resize_keyboard: true,
@@ -164,12 +164,12 @@ function mainKeyboard(): object {
 function storeInline(): InlineRow[] {
   return [
     [
-      { text: "🎮 Games", web_app: { url: STORE_URL }, style: "primary" },
+      { text: "🎮 ហ្គេម", web_app: { url: STORE_URL }, style: "primary" },
       { text: "🎁 Vouchers", callback_data: "ls:0" },
     ],
     [
       { text: "📢 Channel", url: CHANNEL_URL },
-      { text: "💬 Support", url: SUPPORT_URL },
+      { text: "💬 ជំនួយ", url: SUPPORT_URL },
     ],
   ];
 }
@@ -191,8 +191,8 @@ function voucherListInline(products: LarastockProduct[], page: number): InlineRo
   });
 
   const nav: { text: string; callback_data: string }[] = [];
-  if (page > 0) nav.push({ text: "‹ Prev", callback_data: `ls:${page - 1}` });
-  if (start + LS_PAGE_SIZE < products.length) nav.push({ text: "Next ›", callback_data: `ls:${page + 1}` });
+  if (page > 0) nav.push({ text: "‹ មុន", callback_data: `ls:${page - 1}` });
+  if (start + LS_PAGE_SIZE < products.length) nav.push({ text: "បន្ទាប់ ›", callback_data: `ls:${page + 1}` });
   if (nav.length) rows.push(nav);
 
   return rows;
@@ -206,8 +206,7 @@ async function handleVouchersPage(
   const products = await getCachedProducts();
 
   if (!products.length) {
-    const text =
-      "🎁 <b>Vouchers</b>\n\n⚠️ No vouchers available right now.\nTry again in a few minutes.";
+    const text = "🎁 <b>Vouchers</b>\n⚠️ មិនមានទំនិញនៅពេលនេះទេ។";
     if (messageId) await editMsg(chatId, messageId, text);
     else await sendMsg(chatId, text, { replyMarkup: mainKeyboard() });
     return;
@@ -218,9 +217,9 @@ async function handleVouchersPage(
   const inline = voucherListInline(products, safePage);
 
   const text = [
-    `🎁 <b>Vouchers Store</b>`,
-    `⚡ Instant codes · 🤝 Manual delivery`,
-    `<i>Page ${safePage + 1}/${totalPages} · ${products.length} products</i>`,
+    `🎁 <b>Vouchers</b>`,
+    `⚡ កូដភ្លាមៗ · 🤝 Admin ផ្ញើជូន`,
+    `<i>ទំព័រ ${safePage + 1}/${totalPages} (${products.length} មុខ)</i>`,
   ].join("\n");
 
   if (messageId) {
@@ -241,28 +240,25 @@ async function handleViewProduct(
   const p = products.find((x) => x.id === productId);
 
   if (!p) {
-    await editMsg(chatId, messageId, "❌ This product is no longer available.", [
-      [{ text: "‹ Back to Vouchers", callback_data: "ls:0" }],
+    await editMsg(chatId, messageId, "❌ ទំនិញនេះមិនមានទៀតទេ។", [
+      [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
     ]);
     return;
   }
 
-  const delivery = p.is_manual
-    ? "🤝 Manual — delivered within minutes by admin"
-    : "⚡ Instant — codes sent immediately";
+  const delivery = p.is_manual ? "🤝 Admin ផ្ញើជូន" : "⚡ ភ្លាមៗ";
   const price = productPrice(p);
   const stock = formatStock(p);
   const desc = (p.desc_en || p.desc_ar || "").trim();
-  const shortDesc = desc.length > 500 ? desc.slice(0, 497) + "…" : desc;
+  const shortDesc = desc.length > 350 ? desc.slice(0, 347) + "…" : desc;
 
   const text = [
     `🎁 <b>${escapeTelegramHtml(productDisplayName(p))}</b>`,
+    shortDesc ? `\n${escapeTelegramHtml(shortDesc)}` : "",
     "",
-    shortDesc ? escapeTelegramHtml(shortDesc) : "",
-    "",
-    `💰 <b>Price:</b> $${price.toFixed(2)}`,
-    `📦 <b>Stock:</b> ${escapeTelegramHtml(stock)}`,
-    `🚚 <b>Delivery:</b> ${delivery}`,
+    `💰 តម្លៃ: <b>$${price.toFixed(2)}</b>`,
+    `📦 ស្តុក: <b>${escapeTelegramHtml(stock)}</b>`,
+    `🚚 ដឹកជញ្ជូន: <b>${delivery}</b>`,
   ]
     .filter((l) => l !== undefined)
     .join("\n");
@@ -270,11 +266,11 @@ async function handleViewProduct(
   const inStock = isProductInStock(p);
   const inline: InlineRow[] = [];
   if (inStock) {
-    inline.push([{ text: "🛒 Buy Now", callback_data: `lb:${productId}` }]);
+    inline.push([{ text: "🛒 ទិញឥឡូវ", callback_data: `lb:${productId}` }]);
   } else {
-    inline.push([{ text: "🚫 Out of Stock", callback_data: `lv:${productId}` }]);
+    inline.push([{ text: "🚫 អស់ស្តុក", callback_data: `lv:${productId}` }]);
   }
-  inline.push([{ text: "‹ Back to Vouchers", callback_data: "ls:0" }]);
+  inline.push([{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }]);
 
   await editMsg(chatId, messageId, text, inline);
 }
@@ -290,30 +286,28 @@ async function handleBuyConfirm(
   const p = products.find((x) => x.id === productId);
 
   if (!p || !isProductInStock(p)) {
-    await editMsg(chatId, messageId, "❌ Sorry, this product is out of stock.", [
-      [{ text: "‹ Back", callback_data: "ls:0" }],
+    await editMsg(chatId, messageId, "❌ សូមអភ័យទោស ទំនិញនេះអស់ស្តុកហើយ។", [
+      [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
     ]);
     return;
   }
 
   const price = productPrice(p);
   const name = productDisplayName(p);
-  const delivery = p.is_manual ? "🤝 Manual" : "⚡ Instant";
+  const delivery = p.is_manual ? "🤝 Admin ផ្ញើជូន" : "⚡ ភ្លាមៗ";
 
   const text = [
-    `🛒 <b>Confirm Purchase</b>`,
+    `🛒 <b>បញ្ជាក់ការទិញ</b>`,
     "",
-    `📦 <b>Product:</b> ${escapeTelegramHtml(name)}`,
-    `💰 <b>Price:</b> $${price.toFixed(2)}`,
-    `🚚 <b>Delivery:</b> ${delivery}`,
-    "",
-    `Tap <b>✅ Confirm</b> to place your order.`,
+    `📦 <b>${escapeTelegramHtml(name)}</b>`,
+    `💰 តម្លៃ: <b>$${price.toFixed(2)}</b>`,
+    `🚚 ដឹកជញ្ជូន: <b>${delivery}</b>`,
   ].join("\n");
 
   await editMsg(chatId, messageId, text, [
     [
-      { text: "✅ Confirm", callback_data: `lbc:${productId}` },
-      { text: "❌ Cancel", callback_data: `lv:${productId}` },
+      { text: "✅ បញ្ជាក់", callback_data: `lbc:${productId}` },
+      { text: "❌ បោះបង់", callback_data: `lv:${productId}` },
     ],
   ]);
 }
@@ -330,14 +324,14 @@ async function handleExecutePurchase(
   const p = products.find((x) => x.id === productId);
 
   if (!p || !isProductInStock(p)) {
-    await editMsg(chatId, messageId, "❌ This product is no longer available.", [
-      [{ text: "‹ Back", callback_data: "ls:0" }],
+    await editMsg(chatId, messageId, "❌ ទំនិញនេះមិនមានទៀតទេ។", [
+      [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
     ]);
     return;
   }
 
   // Show processing state
-  await editMsg(chatId, messageId, "⏳ <b>Processing your order…</b>\n\nPlease wait a moment.");
+  await editMsg(chatId, messageId, "⏳ <b>កំពុងដំណើរការ…</b>");
 
   const buyerInfo = user.username
     ? `@${user.username}`
@@ -359,19 +353,15 @@ async function handleExecutePurchase(
         chatId,
         messageId,
         [
-          `✅ <b>Purchase Complete!</b>`,
+          `✅ <b>ទិញបានជោគជ័យ!</b>`,
+          `📦 <b>${escapeTelegramHtml(name)}</b> · $${finalPrice}`,
           "",
-          `📦 <b>${escapeTelegramHtml(name)}</b>`,
-          `💰 Total: <b>$${finalPrice}</b>`,
-          "",
-          `🎁 <b>Your Code(s):</b>`,
+          `🎁 <b>កូដរបស់អ្នក៖</b>`,
           codesHtml,
-          "",
-          `<i>Keep these safe. Contact support if you have issues.</i>`,
         ].join("\n"),
         [
-          [{ text: "🎁 Buy More Vouchers", callback_data: "ls:0" }],
-          [{ text: "💬 Support", url: SUPPORT_URL }],
+          [{ text: "🎁 ទិញបន្ថែម", callback_data: "ls:0" }],
+          [{ text: "💬 ជំនួយ", url: SUPPORT_URL }],
         ]
       );
 
@@ -633,22 +623,19 @@ export async function POST(req: NextRequest) {
       await sendMsg(
         chatId,
         [
-          `🌸 <b>Asura Store Top-Up</b>`,
+          `🌸 <b>Asura Store</b>`,
+          `សួស្តី <b>${firstName}</b>! 👋`,
           "",
-          `👋 Welcome, <b>${firstName}</b>!`,
-          "",
-          `🎮 Top up your games · 🎁 Digital Vouchers`,
-          `💡 ABA KHQR · Fast · 24/7`,
-          "",
-          `Choose an option below ↓`,
+          `🎮 ទិញពេជ្រហ្គេម · 🎁 Vouchers`,
+          `⚡ លឿន 24/7 តាម ABA KHQR`,
         ].join("\n"),
         { replyMarkup: mainKeyboard() }
       );
       return NextResponse.json({ ok: true });
     }
 
-    // 🎮 Games
-    if (rawText === "🎮 Games" || lower === "games" || lower === "/games") {
+    // 🎮 ហ្គេម / Games
+    if (rawText === "🎮 ហ្គេម" || rawText === "🎮 Games" || lower === "games" || lower === "/games") {
       await connectDB();
       const activeGames = await Game.find({ isActive: true })
         .select("name slug supplier supplierGameCode")
@@ -670,12 +657,12 @@ export async function POST(req: NextRequest) {
         gameButtons.push(row);
       }
       gameButtons.push([
-        { text: "🛍️ All Games", web_app: { url: STORE_URL }, style: "primary" },
+        { text: "🛍️ មើលហ្គេមទាំងអស់", web_app: { url: STORE_URL }, style: "primary" },
       ]);
 
       await sendMsg(
         chatId,
-        `🎮 <b>Select a game to top up:</b>\n<i>Tap a game to choose a package and pay via ABA KHQR.</i>`,
+        `🎮 <b>ជ្រើសរើសហ្គេម៖</b>`,
         { inline: gameButtons }
       );
       return NextResponse.json({ ok: true });
@@ -718,8 +705,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    // 🗒️ Orders / /orders / /track
+    // 📦 Order / 🗒️ Orders / /orders / /track
     if (
+      rawText === "📦 Order" ||
       rawText === "🗒️ Orders" ||
       lower === "orders" ||
       lower === "/orders" ||
@@ -728,40 +716,31 @@ export async function POST(req: NextRequest) {
       await sendMsg(
         chatId,
         [
-          `🗒️ <b>Check Order Status</b>`,
-          `━━━━━━━━━━━━━━━━`,
-          `Send your <b>Order ID</b> here to check status.`,
-          "",
-          `Example: <code>ASURA-123456-AB12</code> or <code>GWN-96209459</code>`,
-          "",
-          `Or open the Orders page below:`,
+          `📦 <b>ឆែកស្ថានភាព Order</b>`,
+          `ផ្ញើលេខកូដ Order មកទីនេះ (ឧ. <code>ASURA-123456</code>)`,
         ].join("\n"),
         {
           inline: [
-            [{ text: "📦 Track Orders", web_app: { url: `${STORE_URL}/orders` }, style: "primary" }],
+            [{ text: "📦 បើកទំព័រ Orders", web_app: { url: `${STORE_URL}/orders` }, style: "primary" }],
           ],
         }
       );
       return NextResponse.json({ ok: true });
     }
 
-    // 💬 Support
-    if (rawText === "💬 Support" || lower.startsWith("/support") || lower.startsWith("/help")) {
+    // 💬 ជំនួយ / Support
+    if (rawText === "💬 ជំនួយ" || rawText === "💬 Support" || lower.startsWith("/support") || lower.startsWith("/help")) {
       await sendMsg(
         chatId,
         [
-          `💬 <b>Customer Support</b>`,
-          `━━━━━━━━━━━━━━━━`,
-          `For questions or issues, contact us:`,
-          `• <b>Admin:</b> @Asuratopupstore`,
-          `• <b>Channel:</b> @asura_botstore`,
-          "",
-          `Business hours: 24/7 🕐`,
+          `💬 <b>ផ្នែកជំនួយ 24/7</b>`,
+          `• Admin: @Asuratopupstore`,
+          `• Channel: @asura_botstore`,
         ].join("\n"),
         {
           inline: [
             [
-              { text: "💬 Chat Admin", url: SUPPORT_URL, style: "primary" },
+              { text: "💬 ឆាតទៅ Admin", url: SUPPORT_URL, style: "primary" },
               { text: "📢 Channel", url: CHANNEL_URL },
             ],
           ],
