@@ -168,7 +168,14 @@ export async function POST(req: NextRequest) {
       rawAppUrl.startsWith("https://") && !rawAppUrl.includes(".vercel.app")
         ? rawAppUrl.replace(/\/+$/, "")
         : "https://www.asuratopup.store";
-    const webhookUrl = `${storeUrl}/api/telegram/webhook`;
+    const configuredWebhookUrl = process.env.TELEGRAM_WEBHOOK_URL?.trim();
+    if (configuredWebhookUrl && !configuredWebhookUrl.startsWith("https://")) {
+      return NextResponse.json(
+        { success: false, error: "TELEGRAM_WEBHOOK_URL must use HTTPS." },
+        { status: 400 }
+      );
+    }
+    const webhookUrl = configuredWebhookUrl || `${storeUrl}/api/telegram/webhook`;
     const base = `https://api.telegram.org/bot${token}`;
 
     try {

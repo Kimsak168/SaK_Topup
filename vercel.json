@@ -4,7 +4,6 @@
   "regions": ["sin1"],
   "crons": [
     { "path": "/api/cron/all", "schedule": "0 0 * * *" },
-    { "path": "/api/cron/telegram", "schedule": "0 12 * * *" },
-    { "path": "/api/cron/larastock-orders", "schedule": "* * * * *" }
+    { "path": "/api/cron/telegram", "schedule": "0 12 * * *" }
   ]
 }

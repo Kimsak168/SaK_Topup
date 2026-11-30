@@ -211,8 +211,9 @@ async function claimVoucherCheckout(chatId: number, messageId: number, userId: n
   if (!collection) throw new Error("Database connection is not ready");
 
   try {
+    await collection.createIndex({ checkoutKey: 1 }, { unique: true });
     await collection.insertOne({
-      _id: `${chatId}:${messageId}:${userId}`,
+      checkoutKey: `${chatId}:${messageId}:${userId}`,
       chatId,
       messageId,
       telegramUserId: userId,
