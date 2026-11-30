@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Gamepad2,
   Package,
+  Tag,
   ShoppingCart,
   CreditCard,
   CircleDollarSign,
@@ -81,6 +82,16 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
           inactive: "bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-200/70 dark:border-sky-500/25",
           active: "bg-sky-600 text-white shadow-xs shadow-sky-600/30",
           indicator: "bg-sky-500",
+        },
+      },
+      {
+        href: "/admin/products",
+        label: "Digital Products & Pricing",
+        icon: Tag,
+        badge: {
+          inactive: "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/25",
+          active: "bg-rose-600 text-white shadow-xs shadow-rose-600/30",
+          indicator: "bg-rose-500",
         },
       },
       {

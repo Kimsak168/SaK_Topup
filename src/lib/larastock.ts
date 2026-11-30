@@ -4,6 +4,9 @@
  * The key is NEVER hardcoded — always decoded at runtime.
  */
 
+import { connectDB } from "@/lib/mongodb";
+import { LarastockPriceOverride } from "@/models/LarastockPriceOverride";
+
 export interface LarastockProduct {
   id: string;
   name_en: string;
@@ -12,6 +15,8 @@ export interface LarastockProduct {
   desc_ar: string;
   your_price: number | null;
   store_price: number | null;
+  supplier_price?: number;
+  selling_price?: number | null;
   stock: number | "unlimited";
   is_manual: boolean;
 }
@@ -103,11 +108,20 @@ async function larastockRequest<T = Record<string, unknown>>(
 export async function fetchLarastockProducts(): Promise<LarastockProduct[]> {
   const data = await larastockRequest<{ products: LarastockProduct[] }>("GET", "/products");
   const list: LarastockProduct[] = Array.isArray(data.products) ? data.products : [];
-  // Filter: must have a valid price
-  return list.filter((p) => {
-    const price = p.your_price ?? p.store_price;
-    return price !== null && price !== undefined && Number(price) > 0;
-  });
+  const valid = list.filter((p) => supplierProductPrice(p) > 0);
+  if (!valid.length) return [];
+
+  await connectDB();
+  const overrides = await LarastockPriceOverride.find({ _id: { $in: valid.map((product) => product.id) } })
+    .select("_id sellingPrice")
+    .lean();
+  const overrideById = new Map(overrides.map((override) => [override._id, override.sellingPrice]));
+
+  return valid.map((product) => ({
+    ...product,
+    supplier_price: supplierProductPrice(product),
+    selling_price: overrideById.get(product.id) ?? null,
+  }));
 }
 
 /** Purchase a product */
@@ -163,6 +177,10 @@ export function productDisplayName(p: LarastockProduct): string {
 }
 
 export function productPrice(p: LarastockProduct): number {
+  return Number(p.selling_price ?? p.supplier_price ?? p.your_price ?? p.store_price ?? 0);
+}
+
+export function supplierProductPrice(p: LarastockProduct): number {
   return Number(p.your_price ?? p.store_price ?? 0);
 }
 
