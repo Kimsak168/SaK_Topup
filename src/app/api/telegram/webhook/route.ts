@@ -3,8 +3,19 @@ import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { Game } from "@/models/Game";
 import { escapeTelegramHtml } from "@/lib/notifications/telegramFormat";
+import {
+  fetchLarastockProducts,
+  purchaseLarastock,
+  productDisplayName,
+  productPrice,
+  isProductInStock,
+  formatStock,
+  type LarastockProduct,
+} from "@/lib/larastock";
 
 export const dynamic = "force-dynamic";
+
+// ─── Config ──────────────────────────────────────────────────────────────────
 
 const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
 const STORE_URL =
@@ -12,61 +23,137 @@ const STORE_URL =
     ? rawAppUrl.replace(/\/+$/, "")
     : "https://www.asuratopup.store";
 
-const SUPPORT_URL = process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT || "https://t.me/Asuratopupstore";
+const SUPPORT_URL =
+  process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT || "https://t.me/Asuratopupstore";
 const CHANNEL_URL = "https://t.me/asura_botstore";
+const ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || "";
 
-interface TelegramInlineButton {
-  text: string;
-  url?: string;
-  web_app?: { url: string };
-  callback_data?: string;
-  style?: "primary" | "success" | "danger";
+// ─── LaraStock product cache (module-level, TTL = 5 min) ─────────────────────
+
+interface ProductCache {
+  data: LarastockProduct[];
+  ts: number;
+}
+let _lsCache: ProductCache | null = null;
+const LS_CACHE_TTL = 5 * 60 * 1000;
+
+async function getCachedProducts(): Promise<LarastockProduct[]> {
+  const now = Date.now();
+  if (_lsCache && now - _lsCache.ts < LS_CACHE_TTL) return _lsCache.data;
+  try {
+    const data = await fetchLarastockProducts();
+    _lsCache = { data, ts: now };
+    return data;
+  } catch {
+    return _lsCache?.data ?? [];
+  }
 }
 
-interface TelegramReplyKeyboardButton {
-  text: string;
-  web_app?: { url: string };
-  style?: "primary" | "success" | "danger";
+function invalidateCache(): void {
+  _lsCache = null;
 }
 
-/**
- * Persistent bottom reply keyboard matching Fox Store style (Bot API 9.4+ colored buttons)
- * - Row 1: Blue ("primary") buttons for Games & Services/Vouchers
- * - Row 2: Account ("👤 គណនី") & Green ("success") button for Instant Top-Up / Store
- * - Row 3: Orders ("🗒️ Orders") & Support ("💬 Support")
- */
-function getPersistentMainReplyKeyboard(): {
-  keyboard: TelegramReplyKeyboardButton[][];
-  resize_keyboard: boolean;
-  is_persistent: boolean;
-} {
+// ─── Telegram API helpers ────────────────────────────────────────────────────
+
+function botToken(): string {
+  return (
+    process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() ||
+    process.env.TELEGRAM_BOT_TOKEN?.trim() ||
+    ""
+  );
+}
+
+async function tgCall(method: string, payload: object): Promise<boolean> {
+  const token = botToken();
+  if (!token) return false;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.text().catch(() => "");
+      console.error(`[Telegram API] ${method} failed:`, err.slice(0, 300));
+    }
+    return res.ok;
+  } catch (e) {
+    console.error(`[Telegram API] ${method} exception:`, e);
+    return false;
+  }
+}
+
+type InlineRow = { text: string; callback_data?: string; url?: string; web_app?: { url: string }; style?: string }[];
+
+async function sendMsg(
+  chatId: number | string,
+  text: string,
+  opts?: {
+    inline?: InlineRow[];
+    replyMarkup?: object;
+  }
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  };
+  if (opts?.replyMarkup) {
+    payload.reply_markup = opts.replyMarkup;
+  } else if (opts?.inline?.length) {
+    payload.reply_markup = { inline_keyboard: opts.inline };
+  }
+  await tgCall("sendMessage", payload);
+}
+
+async function editMsg(
+  chatId: number | string,
+  messageId: number,
+  text: string,
+  inline?: InlineRow[]
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  };
+  if (inline?.length) {
+    payload.reply_markup = { inline_keyboard: inline };
+  }
+  await tgCall("editMessageText", payload);
+}
+
+async function answerCB(id: string, text?: string, alert = false): Promise<void> {
+  await tgCall("answerCallbackQuery", {
+    callback_query_id: id,
+    text,
+    show_alert: alert,
+  });
+}
+
+async function notifyAdmin(text: string): Promise<void> {
+  if (!ADMIN_CHAT_ID) return;
+  await sendMsg(ADMIN_CHAT_ID, text);
+}
+
+// ─── Keyboards ───────────────────────────────────────────────────────────────
+
+function mainKeyboard(): object {
   return {
     keyboard: [
       [
-        {
-          text: "🎮 Games",
-          style: "primary",
-          web_app: { url: STORE_URL },
-        },
-        {
-          text: "🚀 Services",
-          style: "primary",
-          web_app: { url: `${STORE_URL}/services` },
-        },
+        { text: "🎮 Games", style: "primary", web_app: { url: STORE_URL } },
+        { text: "🚀 Services", style: "primary", web_app: { url: `${STORE_URL}/services` } },
       ],
       [
-        { text: "👤 គណនី" },
-        {
-          text: "💎 ទិញពេជ្រ",
-          style: "success",
-          web_app: { url: STORE_URL },
-        },
+        { text: "🎁 Vouchers", style: "success" },
+        { text: "💎 ទិញពេជ្រ", web_app: { url: STORE_URL } },
       ],
       [
-        {
-          text: "🗒️ Orders",
-          web_app: { url: `${STORE_URL}/orders` },
-        },
+        { text: "🗒️ Orders", web_app: { url: `${STORE_URL}/orders` } },
         { text: "💬 Support" },
       ],
     ],
@@ -75,79 +162,355 @@ function getPersistentMainReplyKeyboard(): {
   };
 }
 
-function getCustomerBotToken(): string | undefined {
-  return (
-    process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() ||
-    process.env.TELEGRAM_BOT_TOKEN?.trim()
-  );
-}
-
-async function sendBotMessage(
-  chatId: number | string,
-  text: string,
-  options?: {
-    inlineKeyboard?: TelegramInlineButton[][];
-    useMainReplyKeyboard?: boolean;
-  }
-) {
-  const botToken = getCustomerBotToken();
-  if (!botToken) return;
-
-  const payload: Record<string, unknown> = {
-    chat_id: chatId,
-    text,
-    parse_mode: "HTML",
-    disable_web_page_preview: true,
-  };
-
-  if (options?.inlineKeyboard && options.inlineKeyboard.length > 0) {
-    payload.reply_markup = {
-      inline_keyboard: options.inlineKeyboard,
-    };
-  } else if (options?.useMainReplyKeyboard) {
-    payload.reply_markup = getPersistentMainReplyKeyboard();
-  }
-
-  try {
-    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch (err) {
-    console.error("[Telegram Bot Webhook] Failed to send reply:", err);
-  }
-}
-
-function getInlineStoreKeyboard(): TelegramInlineButton[][] {
+function storeInline(): InlineRow[] {
   return [
     [
-      {
-        text: "🛍️ បើកហាងទិញពេជ្រ (Open Store)",
-        web_app: { url: STORE_URL },
-        style: "primary",
-      },
+      { text: "🎮 Games", web_app: { url: STORE_URL }, style: "primary" },
+      { text: "🚀 Services", web_app: { url: `${STORE_URL}/services` } },
     ],
+    [{ text: "🎁 Vouchers", callback_data: "ls:0" }],
     [
-      {
-        text: "🚀 សេវាកម្មបណ្តាញសង្គម (SMM Services)",
-        web_app: { url: `${STORE_URL}/services` },
-      },
-    ],
-    [
-      {
-        text: "📢 Channel",
-        url: CHANNEL_URL,
-      },
-      {
-        text: "💬 Support",
-        url: SUPPORT_URL,
-      },
+      { text: "📢 Channel", url: CHANNEL_URL },
+      { text: "💬 Support", url: SUPPORT_URL },
     ],
   ];
 }
 
-function formatOrderStatusLookup(order: {
+// ─── LaraStock: Voucher product list ─────────────────────────────────────────
+
+const LS_PAGE_SIZE = 8;
+
+function voucherListInline(products: LarastockProduct[], page: number): InlineRow[] {
+  const start = page * LS_PAGE_SIZE;
+  const slice = products.slice(start, start + LS_PAGE_SIZE);
+
+  const rows: InlineRow[] = slice.map((p) => {
+    const icon = p.is_manual ? "🤝" : "⚡";
+    const price = productPrice(p);
+    const oos = isProductInStock(p) ? "" : " 🚫";
+    const label = `${icon} ${productDisplayName(p)} — $${price.toFixed(2)}${oos}`;
+    return [{ text: label.slice(0, 64), callback_data: `lv:${p.id}` }];
+  });
+
+  const nav: { text: string; callback_data: string }[] = [];
+  if (page > 0) nav.push({ text: "‹ Prev", callback_data: `ls:${page - 1}` });
+  if (start + LS_PAGE_SIZE < products.length) nav.push({ text: "Next ›", callback_data: `ls:${page + 1}` });
+  if (nav.length) rows.push(nav);
+
+  return rows;
+}
+
+async function handleVouchersPage(
+  chatId: number | string,
+  page: number,
+  messageId?: number
+): Promise<void> {
+  const products = await getCachedProducts();
+
+  if (!products.length) {
+    const text =
+      "🎁 <b>Vouchers</b>\n\n⚠️ No vouchers available right now.\nTry again in a few minutes.";
+    if (messageId) await editMsg(chatId, messageId, text);
+    else await sendMsg(chatId, text, { replyMarkup: mainKeyboard() });
+    return;
+  }
+
+  const totalPages = Math.ceil(products.length / LS_PAGE_SIZE);
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const inline = voucherListInline(products, safePage);
+
+  const text = [
+    `🎁 <b>Vouchers Store</b>`,
+    `⚡ Instant codes · 🤝 Manual delivery`,
+    `<i>Page ${safePage + 1}/${totalPages} · ${products.length} products</i>`,
+  ].join("\n");
+
+  if (messageId) {
+    await editMsg(chatId, messageId, text, inline);
+  } else {
+    await sendMsg(chatId, text, { inline });
+  }
+}
+
+// ─── LaraStock: Product detail ───────────────────────────────────────────────
+
+async function handleViewProduct(
+  chatId: number | string,
+  messageId: number,
+  productId: string
+): Promise<void> {
+  const products = await getCachedProducts();
+  const p = products.find((x) => x.id === productId);
+
+  if (!p) {
+    await editMsg(chatId, messageId, "❌ This product is no longer available.", [
+      [{ text: "‹ Back to Vouchers", callback_data: "ls:0" }],
+    ]);
+    return;
+  }
+
+  const delivery = p.is_manual
+    ? "🤝 Manual — delivered within minutes by admin"
+    : "⚡ Instant — codes sent immediately";
+  const price = productPrice(p);
+  const stock = formatStock(p);
+  const desc = (p.desc_en || p.desc_ar || "").trim();
+  const shortDesc = desc.length > 500 ? desc.slice(0, 497) + "…" : desc;
+
+  const text = [
+    `🎁 <b>${escapeTelegramHtml(productDisplayName(p))}</b>`,
+    "",
+    shortDesc ? escapeTelegramHtml(shortDesc) : "",
+    "",
+    `💰 <b>Price:</b> $${price.toFixed(2)}`,
+    `📦 <b>Stock:</b> ${escapeTelegramHtml(stock)}`,
+    `🚚 <b>Delivery:</b> ${delivery}`,
+  ]
+    .filter((l) => l !== undefined)
+    .join("\n");
+
+  const inStock = isProductInStock(p);
+  const inline: InlineRow[] = [];
+  if (inStock) {
+    inline.push([{ text: "🛒 Buy Now", callback_data: `lb:${productId}` }]);
+  } else {
+    inline.push([{ text: "🚫 Out of Stock", callback_data: `lv:${productId}` }]);
+  }
+  inline.push([{ text: "‹ Back to Vouchers", callback_data: "ls:0" }]);
+
+  await editMsg(chatId, messageId, text, inline);
+}
+
+// ─── LaraStock: Buy confirmation ─────────────────────────────────────────────
+
+async function handleBuyConfirm(
+  chatId: number | string,
+  messageId: number,
+  productId: string
+): Promise<void> {
+  const products = await getCachedProducts();
+  const p = products.find((x) => x.id === productId);
+
+  if (!p || !isProductInStock(p)) {
+    await editMsg(chatId, messageId, "❌ Sorry, this product is out of stock.", [
+      [{ text: "‹ Back", callback_data: "ls:0" }],
+    ]);
+    return;
+  }
+
+  const price = productPrice(p);
+  const name = productDisplayName(p);
+  const delivery = p.is_manual ? "🤝 Manual" : "⚡ Instant";
+
+  const text = [
+    `🛒 <b>Confirm Purchase</b>`,
+    "",
+    `📦 <b>Product:</b> ${escapeTelegramHtml(name)}`,
+    `💰 <b>Price:</b> $${price.toFixed(2)}`,
+    `🚚 <b>Delivery:</b> ${delivery}`,
+    "",
+    `Tap <b>✅ Confirm</b> to place your order.`,
+  ].join("\n");
+
+  await editMsg(chatId, messageId, text, [
+    [
+      { text: "✅ Confirm", callback_data: `lbc:${productId}` },
+      { text: "❌ Cancel", callback_data: `lv:${productId}` },
+    ],
+  ]);
+}
+
+// ─── LaraStock: Execute purchase ─────────────────────────────────────────────
+
+async function handleExecutePurchase(
+  chatId: number | string,
+  messageId: number,
+  productId: string,
+  user: { id: number; username?: string; first_name?: string; last_name?: string }
+): Promise<void> {
+  const products = await getCachedProducts();
+  const p = products.find((x) => x.id === productId);
+
+  if (!p || !isProductInStock(p)) {
+    await editMsg(chatId, messageId, "❌ This product is no longer available.", [
+      [{ text: "‹ Back", callback_data: "ls:0" }],
+    ]);
+    return;
+  }
+
+  // Show processing state
+  await editMsg(chatId, messageId, "⏳ <b>Processing your order…</b>\n\nPlease wait a moment.");
+
+  const buyerInfo = user.username
+    ? `@${user.username}`
+    : [user.first_name, user.last_name].filter(Boolean).join(" ") || String(user.id);
+
+  try {
+    const result = await purchaseLarastock(productId, 1, buyerInfo);
+    const name = productDisplayName(p);
+    const price = productPrice(p);
+    const finalPrice = (result.total_price ?? price).toFixed(2);
+
+    if (result.status === "completed" && result.codes?.length) {
+      // ⚡ Instant — codes ready
+      const codesHtml = result.codes
+        .map((c) => `<code>${escapeTelegramHtml(c)}</code>`)
+        .join("\n");
+
+      await editMsg(
+        chatId,
+        messageId,
+        [
+          `✅ <b>Purchase Complete!</b>`,
+          "",
+          `📦 <b>${escapeTelegramHtml(name)}</b>`,
+          `💰 Total: <b>$${finalPrice}</b>`,
+          "",
+          `🎁 <b>Your Code(s):</b>`,
+          codesHtml,
+          "",
+          `<i>Keep these safe. Contact support if you have issues.</i>`,
+        ].join("\n"),
+        [
+          [{ text: "🎁 Buy More Vouchers", callback_data: "ls:0" }],
+          [{ text: "💬 Support", url: SUPPORT_URL }],
+        ]
+      );
+
+      await notifyAdmin(
+        [
+          `🛍️ <b>Voucher Order — Completed</b>`,
+          `Product: ${escapeTelegramHtml(name)}`,
+          `Buyer: ${escapeTelegramHtml(buyerInfo)} (ID: ${user.id})`,
+          `Price: $${finalPrice}`,
+          `Codes: ${result.codes.length}`,
+          `Status: ✅ Instant delivered`,
+        ].join("\n")
+      );
+
+      invalidateCache();
+    } else if (result.status === "pending_manual") {
+      // 🤝 Manual — admin will deliver
+      await editMsg(
+        chatId,
+        messageId,
+        [
+          `✅ <b>Order Received!</b>`,
+          "",
+          `📦 <b>${escapeTelegramHtml(name)}</b>`,
+          result.order_id
+            ? `🆔 Order ID: <code>${escapeTelegramHtml(result.order_id)}</code>`
+            : "",
+          `💰 Total: <b>$${finalPrice}</b>`,
+          "",
+          `⏳ Your order is being processed manually.`,
+          `You will receive your code(s) within a few minutes.`,
+          "",
+          `Contact support if delivery takes more than 30 minutes.`,
+        ]
+          .filter((l) => l !== undefined)
+          .join("\n"),
+        [
+          [{ text: "💬 Contact Support", url: SUPPORT_URL }],
+          [{ text: "🎁 More Vouchers", callback_data: "ls:0" }],
+        ]
+      );
+
+      await notifyAdmin(
+        [
+          `🛍️ <b>Voucher Order — Manual Pending</b>`,
+          `Product: ${escapeTelegramHtml(name)}`,
+          result.order_id ? `Order ID: ${escapeTelegramHtml(result.order_id)}` : "",
+          `Buyer: ${escapeTelegramHtml(buyerInfo)} (ID: ${user.id})`,
+          `Price: $${finalPrice}`,
+          `Status: 🤝 Needs manual delivery`,
+        ]
+          .filter((l) => l !== undefined)
+          .join("\n")
+      );
+    } else {
+      await editMsg(
+        chatId,
+        messageId,
+        "❌ Purchase could not be completed. Please contact support.",
+        [
+          [{ text: "💬 Support", url: SUPPORT_URL }],
+          [{ text: "‹ Back", callback_data: "ls:0" }],
+        ]
+      );
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Unknown error";
+    const friendly =
+      msg === "Insufficient balance"
+        ? "❌ This product is temporarily unavailable. Please contact support."
+        : msg === "Not enough stock"
+          ? "❌ This product just went out of stock."
+          : "❌ Purchase failed. Please try again or contact support.";
+
+    console.error("[LaraStock Purchase]", msg);
+    await editMsg(chatId, messageId, friendly, [
+      [{ text: "💬 Support", url: SUPPORT_URL }],
+      [{ text: "‹ Back", callback_data: "ls:0" }],
+    ]);
+  }
+}
+
+// ─── Callback query dispatcher ───────────────────────────────────────────────
+
+async function handleCallbackQuery(cq: {
+  id: string;
+  data?: string;
+  from: { id: number; username?: string; first_name?: string; last_name?: string };
+  message?: { chat: { id: number }; message_id: number };
+}): Promise<void> {
+  const data = cq.data ?? "";
+  const chatId = cq.message?.chat.id;
+  const msgId = cq.message?.message_id;
+
+  if (!chatId || !msgId) {
+    await answerCB(cq.id);
+    return;
+  }
+
+  // ls:PAGE — Vouchers product list
+  if (data.startsWith("ls:")) {
+    await answerCB(cq.id);
+    const page = Math.max(0, parseInt(data.slice(3), 10) || 0);
+    await handleVouchersPage(chatId, page, msgId);
+    return;
+  }
+
+  // lv:PRODUCT_ID — View product detail
+  if (data.startsWith("lv:")) {
+    await answerCB(cq.id);
+    const productId = data.slice(3);
+    await handleViewProduct(chatId, msgId, productId);
+    return;
+  }
+
+  // lb:PRODUCT_ID — Buy (show confirmation)
+  if (data.startsWith("lb:")) {
+    await answerCB(cq.id);
+    const productId = data.slice(3);
+    await handleBuyConfirm(chatId, msgId, productId);
+    return;
+  }
+
+  // lbc:PRODUCT_ID — Confirm buy (execute purchase)
+  if (data.startsWith("lbc:")) {
+    await answerCB(cq.id, "Processing…");
+    const productId = data.slice(4);
+    await handleExecutePurchase(chatId, msgId, productId, cq.from);
+    return;
+  }
+
+  await answerCB(cq.id);
+}
+
+// ─── Message handlers ─────────────────────────────────────────────────────────
+
+function orderStatusText(order: {
   orderNumber: string;
   gameName?: string;
   packageName?: string;
@@ -155,60 +518,55 @@ function formatOrderStatusLookup(order: {
   serverId?: string;
   playerName?: string;
   amount?: number;
-  currency?: string;
   paymentStatus?: string;
   fulfillmentStatus?: string;
-  createdAt?: Date;
 }): string {
-  const payUpper = String(order.paymentStatus || "PENDING").toUpperCase();
-  const fulUpper = String(order.fulfillmentStatus || "PENDING").toUpperCase();
+  const pay = String(order.paymentStatus || "PENDING").toUpperCase();
+  const ful = String(order.fulfillmentStatus || "PENDING").toUpperCase();
 
   const payBadge =
-    payUpper === "PAID"
-      ? "🟢 បង់ប្រាក់រួចរាល់ (Paid)"
-      : payUpper === "EXPIRED"
-        ? "⚪ ផុតកំណត់ (Expired)"
-        : payUpper === "FAILED"
-          ? "🔴 បរាជ័យ (Failed)"
-          : "🟡 រង់ចាំការបង់ប្រាក់ (Pending)";
+    pay === "PAID"
+      ? "🟢 Paid"
+      : pay === "EXPIRED"
+        ? "⚪ Expired"
+        : pay === "FAILED"
+          ? "🔴 Failed"
+          : "🟡 Pending";
 
   const fulBadge =
-    fulUpper === "COMPLETED" || fulUpper === "DELIVERED"
-      ? "✅ បញ្ចូលជោគជ័យ (Completed)"
-      : fulUpper === "PROCESSING"
-        ? "⏳ កំពុងដំណើរការ (Processing)"
-        : fulUpper === "FAILED"
-          ? "⚠️ កំពុងត្រួតពិនិត្យដោយ Admin (Manual Review)"
-          : "🕐 រង់ចាំ (Pending)";
+    ful === "COMPLETED" || ful === "DELIVERED"
+      ? "✅ Completed"
+      : ful === "PROCESSING"
+        ? "⏳ Processing"
+        : ful === "FAILED"
+          ? "⚠️ Manual Review"
+          : "🕐 Pending";
 
   const lines = [
-    `📦 <b>ព័ត៌មានបញ្ជាទិញ (Order Details)</b>`,
-    `━━━━━━━━━━━━━━━━━━`,
+    `📦 <b>Order Details</b>`,
+    `━━━━━━━━━━━━━━━━`,
     `• <b>Order ID:</b> <code>${escapeTelegramHtml(order.orderNumber)}</code>`,
-    `• <b>Game/Service:</b> ${escapeTelegramHtml(order.gameName || "Game Top-Up")}`,
-    `• <b>Package:</b> ${escapeTelegramHtml(order.packageName || "-")}`,
+    `• <b>Game/Service:</b> ${escapeTelegramHtml(order.gameName || "Top-Up")}`,
+    `• <b>Package:</b> ${escapeTelegramHtml(order.packageName || "—")}`,
   ];
 
-  if (order.playerId) {
-    lines.push(`• <b>ID:</b> <code>${escapeTelegramHtml(order.playerId)}</code>`);
-  }
-  if (order.serverId) {
-    lines.push(`• <b>Zone/Server:</b> <code>${escapeTelegramHtml(order.serverId)}</code>`);
-  }
-  if (order.playerName) {
-    lines.push(`• <b>IGN:</b> <code>${escapeTelegramHtml(order.playerName)}</code>`);
-  }
+  if (order.playerId) lines.push(`• <b>ID:</b> <code>${escapeTelegramHtml(order.playerId)}</code>`);
+  if (order.serverId) lines.push(`• <b>Zone:</b> <code>${escapeTelegramHtml(order.serverId)}</code>`);
+  if (order.playerName) lines.push(`• <b>IGN:</b> <code>${escapeTelegramHtml(order.playerName)}</code>`);
 
-  const priceStr = typeof order.amount === "number" ? `$${order.amount.toFixed(2)}` : "-";
-  lines.push(`• <b>តម្លៃ (Price):</b> ${escapeTelegramHtml(priceStr)}`);
-  lines.push(`• <b>ការបង់ប្រាក់:</b> ${payBadge}`);
-  lines.push(`• <b>ស្ថានភាពពេជ្រ:</b> ${fulBadge}`);
+  const priceStr = typeof order.amount === "number" ? `$${order.amount.toFixed(2)}` : "—";
+  lines.push(`• <b>Price:</b> ${escapeTelegramHtml(priceStr)}`);
+  lines.push(`• <b>Payment:</b> ${payBadge}`);
+  lines.push(`• <b>Status:</b> ${fulBadge}`);
 
   return lines.join("\n");
 }
 
+// ─── Main POST handler ────────────────────────────────────────────────────────
+
 export async function POST(req: NextRequest) {
   try {
+    // Webhook secret verification
     const configuredSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
     if (configuredSecret) {
       const headerSecret = req.headers.get("x-telegram-bot-api-secret-token");
@@ -218,85 +576,82 @@ export async function POST(req: NextRequest) {
     }
 
     const update = await req.json().catch(() => null);
-    if (!update || typeof update !== "object") {
+    if (!update || typeof update !== "object") return NextResponse.json({ ok: true });
+
+    // ── 1. Callback query (inline button taps) ────────────────────────────
+    if (update.callback_query) {
+      await handleCallbackQuery(update.callback_query);
       return NextResponse.json({ ok: true });
     }
 
-    // Handle Channel Post in @asura_botstore (Asura_Xbot channel) if admin types /start or /shop
+    // ── 2. Channel post ───────────────────────────────────────────────────
     const channelPost = update.channel_post;
-    if (channelPost && channelPost.chat?.type === "channel") {
-      const channelText = String(channelPost.text || "").trim().toLowerCase();
-      if (channelText.startsWith("/start") || channelText.startsWith("/shop") || channelText.startsWith("/menu")) {
-        const channelMsg = [
-          `🌸 <b>Asura Store Top-Up</b>`,
-          ``,
-          `🎮 Top up games · 🚀 SMM Services`,
-          `💡 បញ្ចូលពេជ្រហ្គេមស្វ័យប្រវត្តិ 24/7 តាម ABA KHQR`,
-          ``,
-          `👇 ចុចប៊ូតុងខាងក្រោមដើម្បីចូលទិញពេជ្រ ឬឆែក Order៖`,
-        ].join("\n");
-
-        await sendBotMessage(channelPost.chat.id, channelMsg, {
-          inlineKeyboard: [
-            [
-              { text: "🎮 Games", url: STORE_URL, style: "primary" },
-              { text: "🚀 Services", url: `${STORE_URL}/services`, style: "primary" },
+    if (channelPost?.chat?.type === "channel") {
+      const t = String(channelPost.text || "").trim().toLowerCase();
+      if (t.startsWith("/start") || t.startsWith("/shop") || t.startsWith("/menu")) {
+        await sendMsg(
+          channelPost.chat.id,
+          [
+            `🌸 <b>Asura Store Top-Up</b>`,
+            "",
+            `🎮 Game Top-Up · 🚀 SMM Services · 🎁 Vouchers`,
+            `💡 24/7 — ABA KHQR payment`,
+            "",
+            `👇 Tap below to open the store or browse vouchers:`,
+          ].join("\n"),
+          {
+            inline: [
+              [
+                { text: "🎮 Games", url: STORE_URL, style: "primary" },
+                { text: "🚀 Services", url: `${STORE_URL}/services` },
+              ],
+              [{ text: "🎁 Vouchers — codes delivered instantly", url: STORE_URL }],
+              [
+                { text: "🗒️ Orders", url: `${STORE_URL}/orders` },
+                { text: "💬 Support", url: SUPPORT_URL },
+              ],
             ],
-            [
-              { text: "💎 ទិញពេជ្រ (Open Store)", url: STORE_URL, style: "success" },
-            ],
-            [
-              { text: "🗒️ Orders", url: `${STORE_URL}/orders` },
-              { text: "💬 Support", url: SUPPORT_URL },
-            ],
-          ],
-        });
+          }
+        );
       }
       return NextResponse.json({ ok: true });
     }
 
+    // ── 3. Private messages only ──────────────────────────────────────────
     const message = update.message;
-    if (!message || !message.chat) {
+    if (!message?.chat || message.chat.type !== "private") {
       return NextResponse.json({ ok: true });
     }
 
-    // Strictly respond ONLY in private 1-on-1 customer chats.
-    // Never respond inside the "Asura store" admin notification group (-1003762539876).
-    if (message.chat.type !== "private") {
-      return NextResponse.json({ ok: true });
-    }
-
-    const chatId = message.chat.id;
-    const fromUser = message.from || {};
-    const firstName = escapeTelegramHtml(fromUser.first_name || "អតិថិជន");
-    const lastName = escapeTelegramHtml(fromUser.last_name || "");
-    const fullName = `${firstName}${lastName ? ` ${lastName}` : ""}`;
-    const username = fromUser.username ? `@${escapeTelegramHtml(fromUser.username)}` : "មិនមាន";
+    const chatId = message.chat.id as number;
+    const from = message.from || {};
+    const firstName = escapeTelegramHtml(from.first_name || "Customer");
     const rawText = String(message.text || "").trim();
+    if (!rawText) return NextResponse.json({ ok: true });
 
-    if (!rawText) {
+    const lower = rawText.toLowerCase();
+
+    // /start · /menu · /shop
+    if (lower.startsWith("/start") || lower.startsWith("/menu") || lower.startsWith("/shop")) {
+      await sendMsg(
+        chatId,
+        [
+          `🌸 <b>Asura Store Top-Up</b>`,
+          "",
+          `👋 Welcome, <b>${firstName}</b>!`,
+          "",
+          `🎮 Top up your games · 🚀 SMM services · 🎁 Digital Vouchers`,
+          `💡 ABA KHQR · Fast · 24/7`,
+          "",
+          `Choose an option below ↓`,
+        ].join("\n"),
+        { replyMarkup: mainKeyboard() }
+      );
       return NextResponse.json({ ok: true });
     }
 
-    const lowerText = rawText.toLowerCase();
-
-    // 1. /start or /menu command — Fox Store style welcome + colored persistent bottom keyboard
-    if (lowerText.startsWith("/start") || lowerText.startsWith("/menu") || lowerText.startsWith("/shop")) {
-      const welcomeMsg = [
-        `🌸 <b>Asura Store Top-Up</b>`,
-        ``,
-        `🎮 Top up games · 🚀 SMM Services`,
-        `💡 បញ្ចូលពេជ្រហ្គេមស្វ័យប្រវត្តិ 24/7 តាម ABA KHQR`,
-        ``,
-        `Choose an option below.`,
-      ].join("\n");
-
-      await sendBotMessage(chatId, welcomeMsg, { useMainReplyKeyboard: true });
-      return NextResponse.json({ ok: true });
-    }
-
-    // 2. "🎮 Games" button handler
-    if (rawText === "🎮 Games" || lowerText === "games" || lowerText === "/games") {
+    // 🎮 Games
+    if (rawText === "🎮 Games" || lower === "games" || lower === "/games") {
       await connectDB();
       const activeGames = await Game.find({ isActive: true })
         .select("name slug supplier supplierGameCode")
@@ -304,189 +659,191 @@ export async function POST(req: NextRequest) {
         .limit(16)
         .lean();
 
-      const gameButtons: TelegramInlineButton[][] = [];
+      const gameButtons: InlineRow[] = [];
       for (let i = 0; i < activeGames.length; i += 2) {
-        const row: TelegramInlineButton[] = [];
+        const row: InlineRow = [];
         for (const g of activeGames.slice(i, i + 2)) {
-          const supplier = g.supplier || "webbuilder";
+          const sup = g.supplier || "webbuilder";
           const code = g.supplierGameCode || g.slug;
           row.push({
             text: `🎮 ${g.name}`,
-            web_app: { url: `${STORE_URL}/games/${supplier}/${code}` },
+            web_app: { url: `${STORE_URL}/games/${sup}/${code}` },
           });
         }
         gameButtons.push(row);
       }
-
       gameButtons.push([
-        {
-          text: "🛍️ មើលហ្គេមទាំងអស់ (All Games)",
-          web_app: { url: STORE_URL },
-          style: "primary",
-        },
+        { text: "🛍️ All Games", web_app: { url: STORE_URL }, style: "primary" },
       ]);
 
-      await sendBotMessage(
+      await sendMsg(
         chatId,
-        `🎮 <b>ជ្រើសរើសហ្គេមដើម្បីបញ្ចូលពេជ្រ (Select Game):</b>\nចុចលើហ្គេមខាងក្រោមដើម្បីជ្រើសរើសកញ្ចប់ពេជ្រ និងបង់ប្រាក់តាម ABA KHQR៖`,
-        { inlineKeyboard: gameButtons }
+        `🎮 <b>Select a game to top up:</b>\n<i>Tap a game to choose a package and pay via ABA KHQR.</i>`,
+        { inline: gameButtons }
       );
       return NextResponse.json({ ok: true });
     }
 
-    // 3. "🚀 Services" or "🎁 Vouchers" button handler
+    // 🚀 Services
     if (
       rawText === "🚀 Services" ||
-      rawText === "🎁 Vouchers" ||
-      lowerText === "services" ||
-      lowerText === "/services"
+      rawText === "🎁 Vouchers_OLD" ||
+      lower === "services" ||
+      lower === "/services"
     ) {
-      const serviceButtons: TelegramInlineButton[][] = [
-        [
-          { text: "🎵 TikTok", web_app: { url: `${STORE_URL}/services/tiktok` } },
-          { text: "📘 Facebook", web_app: { url: `${STORE_URL}/services/facebook` } },
-        ],
-        [
-          { text: "✈️ Telegram", web_app: { url: `${STORE_URL}/services/telegram` } },
-          { text: "📸 Instagram", web_app: { url: `${STORE_URL}/services/instagram` } },
-        ],
-        [
-          { text: "▶️ YouTube", web_app: { url: `${STORE_URL}/services/youtube` } },
-          { text: "🎰 កង់សំណាង", web_app: { url: `${STORE_URL}/lucky-draw` } },
-        ],
-        [
-          {
-            text: "🚀 មើលសេវាកម្មទាំងអស់ (All Services)",
-            web_app: { url: `${STORE_URL}/services` },
-            style: "primary",
-          },
-        ],
-      ];
-
-      await sendBotMessage(
+      await sendMsg(
         chatId,
-        `🚀 <b>សេវាកម្មបណ្តាញសង្គម & Vouchers:</b>\nជ្រើសរើសសេវាកម្ម Followers, Likes, Views ឬកង់សំណាងខាងក្រោម៖`,
-        { inlineKeyboard: serviceButtons }
+        `🚀 <b>SMM Services:</b>\n<i>Followers, Likes, Views — TikTok, Telegram, Facebook & more.</i>`,
+        {
+          inline: [
+            [
+              { text: "🎵 TikTok", web_app: { url: `${STORE_URL}/services/tiktok` } },
+              { text: "📘 Facebook", web_app: { url: `${STORE_URL}/services/facebook` } },
+            ],
+            [
+              { text: "✈️ Telegram", web_app: { url: `${STORE_URL}/services/telegram` } },
+              { text: "📸 Instagram", web_app: { url: `${STORE_URL}/services/instagram` } },
+            ],
+            [
+              { text: "▶️ YouTube", web_app: { url: `${STORE_URL}/services/youtube` } },
+              { text: "🎰 Lucky Draw", web_app: { url: `${STORE_URL}/lucky-draw` } },
+            ],
+            [{ text: "🚀 All Services", web_app: { url: `${STORE_URL}/services` }, style: "primary" }],
+          ],
+        }
       );
       return NextResponse.json({ ok: true });
     }
 
-    // 4. "👤 គណនី" (Account) button handler
-    if (rawText === "👤 គណនី" || lowerText === "account" || lowerText === "/account") {
-      const accountMsg = [
-        `👤 <b>ព័ត៌មានគណនីរបស់អ្នក (Your Account)</b>`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `• <b>ឈ្មោះ (Name):</b> ${fullName}`,
-        `• <b>Username:</b> ${username}`,
-        `• <b>Telegram ID:</b> <code>${escapeTelegramHtml(String(fromUser.id || chatId))}</code>`,
-        `• <b>ស្ថានភាព:</b> 🟢 Active Customer`,
-        ``,
-        `💡 អ្នកអាចទិញពេជ្រហ្គេមដោយផ្ទាល់តាមរយៈ ABA KHQR ដោយមិនចាំបាច់ដាក់ប្រាក់មុនឡើយ!`,
-      ].join("\n");
-
-      await sendBotMessage(chatId, accountMsg, {
-        inlineKeyboard: [
-          [
-            {
-              text: "🛍️ បើកហាងទិញពេជ្រ (Open Store)",
-              web_app: { url: STORE_URL },
-              style: "success",
-            },
-          ],
-        ],
-      });
+    // 🎁 Vouchers — LaraStock
+    if (rawText === "🎁 Vouchers" || lower === "vouchers" || lower === "/vouchers") {
+      await handleVouchersPage(chatId, 0);
       return NextResponse.json({ ok: true });
     }
 
-    // 5. "🗒️ Orders" button handler
-    if (rawText === "🗒️ Orders" || lowerText === "orders" || lowerText === "/orders" || lowerText === "/track") {
-      const orderPromptMsg = [
-        `🗒️ <b>ពិនិត្យស្ថានភាពការកម្ម៉ង់ (Check Orders)</b>`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `សូមផ្ញើ <b>លេខកូដ Order ID</b> របស់អ្នកមកកាន់ឆាតនេះផ្ទាល់ ដើម្បីពិនិត្យស្ថានភាពបង់ប្រាក់ និងពេជ្រ៖`,
-        ``,
-        `ឧទាហរណ៍៖ <code>ASURA-123456-AB12</code> ឬ <code>GWN-96209459</code>`,
-        ``,
-        `👇 ឬចុចប៊ូតុងខាងក្រោមដើម្បីឆែកក្នុងវេបសាយ៖`,
-      ].join("\n");
+    // 👤 Account
+    if (rawText === "👤 គណនី" || lower === "account" || lower === "/account") {
+      const username = from.username ? `@${escapeTelegramHtml(from.username)}` : "—";
+      const fullName =
+        [from.first_name, from.last_name]
+          .filter((v): v is string => typeof v === "string" && v.length > 0)
+          .map((v) => escapeTelegramHtml(v))
+          .join(" ") || firstName;
 
-      await sendBotMessage(chatId, orderPromptMsg, {
-        inlineKeyboard: [
-          [
-            {
-              text: "📦 ឆែកមើលប្រវត្តិ Order (Track Orders)",
-              web_app: { url: `${STORE_URL}/orders` },
-              style: "primary",
-            },
+      await sendMsg(
+        chatId,
+        [
+          `👤 <b>Your Account</b>`,
+          `━━━━━━━━━━━━━━━━`,
+          `• <b>Name:</b> ${fullName}`,
+          `• <b>Username:</b> ${username}`,
+          `• <b>Telegram ID:</b> <code>${escapeTelegramHtml(String(from.id || chatId))}</code>`,
+          `• <b>Status:</b> 🟢 Active`,
+          "",
+          `💡 Top up games or buy vouchers anytime — no account registration needed.`,
+        ].join("\n"),
+        {
+          inline: [
+            [{ text: "🛍️ Open Store", web_app: { url: STORE_URL }, style: "success" }],
+            [{ text: "🎁 Browse Vouchers", callback_data: "ls:0" }],
           ],
-        ],
-      });
+        }
+      );
       return NextResponse.json({ ok: true });
     }
 
-    // 6. "💬 Support" button handler
-    if (rawText === "💬 Support" || lowerText.startsWith("/support") || lowerText.startsWith("/help")) {
-      const supportMsg = [
-        `💬 <b>ផ្នែកជំនួយអតិថិជន (Customer Support)</b>`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `ប្រសិនបើអ្នកមានចម្ងល់ ឬបញ្ហាក្នុងការបញ្ចូលពេជ្រ សូមទាក់ទងមកកាន់ Admin ផ្ទាល់៖`,
-        `• <b>Admin Support:</b> @Asuratopupstore`,
-        `• <b>Official Channel:</b> @asura_botstore`,
-      ].join("\n");
-
-      await sendBotMessage(chatId, supportMsg, {
-        inlineKeyboard: [
-          [
-            { text: "💬 ឆាតទៅកាន់ Admin", url: SUPPORT_URL, style: "primary" },
-            { text: "📢 ចូល Channel", url: CHANNEL_URL },
+    // 🗒️ Orders / /orders / /track
+    if (
+      rawText === "🗒️ Orders" ||
+      lower === "orders" ||
+      lower === "/orders" ||
+      lower === "/track"
+    ) {
+      await sendMsg(
+        chatId,
+        [
+          `🗒️ <b>Check Order Status</b>`,
+          `━━━━━━━━━━━━━━━━`,
+          `Send your <b>Order ID</b> here to check status.`,
+          "",
+          `Example: <code>ASURA-123456-AB12</code> or <code>GWN-96209459</code>`,
+          "",
+          `Or open the Orders page below:`,
+        ].join("\n"),
+        {
+          inline: [
+            [{ text: "📦 Track Orders", web_app: { url: `${STORE_URL}/orders` }, style: "primary" }],
           ],
-        ],
-      });
+        }
+      );
       return NextResponse.json({ ok: true });
     }
 
-    // 7. Direct Order ID lookup (e.g. ASURA-..., GWN-..., SMM-..., ORD-...)
-    const orderIdMatch =
+    // 💬 Support
+    if (rawText === "💬 Support" || lower.startsWith("/support") || lower.startsWith("/help")) {
+      await sendMsg(
+        chatId,
+        [
+          `💬 <b>Customer Support</b>`,
+          `━━━━━━━━━━━━━━━━`,
+          `For questions or issues, contact us:`,
+          `• <b>Admin:</b> @Asuratopupstore`,
+          `• <b>Channel:</b> @asura_botstore`,
+          "",
+          `Business hours: 24/7 🕐`,
+        ].join("\n"),
+        {
+          inline: [
+            [
+              { text: "💬 Chat Admin", url: SUPPORT_URL, style: "primary" },
+              { text: "📢 Channel", url: CHANNEL_URL },
+            ],
+          ],
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    // Order ID lookup: ASURA-..., GWN-..., SMM-..., ORD-...
+    const orderMatch =
       rawText.match(/^\/track\s+([A-Za-z0-9_-]{4,40})$/i) ||
       rawText.match(/^((?:ASURA|GWN|SMM|ORD)-[A-Za-z0-9_-]{3,35})$/i);
 
-    if (orderIdMatch) {
-      const targetOrderNum = orderIdMatch[1].trim().toUpperCase();
+    if (orderMatch) {
+      const orderNum = orderMatch[1].trim().toUpperCase();
       await connectDB();
-      const foundOrder = await Order.findOne({
-        orderNumber: targetOrderNum,
-      })
+      const found = await Order.findOne({ orderNumber: orderNum })
         .select(
           "orderNumber gameName packageName playerId serverId playerName amount currency paymentStatus fulfillmentStatus createdAt"
         )
         .lean();
 
-      if (!foundOrder) {
-        await sendBotMessage(
+      if (!found) {
+        await sendMsg(
           chatId,
-          `❌ រកមិនឃើញលេខកូដ Order <code>${escapeTelegramHtml(targetOrderNum)}</code> នេះទេ។ សូមពិនិត្យមើលលេខកូដម្តងទៀត ឬទាក់ទង Admin។`,
-          { inlineKeyboard: getInlineStoreKeyboard() }
+          `❌ Order <code>${escapeTelegramHtml(orderNum)}</code> not found.\n\nCheck the ID or contact support.`,
+          { inline: storeInline() }
         );
       } else {
-        await sendBotMessage(chatId, formatOrderStatusLookup(foundOrder), {
-          inlineKeyboard: getInlineStoreKeyboard(),
-        });
+        await sendMsg(chatId, orderStatusText(found), { inline: storeInline() });
       }
       return NextResponse.json({ ok: true });
     }
 
-    // 8. Default fallback: show Fox Store style menu with persistent bottom keyboard
-    const fallbackMsg = [
-      `🌸 <b>Asura Store Top-Up</b>`,
-      ``,
-      `🎮 Top up games · 🚀 SMM Services`,
-      `💡 សូមជ្រើសរើសម៉ឺនុយខាងក្រោម ឬផ្ញើលេខកូដ Order ដើម្បីឆែកស្ថានភាព៖`,
-    ].join("\n");
+    // Default fallback
+    await sendMsg(
+      chatId,
+      [
+        `🌸 <b>Asura Store</b>`,
+        "",
+        `Use the menu below, or send your Order ID to track it.`,
+      ].join("\n"),
+      { replyMarkup: mainKeyboard() }
+    );
 
-    await sendBotMessage(chatId, fallbackMsg, { useMainReplyKeyboard: true });
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error("[Telegram Bot Webhook] Error handling update:", error);
+    console.error("[Telegram Webhook] Unhandled error:", error);
     return NextResponse.json({ ok: true });
   }
 }

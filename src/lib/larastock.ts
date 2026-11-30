@@ -1,0 +1,165 @@
+/**
+ * LaraStock API client
+ * Connection code is read from LARASTOCK_CONNECTION_CODE env variable.
+ * The key is NEVER hardcoded — always decoded at runtime.
+ */
+
+export interface LarastockProduct {
+  id: string;
+  name_en: string;
+  name_ar: string;
+  desc_en: string;
+  desc_ar: string;
+  your_price: number | null;
+  store_price: number | null;
+  stock: number | "unlimited";
+  is_manual: boolean;
+}
+
+export interface PurchaseResult {
+  success: boolean;
+  status: "completed" | "pending_manual";
+  codes?: string[];
+  order_id?: string;
+  total_price?: number;
+  new_balance?: number;
+  error?: string;
+}
+
+export interface LarastockOrder {
+  id: string;
+  product_id: string;
+  status: string;
+  codes?: string[];
+  created_at?: string;
+}
+
+function decodeConnectionCode(raw: string): { apiKey: string; apiUrl: string } {
+  const encoded = raw.startsWith("conn_") ? raw.slice(5) : raw;
+  // Add padding
+  const padded = encoded + "=".repeat((4 - (encoded.length % 4)) % 4);
+  let decoded: string;
+  try {
+    decoded = Buffer.from(padded, "base64").toString("utf-8");
+  } catch {
+    throw new Error("Invalid base64 in LARASTOCK_CONNECTION_CODE");
+  }
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(decoded);
+  } catch {
+    throw new Error("Invalid JSON in LARASTOCK_CONNECTION_CODE");
+  }
+  if (!data.k || !data.u || typeof data.k !== "string" || typeof data.u !== "string") {
+    throw new Error("LARASTOCK_CONNECTION_CODE missing 'k' or 'u' fields");
+  }
+  return {
+    apiKey: data.k.trim(),
+    apiUrl: (data.u as string).replace(/\/+$/, ""),
+  };
+}
+
+function getCredentials(): { apiKey: string; apiUrl: string } {
+  const code = process.env.LARASTOCK_CONNECTION_CODE?.trim();
+  if (!code) throw new Error("LARASTOCK_CONNECTION_CODE is not configured");
+  return decodeConnectionCode(code);
+}
+
+async function larastockRequest<T = Record<string, unknown>>(
+  method: "GET" | "POST",
+  path: string,
+  body?: Record<string, unknown>
+): Promise<T> {
+  const { apiKey, apiUrl } = getCredentials();
+  const url = `${apiUrl}${path.startsWith("/") ? path : `/${path}`}`;
+
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+
+  let data: Record<string, unknown>;
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {
+    throw new Error(`LaraStock API returned non-JSON (HTTP ${res.status})`);
+  }
+
+  if (data.error) throw new Error(String(data.error));
+  if (!res.ok) throw new Error(`LaraStock API error: HTTP ${res.status}`);
+  return data as T;
+}
+
+/** Fetch all available products */
+export async function fetchLarastockProducts(): Promise<LarastockProduct[]> {
+  const data = await larastockRequest<{ products: LarastockProduct[] }>("GET", "/products");
+  const list: LarastockProduct[] = Array.isArray(data.products) ? data.products : [];
+  // Filter: must have a valid price
+  return list.filter((p) => {
+    const price = p.your_price ?? p.store_price;
+    return price !== null && price !== undefined && Number(price) > 0;
+  });
+}
+
+/** Purchase a product */
+export async function purchaseLarastock(
+  productId: string,
+  qty: number,
+  buyerInfo: string
+): Promise<PurchaseResult> {
+  const data = await larastockRequest<PurchaseResult>("POST", "/purchase", {
+    product_id: productId,
+    qty,
+    buyer_info: buyerInfo,
+  });
+  return data;
+}
+
+/** Get reseller account balance */
+export async function getLarastockBalance(): Promise<number | null> {
+  try {
+    const data = await larastockRequest<{ balance?: number }>("GET", "/balance");
+    return typeof data.balance === "number" ? data.balance : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Get a single order by ID (for polling manual orders) */
+export async function getLarastockOrder(orderId: string): Promise<LarastockOrder | null> {
+  try {
+    const safe = encodeURIComponent(orderId);
+    const data = await larastockRequest<{ order?: LarastockOrder }>("GET", `/order/${safe}`);
+    return (data.order as LarastockOrder) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Helpers */
+export function productDisplayName(p: LarastockProduct): string {
+  return (p.name_en || p.name_ar || "Product").trim() || "Product";
+}
+
+export function productPrice(p: LarastockProduct): number {
+  return Number(p.your_price ?? p.store_price ?? 0);
+}
+
+export function isProductInStock(p: LarastockProduct): boolean {
+  return (
+    p.stock === "unlimited" ||
+    (typeof p.stock === "number" && !isNaN(p.stock) && p.stock > 0)
+  );
+}
+
+export function formatStock(p: LarastockProduct): string {
+  if (p.stock === "unlimited") return "∞ Unlimited";
+  if (typeof p.stock === "number" && p.stock > 0) return `${p.stock}`;
+  return "Out of stock";
+}
