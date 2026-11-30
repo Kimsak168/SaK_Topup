@@ -17,6 +17,7 @@ import {
   formatStock,
   type LarastockProduct,
 } from "@/lib/larastock";
+import { productIcon } from "@/lib/productIcon";
 
 export const dynamic = "force-dynamic";
 
@@ -269,10 +270,11 @@ function voucherListInline(products: LarastockProduct[], page: number): InlineRo
   const slice = products.slice(start, start + LS_PAGE_SIZE);
 
   const rows: InlineRow[] = slice.map((p) => {
-    const icon = p.is_manual ? "🤝" : "⚡";
+    const icon = productIcon(productDisplayName(p));
     const price = productPrice(p);
     const oos = isProductInStock(p) ? "" : " 🚫";
-    const label = `${icon} ${productDisplayName(p)} — $${price.toFixed(2)}${oos}`;
+    const delivery = p.is_manual ? " 🤝" : " ⚡";
+    const label = `${icon} ${productDisplayName(p)} — $${price.toFixed(2)}${delivery}${oos}`;
     return [{ text: label.slice(0, 64), callback_data: `lv:${p.id}` }];
   });
 
@@ -400,7 +402,7 @@ async function handleViewProduct(
   const shortDesc = desc.length > 350 ? desc.slice(0, 347) + "…" : desc;
 
   const text = [
-    `🎁 <b>${escapeTelegramHtml(productDisplayName(p))}</b>`,
+    `${productIcon(productDisplayName(p))} <b>${escapeTelegramHtml(productDisplayName(p))}</b>`,
     shortDesc ? `\n${escapeTelegramHtml(shortDesc)}` : "",
     "",
     `💰 តម្លៃ: <b>$${price.toFixed(2)}</b>`,
