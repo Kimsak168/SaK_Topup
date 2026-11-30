@@ -15,7 +15,8 @@ export default async function ProductsPage() {
   let products: LarastockProduct[] = [];
   try {
     products = await fetchLarastockProducts();
-  } catch {
+  } catch (error) {
+    console.error("[Products] Could not load the live catalogue:", error instanceof Error ? error.message : "Unknown error");
     return (
       <main className="storefront-container storefront-catalogue-page">
         <section className="rounded-3xl border border-border bg-card p-8 text-center text-card-foreground">

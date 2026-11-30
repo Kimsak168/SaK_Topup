@@ -238,12 +238,6 @@ function mainKeyboard(): object {
         { text: "🛍️ Products", style: "success", web_app: { url: `${STORE_URL}/products` } },
       ],
       [
-        { text: "💎 ទិញពេជ្រ", style: "primary", web_app: { url: STORE_URL } },
-      ],
-      [
-        { text: "📦 Top-Up Packages" },
-      ],
-      [
         { text: "📦 Order", web_app: { url: `${STORE_URL}/orders` } },
         { text: "💬 ជំនួយ" },
       ],
@@ -263,7 +257,6 @@ function storeInline(): InlineRow[] {
       { text: "📢 Channel", url: CHANNEL_URL },
       { text: "💬 ជំនួយ", url: SUPPORT_URL },
     ],
-    [{ text: "📦 Top-Up Packages", callback_data: "tp:0" }],
   ];
 }
 

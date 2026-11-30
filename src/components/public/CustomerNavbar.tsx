@@ -12,7 +12,6 @@ import styles from "./CustomerNavbar.module.css";
 const navLinks = [
   { href: "/", label: "Home", Icon: Home },
   { href: "/#games", label: "Games", Icon: Gamepad2 },
-  { href: "/topups", label: "Top-Ups", Icon: Gamepad2 },
   { href: "/products", label: "Products", Icon: Package },
   { href: "/#services", label: "Services", Icon: Sparkles },
 ];
@@ -23,7 +22,6 @@ type HomeSection = "home" | "games" | "services";
 
 function isCurrentPage(pathname: string, href: string, activeHomeSection: HomeSection): boolean {
   if (href === "/") return pathname === "/" && activeHomeSection === "home";
-  if (href === "/topups") return pathname.startsWith("/topups");
   if (href === "/products") return pathname.startsWith("/products");
   if (href.endsWith("#services")) {
     return pathname.startsWith("/services") || (pathname === "/" && activeHomeSection === "services");

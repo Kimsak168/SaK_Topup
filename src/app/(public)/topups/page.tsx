@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { cleanProductDescription } from "@/lib/productDescription";
+import { fetchLarastockProducts, formatStock, isProductInStock, productDisplayName, productPrice } from "@/lib/larastock";
 import { getClientGames, getNormalizedPackages } from "@/lib/services/gameService";
 
 const PAGE_SIZE = 24;
@@ -15,9 +17,10 @@ export default async function TopupsPage({
   searchParams: Promise<{ page?: string }>;
 }) {
   await connection();
-  const [{ page: pageParam }, games] = await Promise.all([
+  const [{ page: pageParam }, games, digitalProducts] = await Promise.all([
     searchParams,
     getClientGames(undefined, undefined, { throwOnError: true }).catch(() => []),
+    fetchLarastockProducts().catch(() => []),
   ]);
   const groups = await Promise.all(games
     .filter((game) => game.checkoutSupported !== false)
@@ -31,6 +34,7 @@ export default async function TopupsPage({
   const requestedPage = Number.parseInt(pageParam || "1", 10);
   const page = Number.isFinite(requestedPage) ? Math.min(Math.max(requestedPage, 1), totalPages) : 1;
   const visibleProducts = products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const telegramBotUrl = "https://t.me/SakSuuuAdminBot";
 
   return (
     <main className="storefront-container storefront-catalogue-page">
@@ -84,6 +88,57 @@ export default async function TopupsPage({
             Browse games
           </Link>
         </div>
+      )}
+
+      {digitalProducts.length > 0 && (
+        <section className="mt-10" aria-labelledby="digital-products-heading">
+          <div className="storefront-catalogue-heading">
+            <div>
+              <p className="storefront-eyebrow">More from Asura Store</p>
+              <h2 id="digital-products-heading">Digital products</h2>
+              <p>Browse vouchers and other products, then complete your order in Telegram.</p>
+            </div>
+            <span className="storefront-game-count">{digitalProducts.length} products</span>
+          </div>
+          <ul className="mt-4 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
+            {digitalProducts.map((product) => {
+              const startPayload = Buffer.from(product.id, "utf8").toString("base64url");
+              const botUrl = startPayload.length <= 56
+                ? `${telegramBotUrl}?start=product_${startPayload}`
+                : telegramBotUrl;
+              const available = isProductInStock(product);
+
+              return (
+                <li key={product.id} className="flex min-h-52 flex-col rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="line-clamp-2 font-bold">{productDisplayName(product)}</h3>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${available ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"}`}>
+                      {available ? "In stock" : "Out of stock"}
+                    </span>
+                  </div>
+                  <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-muted-foreground">
+                    {cleanProductDescription(product.desc_en || product.desc_ar || "") || "Digital product from Asura Store."}
+                  </p>
+                  <div className="mt-auto pt-5">
+                    <div className="mb-3 flex items-end justify-between gap-2">
+                      <span className="text-xl font-extrabold">${productPrice(product).toFixed(2)}</span>
+                      <span className="text-right text-xs text-muted-foreground">{available ? `${formatStock(product)} available` : "Currently unavailable"}</span>
+                    </div>
+                    {available ? (
+                      <a href={botUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground">
+                        Buy in Telegram
+                      </a>
+                    ) : (
+                      <div className="flex min-h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold text-muted-foreground">
+                        Out of stock
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </main>
   );
