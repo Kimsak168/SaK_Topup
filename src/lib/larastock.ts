@@ -83,18 +83,29 @@ async function larastockRequest<T = Record<string, unknown>>(
   const { apiKey, apiUrl } = getCredentials();
   const url = `${apiUrl}${path.startsWith("/") ? path : `/${path}`}`;
 
-  const res = await fetch(url, {
+  const requestInit: RequestInit = {
     method,
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "X-API-Key": apiKey,
       "Content-Type": "application/json",
       Accept: "application/json",
+      // A 304 has no response body. Ask the supplier and any intermediary
+      // caches for a fresh response so the catalogue can always be decoded.
+      "Cache-Control": "no-cache, no-store",
+      Pragma: "no-cache",
     },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  };
+
+  let res = await fetch(url, requestInit);
+  if (res.status === 304 && method === "GET") {
+    const freshUrl = new URL(url);
+    freshUrl.searchParams.set("_fresh", Date.now().toString());
+    res = await fetch(freshUrl, requestInit);
+  }
 
   let data: Record<string, unknown>;
   try {
