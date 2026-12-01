@@ -228,24 +228,16 @@ export async function triggerAutomaticFulfillment(
       // through check_order; it must never trigger a second purchase.
       await Order.findByIdAndUpdate(order._id, { $set: { supplierOrderId: order.orderNumber } });
       const result = await createVngzzOrder({ productCode: order.supplierProductCode, playerId: order.playerId || "GUEST", serverId: order.serverId, reference: order.orderNumber });
-      const isCompleted = result.status === "completed";
-      const isFailed = result.status === "failed";
-      const newStatus = isCompleted ? "completed" : isFailed ? "failed" : "processing";
       await Order.findByIdAndUpdate(order._id, { $set: {
         supplierOrderId: result.id,
-        fulfillmentStatus: newStatus,
+        // A create_order response confirms acceptance only. Confirm delivery
+        // through check_order before emitting an ORDER SUCCESS notification.
+        fulfillmentStatus: "processing",
         lastSupplierStatus: result.supplierStatus,
-        fulfilledAt: isCompleted ? new Date() : undefined,
-        errorLog: isFailed ? result.message : undefined,
-        supplierNextPollAt: isCompleted ? undefined : new Date(Date.now() + 60_000),
+        supplierNextPollAt: new Date(Date.now() + 60_000),
         updatedAt: new Date(),
       } });
-      if (isCompleted) {
-        await dispatchOrderNotifications(orderNumber).catch(() => {});
-      } else if (isFailed) {
-        await notifyManualFulfillmentNeeded(order, result.message || "VngZz2 order failed");
-      }
-      return { success: !isFailed, orderNumber, fulfillmentStatus: newStatus, supplierOrderId: result.id, message: result.message };
+      return { success: true, orderNumber, fulfillmentStatus: "processing", supplierOrderId: result.id, message: result.message };
     }
 
     // G2Bulk Fulfillment (Roblox product purchase & SMM protocol)

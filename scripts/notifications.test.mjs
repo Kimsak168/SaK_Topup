@@ -50,7 +50,10 @@ async function history(orderNumber) { return (await Order.findOne({ orderNumber 
 async function sendEvent(orderNumber, kind, status) {
   const event = (await history(orderNumber)).find(event => event.kind === kind && event.status === status);
   assert.ok(event, `${kind} ${status} was atomically queued`);
-  assert.equal(await worker.dispatchTelegramNotificationEvent(orderNumber, event.eventId), "sent");
+  // Status hooks may already have dispatched the event. Dispatch is idempotent,
+  // so a repeated claim can correctly return "skipped" after the first send.
+  const outcome = await worker.dispatchTelegramNotificationEvent(orderNumber, event.eventId);
+  assert.ok(outcome === "sent" || outcome === "skipped");
   const state = await (await fetch(`${base}/test/state`)).json();
   const message = state.messages.at(-1);
   assert.equal(message.chat_id, env.TELEGRAM_ADMIN_CHAT_ID);

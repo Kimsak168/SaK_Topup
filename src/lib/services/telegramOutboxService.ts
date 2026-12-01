@@ -69,7 +69,7 @@ export async function dispatchTelegramNotificationEvent(orderNumber: string, eve
 }
 
 export async function dispatchPendingTelegramNotifications(limit = 20) {
-  const summary = { scannedOrders: 0, attempted: 0, sent: 0 };
+  const summary = { scannedOrders: 0, attempted: 0, sent: 0, configured: true };
   if (!process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_ADMIN_CHAT_ID?.trim()) return { ...summary, configured: false };
   const token = await acquireJobLease("telegram-outbox", 60_000);
   if (!token) {

@@ -28,6 +28,21 @@ export async function GET(req: NextRequest) {
     const result = await dispatchPendingTelegramNotifications(limit);
     const durationMs = Date.now() - started;
 
+    if (!result.configured) {
+      logCronEvent({
+        tag: "CRON_TELEGRAM",
+        event: "permanent_error",
+        durationMs,
+        error: "Telegram is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID in the deployment environment.",
+      });
+      return NextResponse.json({
+        success: false,
+        job: "telegram",
+        configured: false,
+        error: "Telegram is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID in the deployment environment.",
+      }, { status: 503 });
+    }
+
     logCronEvent({
       tag: "CRON_TELEGRAM",
       event: "summary",

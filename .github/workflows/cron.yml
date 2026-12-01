@@ -12,15 +12,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Cron Worker Endpoint
+        env:
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://saksuuu-topup.vercel.app' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          APP_URL="${{ secrets.NEXT_PUBLIC_APP_URL || 'https://saksuuu-topup.vercel.app' }}"
-          SECRET="${{ secrets.CRON_SECRET || 'a54aabb7c27c380d61125c7e095486cdc3e4aed39e532e42a361eeb568332dd0' }}"
-          echo "Pinging $APP_URL/api/cron/all..."
-          curl -sS -f -X POST \
-            -H "Authorization: Bearer $SECRET" \
-            -H "User-Agent: github-actions-cron" \
-            "$APP_URL/api/cron/all" || \
-          curl -sS -f \
-            -H "Authorization: Bearer $SECRET" \
-            -H "User-Agent: github-actions-cron" \
-            "$APP_URL/api/cron/all" || echo "Cron ping finished with non-fatal code"
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Set the CRON_SECRET repository secret to the same value used by the app deployment."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/all"
+
+      - name: Dispatch Telegram notification outbox
+        if: always()
+        env:
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://saksuuu-topup.vercel.app' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Set the CRON_SECRET repository secret to the same value used by the app deployment."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/telegram"

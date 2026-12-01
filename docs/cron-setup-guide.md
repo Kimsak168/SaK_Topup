@@ -59,11 +59,15 @@ CRON_SECRET=your_high_entropy_random_32_byte_secret
 
 ### High-Frequency Polling on Hobby (Free External Scheduler)
 To run automated reconciliation every 1 to 5 minutes on a Hobby plan without upgrading:
-1. Use a free external scheduler like [cron-job.org](https://cron-job.org) or a GitHub Actions scheduled workflow.
-2. Target URL: `https://saksuuu-topup.vercel.app/api/cron/all`
-3. Request Method: `GET`
-4. Request Header: `Authorization: Bearer <YOUR_CRON_SECRET>`
-5. Interval: Every 1 minute or 5 minutes.
+1. The repository includes a GitHub Actions workflow at `.github/workflows/cron.yml` that runs every 10 minutes and invokes both `/api/cron/all` and `/api/cron/telegram`.
+   - Add a GitHub repository secret named `CRON_SECRET` with the exact same value as the app deployment's `CRON_SECRET`.
+   - Optionally add `NEXT_PUBLIC_APP_URL` if the production URL differs from `https://saksuuu-topup.vercel.app`.
+   - The workflow fails visibly when the secret is missing or a cron endpoint returns an error; it does not use a committed fallback secret.
+2. Alternatively, use a free external scheduler like [cron-job.org](https://cron-job.org).
+   - Target URL: `https://saksuuu-topup.vercel.app/api/cron/all`
+   - Request Method: `GET`
+   - Request Header: `Authorization: Bearer <YOUR_CRON_SECRET>`
+   - Interval: Every 1 minute or 5 minutes.
 
 ### Upgrading to Vercel Pro
 If your project is upgraded to Vercel Pro, you can update `vercel.json` directly to high-frequency schedules:
