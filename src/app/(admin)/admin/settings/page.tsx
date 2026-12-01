@@ -239,7 +239,7 @@ export default function AdminSettingsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="space-y-1.5">
               <label className="font-semibold text-[#F8FAFC]">
-                Default Wholesale Markup (%)
+                Default Reseller Markup (%)
               </label>
               <div className="relative">
                 <input
@@ -260,7 +260,7 @@ export default function AdminSettingsPage() {
                 </span>
               </div>
               <p className="text-[11px] text-[#94A3B8]">
-                Applied automatically to newly imported packages when calculating customer retail prices.
+                Used for new game package imports and LaraStock products without a custom customer price.
               </p>
             </div>
 

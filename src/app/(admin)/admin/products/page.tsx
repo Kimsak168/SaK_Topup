@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { toast } from "sonner";
-import { RefreshCw, Save, Search, Tag } from "lucide-react";
+import { ImagePlus, Package, RefreshCw, Save, Search, Tag } from "lucide-react";
 
 interface AdminDigitalProduct {
   id: string;
@@ -27,6 +27,8 @@ export default function AdminDigitalProductsPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [catalogueSnapshotAt, setCatalogueSnapshotAt] = useState<string | null>(null);
+  const [defaultMarginPercent, setDefaultMarginPercent] = useState(10);
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const loadProducts = useCallback(async () => {
@@ -34,11 +36,13 @@ export default function AdminDigitalProductsPage() {
     setLoadError("");
     try {
       const response = await fetch("/api/admin/products", { cache: "no-store" });
-      const data = await response.json() as { success?: boolean; products?: AdminDigitalProduct[]; error?: string };
+      const data = await response.json() as { success?: boolean; products?: AdminDigitalProduct[]; error?: string; catalogueStale?: boolean; catalogueFetchedAt?: string | null; defaultMarginPercent?: number };
       if (!response.ok || !data.success || !Array.isArray(data.products)) {
         throw new Error(data.error || "Could not load digital products.");
       }
       setProducts(data.products);
+      setDefaultMarginPercent(typeof data.defaultMarginPercent === "number" ? data.defaultMarginPercent : 10);
+      setCatalogueSnapshotAt(data.catalogueStale && data.catalogueFetchedAt ? data.catalogueFetchedAt : null);
       setPrices(Object.fromEntries(data.products.map((product) => [product.id, product.hasOverride ? product.sellingPrice.toFixed(2) : ""])));
       setImageUrls(Object.fromEntries(data.products.map((product) => [product.id, product.imageUrl || ""])));
     } catch (error) {
@@ -96,9 +100,10 @@ export default function AdminDigitalProductsPage() {
       });
       const data = await response.json() as { success?: boolean; error?: string };
       if (!response.ok || !data.success) throw new Error(data.error || "Could not reset price.");
-      setProducts((current) => current.map((item) => item.id === product.id ? { ...item, sellingPrice: item.supplierCost, hasOverride: false } : item));
+      const defaultPrice = Math.ceil((product.supplierCost * (1 + defaultMarginPercent / 100) - 1e-9) * 100) / 100;
+      setProducts((current) => current.map((item) => item.id === product.id ? { ...item, sellingPrice: defaultPrice, hasOverride: false } : item));
       setPrices((current) => ({ ...current, [product.id]: "" }));
-      toast.success("Price reset to LaraStock's supplier price.");
+      toast.success("Price reset to the default reseller price.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not reset price.");
     } finally {
@@ -126,25 +131,26 @@ export default function AdminDigitalProductsPage() {
   };
 
   return (
-    <main className="admin-page space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <main className="admin-page">
+      <header className="admin-page-heading">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-500">Catalogue &amp; sales</p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Digital Products &amp; Pricing</h1>
-          <p className="mt-1 text-sm text-slate-500">Set the customer price for LaraStock products. The saved price is used on the website and in Telegram.</p>
+          <p className="admin-eyebrow">Catalogue &amp; sales</p>
+          <h1>Digital Products &amp; Pricing</h1>
+          <p className="admin-page-description">Manage customer prices and product images for the store and Telegram.</p>
+          <p className="mt-1 text-xs text-slate-500">Default markup: {defaultMarginPercent}% · Custom prices override the default.</p>
         </div>
         <button type="button" onClick={() => void loadProducts()} disabled={loading} className="admin-button admin-button-secondary">
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh products
         </button>
       </header>
 
-      <section className="admin-panel space-y-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="admin-panel overflow-hidden p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800 sm:px-5">
           <div className="relative min-w-[220px] flex-1 sm:max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products" className="admin-input w-full pl-9" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products" className="admin-input w-full" style={{ paddingLeft: "2.5rem" }} aria-label="Search digital products" />
           </div>
-          <span className="text-xs text-slate-500">{filteredProducts.length} products</span>
+          <span className="text-xs text-slate-500"><strong className="text-slate-900 dark:text-slate-100">{filteredProducts.length}</strong> {search.trim() ? "matching products" : "products"}</span>
         </div>
 
         {loading ? <div className="py-12 text-center text-sm text-slate-500">Loading LaraStock products…</div> : null}
@@ -154,19 +160,25 @@ export default function AdminDigitalProductsPage() {
             <p className="mt-1">{loadError}</p>
           </div>
         ) : null}
+        {!loading && !loadError && catalogueSnapshotAt ? (
+          <div role="status" className="mx-4 mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200 sm:mx-5">
+            <span className="font-semibold">Saved catalogue in use.</span>
+            <span>LaraStock returned an empty 304 response. This saved list was last refreshed {new Date(catalogueSnapshotAt).toLocaleString()}, so stock and supplier costs may be outdated.</span>
+          </div>
+        ) : null}
         {!loading && !loadError && filteredProducts.length === 0 ? <div className="py-12 text-center text-sm text-slate-500">No products match this search.</div> : null}
 
         {!loading && !loadError && filteredProducts.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[940px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
-                  <th className="py-3 pr-4">Product</th>
-                  <th className="py-3 pr-4">Supplier cost</th>
-                  <th className="py-3 pr-4">Customer price</th>
-                  <th className="py-3 pr-4">Gross margin</th>
-                  <th className="py-3 pr-4">Stock</th>
-                  <th className="py-3">Actions</th>
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="bg-slate-50/80 dark:bg-slate-900/30">
+                <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:border-slate-800">
+                  <th scope="col" className="px-5 py-3">Product</th>
+                  <th scope="col" className="px-3 py-3">Supplier cost</th>
+                  <th scope="col" className="px-3 py-3">Customer price</th>
+                  <th scope="col" className="px-3 py-3">Gross margin</th>
+                  <th scope="col" className="px-3 py-3">Stock</th>
+                  <th scope="col" className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -175,46 +187,65 @@ export default function AdminDigitalProductsPage() {
                   const validPrice = Number.isFinite(proposed) && proposed > 0;
                   const margin = validPrice ? proposed - product.supplierCost : product.sellingPrice - product.supplierCost;
                   return (
-                    <tr key={product.id} className="border-b border-slate-100 align-middle dark:border-slate-800/70">
-                      <td className="py-4 pr-4">
-                        {product.imageUrl ? (
-                          <Image src={product.imageUrl} alt="" width={96} height={64} unoptimized className="mb-2 h-16 w-24 rounded-lg border border-slate-200 object-contain dark:border-slate-800" />
-                        ) : null}
-                        <p className="font-semibold text-slate-900 dark:text-white">{product.name}</p>
-                        <p className="mt-1 text-xs text-slate-500">{product.manualDelivery ? "Manual delivery" : "Instant delivery"}</p>
-                        <label className="mt-3 block max-w-sm">
-                          <span className="text-xs font-medium text-slate-500">Product image URL (HTTPS)</span>
-                          <input
-                            type="url"
-                            value={imageUrls[product.id] ?? ""}
-                            onChange={(event) => setImageUrls((current) => ({ ...current, [product.id]: event.target.value }))}
-                            placeholder="https://..."
-                            className="admin-input mt-1 w-full"
-                            aria-label={`Image URL for ${product.name}`}
-                          />
-                          <button type="button" disabled={savingId === product.id} onClick={() => void saveImage(product)} className="mt-2 text-xs font-semibold text-primary hover:underline">
-                            Save image
-                          </button>
+                    <tr key={product.id} className="border-b border-slate-100 align-middle transition-colors hover:bg-slate-50/70 dark:border-slate-800/70 dark:hover:bg-slate-800/20">
+                      <td className="px-5 py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/60">
+                            {product.imageUrl ? (
+                              <Image src={product.imageUrl} alt="" width={44} height={44} unoptimized className="h-full w-full object-contain" />
+                            ) : <Package className="h-5 w-5 text-slate-400" aria-hidden="true" />}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900 dark:text-white" title={product.name}>{product.name}</p>
+                            <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${product.manualDelivery ? "bg-amber-100 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300"}`}>
+                              {product.manualDelivery ? "Manual delivery" : "Instant delivery"}
+                            </span>
+                          </div>
+                        </div>
+                        <details className="group mt-2 pl-14">
+                          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-300">
+                            <ImagePlus className="h-3.5 w-3.5" /> Edit image
+                          </summary>
+                          <div className="mt-2 flex max-w-xl items-end gap-2">
+                            <label className="min-w-0 flex-1">
+                              <span className="mb-1 block text-[11px] font-medium text-slate-500">Product image URL (HTTPS)</span>
+                              <input
+                                type="url"
+                                value={imageUrls[product.id] ?? ""}
+                                onChange={(event) => setImageUrls((current) => ({ ...current, [product.id]: event.target.value }))}
+                                placeholder="https://example.com/product-image.png"
+                                className="admin-input w-full"
+                                aria-label={`Image URL for ${product.name}`}
+                              />
+                            </label>
+                            <button type="button" disabled={savingId === product.id} onClick={() => void saveImage(product)} className="admin-button admin-button-secondary shrink-0">
+                              <Save className="h-3.5 w-3.5" /> Save image
+                            </button>
+                          </div>
+                        </details>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 font-medium tabular-nums text-slate-600 dark:text-slate-300">{money(product.supplierCost)}</td>
+                      <td className="px-3 py-3">
+                        <label className="flex max-w-36 items-center">
+                          <span className="inline-flex h-[2.35rem] items-center rounded-l-lg border border-r-0 border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/70">$</span>
+                          <input type="number" min="0.01" step="0.01" value={prices[product.id] ?? ""} onChange={(event) => setPrices((current) => ({ ...current, [product.id]: event.target.value }))} placeholder={product.sellingPrice.toFixed(2)} className="admin-input min-w-0 flex-1 rounded-l-none tabular-nums" aria-label={`Customer price for ${product.name}`} />
                         </label>
                       </td>
-                      <td className="py-4 pr-4 tabular-nums">{money(product.supplierCost)}</td>
-                      <td className="py-4 pr-4">
-                        <label className="relative block max-w-36">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">$</span>
-                          <input type="number" min="0.01" step="0.01" value={prices[product.id] ?? ""} onChange={(event) => setPrices((current) => ({ ...current, [product.id]: event.target.value }))} placeholder={product.sellingPrice.toFixed(2)} className="admin-input w-full pl-7" aria-label={`Customer price for ${product.name}`} />
-                        </label>
+                      <td className={`whitespace-nowrap px-3 py-3 font-semibold tabular-nums ${margin < 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+                        {margin >= 0 ? "+" : "−"}{money(Math.abs(margin))}
+                        {margin < 0 ? <span className="ml-1 text-[10px] font-medium">loss</span> : null}
                       </td>
-                      <td className={`py-4 pr-4 font-semibold tabular-nums ${margin < 0 ? "text-rose-600" : "text-emerald-600"}`}>
-                        {margin >= 0 ? "+" : ""}{money(margin)}
-                        {margin < 0 ? <span className="ml-1 text-xs">loss</span> : null}
+                      <td className="px-3 py-3">
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${product.available ? "bg-slate-100 text-slate-700 dark:bg-slate-700/50 dark:text-slate-200" : "bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"}`}>
+                          {product.available ? product.stock : "Out of stock"}
+                        </span>
                       </td>
-                      <td className="py-4 pr-4">{product.available ? product.stock : "Out of stock"}</td>
-                      <td className="py-4">
-                        <div className="flex items-center gap-2">
-                          <button type="button" disabled={savingId === product.id} onClick={() => void savePrice(product)} className="admin-button admin-button-primary">
-                            <Save className="h-3.5 w-3.5" /> Save
+                      <td className="px-5 py-3">
+                        <div className="flex items-center justify-end gap-2">
+                          <button type="button" disabled={savingId === product.id} onClick={() => void savePrice(product)} className="admin-button admin-button-primary min-h-9 px-3">
+                            <Save className="h-3.5 w-3.5" /> Save price
                           </button>
-                          {product.hasOverride ? <button type="button" disabled={savingId === product.id} onClick={() => void resetPrice(product)} className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white">Reset</button> : null}
+                          {product.hasOverride ? <button type="button" disabled={savingId === product.id} onClick={() => void resetPrice(product)} className="px-1 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white">Reset</button> : null}
                         </div>
                       </td>
                     </tr>
@@ -226,7 +257,7 @@ export default function AdminDigitalProductsPage() {
         ) : null}
         <p className="flex items-start gap-2 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500 dark:border-slate-800">
           <Tag className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Supplier cost is private to admins. Gross margin is customer price minus supplier cost, before payment fees. A blank customer price uses LaraStock’s supplier price.
+          Supplier cost is private to admins. Gross margin is customer price minus supplier cost, before payment fees. A blank customer price uses the default reseller markup from Admin Settings.
         </p>
       </section>
     </main>

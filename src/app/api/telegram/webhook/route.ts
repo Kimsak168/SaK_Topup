@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { Game } from "@/models/Game";
@@ -9,10 +9,11 @@ import { escapeTelegramHtml } from "@/lib/notifications/telegramFormat";
 import { cleanProductDescription } from "@/lib/productDescription";
 import { generateVngZz2Qr } from "@/lib/services/vngzzPayWayService";
 import {
-  fetchLarastockProducts,
+  fetchLarastockCatalogue,
   getLarastockBalance,
   productDisplayName,
   productPrice,
+  supplierProductPrice,
   isProductInStock,
   formatStock,
   type LarastockProduct,
@@ -36,29 +37,41 @@ const ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || "";
 const TELEGRAM_API_BASE_URL = (process.env.TELEGRAM_API_BASE_URL?.trim() || "https://api.telegram.org")
   .replace(/\/+$/, "");
 
-// ─── LaraStock product cache (module-level, TTL = 5 min) ─────────────────────
+// ─── LaraStock product cache ──────────────────────────────────────────────
 
 interface ProductCache {
   data: LarastockProduct[];
   ts: number;
 }
 let _lsCache: ProductCache | null = null;
-const LS_CACHE_TTL = 5 * 60 * 1000;
+const LS_CACHE_TTL = 60 * 1000;
 let _lsCacheFetchFailed = false;
+let _lsFetch: Promise<LarastockProduct[]> | null = null;
+let _lsRetryAt = 0;
+let voucherCheckoutIndex: Promise<void> | null = null;
 
-async function getCachedProducts(): Promise<LarastockProduct[]> {
+async function getCachedProducts(refresh = false): Promise<LarastockProduct[]> {
   const now = Date.now();
-  if (_lsCache && now - _lsCache.ts < LS_CACHE_TTL) return _lsCache.data;
-  try {
-    const data = await fetchLarastockProducts();
-    _lsCache = { data, ts: now };
-    _lsCacheFetchFailed = false;
-    return data;
-  } catch (error) {
-    _lsCacheFetchFailed = true;
-    console.error("[Telegram products] Catalogue fetch failed:", error instanceof Error ? error.name : "UnknownError");
-    return _lsCache?.data ?? [];
-  }
+  if (!refresh && _lsCache && now - _lsCache.ts < LS_CACHE_TTL) return _lsCache.data;
+  if (!refresh && now < _lsRetryAt) return _lsCache?.data ?? [];
+  if (_lsFetch) return _lsFetch;
+  _lsFetch = (async () => {
+    try {
+      const result = await fetchLarastockCatalogue();
+      _lsCache = { data: result.products, ts: result.stale ? 0 : Date.now() };
+      _lsCacheFetchFailed = result.stale;
+      _lsRetryAt = result.stale ? Date.now() + 15000 : 0;
+      return result.products;
+    } catch (error) {
+      _lsCacheFetchFailed = true;
+      _lsRetryAt = Date.now() + 15000;
+      console.error("[Telegram products] Catalogue fetch failed:", error instanceof Error ? error.name : "UnknownError");
+      return _lsCache?.data ?? [];
+    } finally {
+      _lsFetch = null;
+    }
+  })();
+  return _lsFetch;
 }
 
 // ─── Telegram API helpers ────────────────────────────────────────────────────
@@ -67,8 +80,8 @@ function botToken(): string {
   return process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() || "";
 }
 
-async function tgCall(method: string, payload: object): Promise<boolean> {
-  const token = botToken();
+async function tgCall(method: string, payload: object, tokenOverride = botToken()): Promise<boolean> {
+  const token = tokenOverride;
   if (!token) return false;
   try {
     const res = await fetch(`${TELEGRAM_API_BASE_URL}/bot${token}/${method}`, {
@@ -77,13 +90,18 @@ async function tgCall(method: string, payload: object): Promise<boolean> {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) {
-      const err = await res.text().catch(() => "");
-      console.error(`[Telegram API] ${method} failed:`, err.slice(0, 300));
+    const result = await res.json().catch(() => null) as { ok?: boolean; description?: string } | null;
+    // Repeated taps can request an edit that Telegram has already applied.
+    if (!res.ok && method.startsWith("editMessage") && result?.description?.includes("message is not modified")) {
+      return true;
     }
-    return res.ok;
-  } catch (e) {
-    console.error(`[Telegram API] ${method} exception:`, e);
+    if (!res.ok || result?.ok !== true) {
+      console.error(`[Telegram API] ${method} failed:`, result?.description?.slice(0, 300) || res.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error(`[Telegram API] ${method} exception:`, error instanceof Error ? error.name : "UnknownError");
     return false;
   }
 }
@@ -98,7 +116,7 @@ async function sendMsg(
     inline?: InlineRow[];
     replyMarkup?: object;
   }
-): Promise<void> {
+): Promise<boolean> {
   const payload: Record<string, unknown> = {
     chat_id: chatId,
     text,
@@ -110,7 +128,7 @@ async function sendMsg(
   } else if (opts?.inline?.length) {
     payload.reply_markup = { inline_keyboard: opts.inline };
   }
-  await tgCall("sendMessage", payload);
+  return tgCall("sendMessage", payload);
 }
 
 async function sendProductPhoto(
@@ -136,9 +154,10 @@ async function replacePhotoWithMessage(
   text: string,
   inline?: InlineRow[]
 ): Promise<void> {
-  await sendMsg(chatId, text, { inline });
-  await tgCall("deleteMessage", { chat_id: chatId, message_id: messageId });
-  photoMessageIds.delete(`${chatId}:${messageId}`);
+  if (await sendMsg(chatId, text, { inline })) {
+    await tgCall("deleteMessage", { chat_id: chatId, message_id: messageId });
+    photoMessageIds.delete(`${chatId}:${messageId}`);
+  }
 }
 
 async function sendPaymentQr(
@@ -211,15 +230,20 @@ async function editMsg(
   photoMessage = false
 ): Promise<void> {
   const isPhotoMessage = photoMessage || photoMessageIds.has(`${chatId}:${messageId}`);
+  if (isPhotoMessage && text.length > 1024) {
+    await replacePhotoWithMessage(chatId, messageId, text, inline);
+    return;
+  }
   const payload: Record<string, unknown> = {
     chat_id: chatId,
     message_id: messageId,
-    text,
+    ...(isPhotoMessage ? { caption: text } : { text, disable_web_page_preview: true }),
     parse_mode: "HTML",
-    disable_web_page_preview: true,
     reply_markup: { inline_keyboard: inline ?? [] },
   };
-  await tgCall(isPhotoMessage ? "editMessageCaption" : "editMessageText", payload);
+  if (!await tgCall(isPhotoMessage ? "editMessageCaption" : "editMessageText", payload)) {
+    await sendMsg(chatId, text, { inline });
+  }
 }
 
 async function answerCB(id: string, text?: string, alert = false): Promise<void> {
@@ -232,7 +256,11 @@ async function answerCB(id: string, text?: string, alert = false): Promise<void>
 
 async function notifyAdmin(text: string): Promise<void> {
   if (!ADMIN_CHAT_ID) return;
-  await sendMsg(ADMIN_CHAT_ID, text);
+  await tgCall(
+    "sendMessage",
+    { chat_id: ADMIN_CHAT_ID, text, parse_mode: "HTML", disable_web_page_preview: true },
+    process.env.TELEGRAM_BOT_TOKEN?.trim() || botToken(),
+  );
 }
 
 async function claimVoucherCheckout(chatId: number, messageId: number, userId: number): Promise<boolean> {
@@ -241,7 +269,15 @@ async function claimVoucherCheckout(chatId: number, messageId: number, userId: n
   if (!collection) throw new Error("Database connection is not ready");
 
   try {
-    await collection.createIndex({ checkoutKey: 1 }, { unique: true });
+    if (!voucherCheckoutIndex) {
+      voucherCheckoutIndex = collection.createIndex({ checkoutKey: 1 }, { unique: true })
+        .then(() => undefined)
+        .catch((error) => {
+          voucherCheckoutIndex = null;
+          throw error;
+        });
+    }
+    await voucherCheckoutIndex;
     await collection.insertOne({
       checkoutKey: `${chatId}:${messageId}:${userId}`,
       chatId,
@@ -265,7 +301,7 @@ function mainKeyboard(): object {
     keyboard: [
       [
         { text: "🎮 ហ្គេម", style: "primary", web_app: { url: STORE_URL } },
-        { text: "🛍️ Products", style: "success", web_app: { url: `${STORE_URL}/products` } },
+        { text: "🛍️ Products", style: "success", web_app: { url: `${STORE_URL}/telegram/products` } },
       ],
       [
         { text: "📦 Order", web_app: { url: `${STORE_URL}/orders` } },
@@ -281,7 +317,7 @@ function storeInline(): InlineRow[] {
   return [
     [
       { text: "🎮 ហ្គេម", web_app: { url: STORE_URL }, style: "primary" },
-      { text: "🛍️ Products", callback_data: "ls:0" },
+      { text: "🛍️ Products", web_app: { url: `${STORE_URL}/telegram/products` }, style: "success" },
     ],
     [
       { text: "📢 Channel", url: CHANNEL_URL },
@@ -294,6 +330,18 @@ function storeInline(): InlineRow[] {
 
 const LS_PAGE_SIZE = 8;
 
+function productCallbackId(productId: string): string {
+  if (Buffer.byteLength(productId, "utf8") <= 32) return productId;
+  return `h_${createHash("sha256").update(productId).digest("hex").slice(0, 24)}`;
+}
+
+function findCallbackProduct(products: LarastockProduct[], callbackId: string): LarastockProduct | undefined {
+  const direct = products.find((product) => String(product.id) === callbackId);
+  if (direct || !callbackId.startsWith("h_")) return direct;
+  const hash = callbackId.slice(2);
+  return products.find((product) => createHash("sha256").update(String(product.id)).digest("hex").startsWith(hash));
+}
+
 function voucherListInline(products: LarastockProduct[], page: number): InlineRow[] {
   const start = page * LS_PAGE_SIZE;
   const slice = products.slice(start, start + LS_PAGE_SIZE);
@@ -304,7 +352,7 @@ function voucherListInline(products: LarastockProduct[], page: number): InlineRo
     const oos = isProductInStock(p) ? "" : " 🚫";
     const delivery = p.is_manual ? " 🤝" : " ⚡";
     const label = `${icon} ${productDisplayName(p)} — $${price.toFixed(2)}${delivery}${oos}`;
-    return [{ text: label.slice(0, 64), callback_data: `lv:${p.id}` }];
+    return [{ text: label.slice(0, 64), callback_data: `lv:${productCallbackId(String(p.id))}` }];
   });
 
   const nav: { text: string; callback_data: string }[] = [];
@@ -319,15 +367,16 @@ async function handleVouchersPage(
   chatId: number | string,
   page: number,
   messageId?: number,
-  photoMessage = false
+  photoMessage = false,
+  refresh = false
 ): Promise<void> {
-  const products = await getCachedProducts();
+  const products = await getCachedProducts(refresh);
 
   if (photoMessage && messageId && !products.length) {
     const text = _lsCacheFetchFailed
       ? "<b>Products are temporarily unavailable.</b>\nPlease try again in a moment."
       : "<b>No products are available right now.</b>\nPlease check back later.";
-    const inline: InlineRow[] = _lsCacheFetchFailed ? [[{ text: "Try again", callback_data: "ls:0" }]] : [];
+    const inline: InlineRow[] = _lsCacheFetchFailed ? [[{ text: "Try again", callback_data: "lsr:0" }]] : [];
     await replacePhotoWithMessage(chatId, messageId, text, inline);
     return;
   }
@@ -336,7 +385,7 @@ async function handleVouchersPage(
     const friendlyText = _lsCacheFetchFailed
       ? "<b>Products are temporarily unavailable.</b>\nPlease try again in a moment."
       : "<b>No products are available right now.</b>\nPlease check back later.";
-    const retryKeyboard: InlineRow[] = _lsCacheFetchFailed ? [[{ text: "Try again", callback_data: "ls:0" }]] : [];
+    const retryKeyboard: InlineRow[] = _lsCacheFetchFailed ? [[{ text: "Try again", callback_data: "lsr:0" }]] : [];
     if (messageId) await editMsg(chatId, messageId, friendlyText, retryKeyboard);
     else await sendMsg(chatId, friendlyText, { inline: retryKeyboard, replyMarkup: retryKeyboard.length ? undefined : mainKeyboard() });
     return;
@@ -345,11 +394,13 @@ async function handleVouchersPage(
   const totalPages = Math.ceil(products.length / LS_PAGE_SIZE);
   const safePage = Math.max(0, Math.min(page, totalPages - 1));
   const inline = voucherListInline(products, safePage);
+  if (_lsCacheFetchFailed) inline.push([{ text: "Refresh products", callback_data: `lsr:${safePage}` }]);
 
   const text = [
     `🛍️ <b>Products</b>`,
     `⚡ កូដភ្លាមៗ · 🤝 Admin ផ្ញើជូន`,
     `<i>ទំព័រ ${safePage + 1}/${totalPages} (${products.length} មុខ)</i>`,
+    ...(_lsCacheFetchFailed ? ["<i>Showing saved products. Stock and prices will be checked before payment.</i>"] : []),
   ].join("\n");
 
   if (messageId && photoMessage) {
@@ -430,13 +481,16 @@ async function handleViewProduct(
   photoMessage = false
 ): Promise<void> {
   const products = await getCachedProducts();
-  const p = products.find((x) => x.id === productId);
+  const p = findCallbackProduct(products, productId);
 
   if (!p) {
     const unavailable = _lsCacheFetchFailed
       ? "Product details couldn't load right now. Please try again in a moment."
       : "This product may be out of date. Open the list and choose another item.";
-    const inline: InlineRow[] = [[{ text: _lsCacheFetchFailed ? "Try again" : "Back to products", callback_data: "ls:0" }]];
+    const inline: InlineRow[] = [[{
+      text: _lsCacheFetchFailed ? "Try again" : "Back to products",
+      callback_data: _lsCacheFetchFailed ? "lsr:0" : "ls:0",
+    }]];
     if (messageId) await editMsg(chatId, messageId, unavailable, inline, photoMessage);
     else await sendMsg(chatId, unavailable, { inline });
     return;
@@ -459,16 +513,17 @@ async function handleViewProduct(
     .filter((l) => l !== undefined)
     .join("\n");
 
-  const inStock = isProductInStock(p);
+  const inStock = isProductInStock(p) && Number.isFinite(price) && price > 0;
   const inline: InlineRow[] = [];
   if (inStock) {
-    inline.push([{ text: "🛒 ទិញឥឡូវ", callback_data: `lb:${productId}` }]);
+    inline.push([{ text: "🛒 ទិញឥឡូវ", callback_data: `lb:${productCallbackId(String(p.id))}` }]);
   } else {
-    inline.push([{ text: "🚫 អស់ស្តុក", callback_data: `lv:${productId}` }]);
+    inline.push([{ text: "🚫 អស់ស្តុក", callback_data: `lv:${productCallbackId(String(p.id))}` }]);
   }
-  inline.push([{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }]);
+  const page = Math.floor(products.indexOf(p) / LS_PAGE_SIZE);
+  inline.push([{ text: "‹ ត្រឡប់ក្រោយ", callback_data: `ls:${page}` }]);
 
-  if (p.imageUrl && await sendProductPhoto(chatId, p.imageUrl, text, inline)) {
+  if (p.imageUrl && text.length <= 1024 && await sendProductPhoto(chatId, p.imageUrl, text, inline)) {
     if (messageId) {
       await tgCall("deleteMessage", { chat_id: chatId, message_id: messageId });
       photoMessageIds.delete(`${chatId}:${messageId}`);
@@ -488,7 +543,7 @@ async function handleBuyConfirm(
   productId: string
 ): Promise<void> {
   const products = await getCachedProducts();
-  const p = products.find((x) => x.id === productId);
+  const p = findCallbackProduct(products, productId);
 
   if (!p || !isProductInStock(p)) {
     await editMsg(chatId, messageId, "❌ សូមអភ័យទោស ទំនិញនេះអស់ស្តុកហើយ។", [
@@ -498,6 +553,12 @@ async function handleBuyConfirm(
   }
 
   const price = productPrice(p);
+  if (!Number.isFinite(price) || price <= 0) {
+    await editMsg(chatId, messageId, "This product is temporarily unavailable. Please choose another product.", [
+      [{ text: "Back to products", callback_data: "ls:0" }],
+    ]);
+    return;
+  }
   const name = productDisplayName(p);
   const delivery = p.is_manual ? "🤝 Admin ផ្ញើជូន" : "⚡ ភ្លាមៗ";
 
@@ -511,8 +572,8 @@ async function handleBuyConfirm(
 
   await editMsg(chatId, messageId, text, [
     [
-      { text: "✅ បញ្ជាក់", callback_data: `lbc:${productId}` },
-      { text: "❌ បោះបង់", callback_data: `lv:${productId}` },
+      { text: "✅ បញ្ជាក់", callback_data: `lbc:${productCallbackId(String(p.id))}:${price.toFixed(2)}` },
+      { text: "❌ បោះបង់", callback_data: `lv:${productCallbackId(String(p.id))}` },
     ],
   ]);
 }
@@ -523,39 +584,58 @@ async function handleExecutePurchase(
   chatId: number | string,
   messageId: number,
   productId: string,
-  user: { id: number; username?: string; first_name?: string; last_name?: string }
+  user: { id: number; username?: string; first_name?: string; last_name?: string },
+  confirmedPrice?: number
 ): Promise<void> {
-  const products = await getCachedProducts();
-  const p = products.find((x) => x.id === productId);
-
-  if (!p || !isProductInStock(p)) {
-    await editMsg(chatId, messageId, "❌ ទំនិញនេះមិនមានទៀតទេ។", [
-      [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
-    ]);
-    return;
-  }
-
-  await editMsg(chatId, messageId, "⏳ <b>កំពុងបង្កើត QR សម្រាប់បង់ប្រាក់…</b>");
-
-  const buyerInfo = user.username
-    ? `@${user.username}`
-    : [user.first_name, user.last_name].filter(Boolean).join(" ") || String(user.id);
   let orderRef: string | undefined;
-
+  let orderInsertAttempted = false;
   try {
+    const quotedProduct = _lsCache ? findCallbackProduct(_lsCache.data, productId) : undefined;
+    const quotedPrice = confirmedPrice ?? (quotedProduct ? productPrice(quotedProduct) : null);
+    const products = await getCachedProducts(true);
+    const p = findCallbackProduct(products, productId);
+
+    if (_lsCacheFetchFailed) {
+      await editMsg(chatId, messageId, "Stock and prices couldn't be verified. Please try again shortly.", [
+        [{ text: "Try again", callback_data: `lb:${productCallbackId(productId)}` }],
+        [{ text: "Back to products", callback_data: "ls:0" }],
+      ]);
+      return;
+    }
+
+    if (!p || !isProductInStock(p)) {
+      await editMsg(chatId, messageId, "❌ ទំនិញនេះមិនមានទៀតទេ។", [
+        [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
+      ]);
+      return;
+    }
+
+    await editMsg(chatId, messageId, "⏳ <b>កំពុងបង្កើត QR សម្រាប់បង់ប្រាក់…</b>");
+
+    const buyerInfo = user.username
+      ? `@${user.username}`
+      : [user.first_name, user.last_name].filter(Boolean).join(" ") || String(user.id);
     const name = productDisplayName(p);
     const price = productPrice(p);
+    const supplierPrice = supplierProductPrice(p);
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(supplierPrice) || supplierPrice <= 0) {
+      throw new Error("Invalid product price");
+    }
+    if (quotedPrice !== null && quotedPrice !== price) {
+      await handleBuyConfirm(chatId, messageId, productId);
+      return;
+    }
     const supplierBalance = await getLarastockBalance();
-    if (supplierBalance === null || supplierBalance < price) {
+    if (supplierBalance === null || !Number.isFinite(supplierBalance) || supplierBalance < supplierPrice) {
       await editMsg(chatId, messageId, "❌ ទំនិញនេះមិនទាន់អាចទិញបានទេ។ សូមទាក់ទង Admin។", [
         [{ text: "💬 ទាក់ទង Admin", url: SUPPORT_URL }],
-        [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: `lv:${productId}` }],
+        [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: `lv:${productCallbackId(String(p.id))}` }],
       ]);
       await notifyAdmin([
         "⚠️ <b>Voucher checkout paused</b>",
         `Product: ${escapeTelegramHtml(name)}`,
-        `Required supplier balance: $${price.toFixed(2)}`,
-        supplierBalance === null ? "LaraStock balance could not be verified." : `Current balance is below the product price.`,
+        `Required supplier balance: $${supplierPrice.toFixed(2)}`,
+        supplierBalance === null ? "LaraStock balance could not be verified." : "Current balance is below the supplier cost.",
       ].join("\n"));
       return;
     }
@@ -563,12 +643,13 @@ async function handleExecutePurchase(
     await connectDB();
     const collection = mongoose.connection.db?.collection("larastock_orders");
     if (!collection) throw new Error("Database connection is not ready");
+    orderInsertAttempted = true;
     await collection.insertOne({
       telegramOrderRef: orderRef,
       chatId,
       telegramUserId: user.id,
       buyerInfo,
-      productId,
+      productId: String(p.id),
       productName: name,
       price,
       status: "creating_payment",
@@ -583,7 +664,7 @@ async function handleExecutePurchase(
       currency: "USD",
       orderNumber: orderRef,
       idempotencyKey: `telegram-voucher:${orderRef}`,
-      metadata: { productId, productName: name, telegramUserId: user.id },
+      metadata: { productId: String(p.id), productName: name, telegramUserId: user.id },
     });
     await collection.updateOne(
       { telegramOrderRef: orderRef },
@@ -606,11 +687,11 @@ async function handleExecutePurchase(
       "ស្កេន QR ខាងលើដើម្បីបង់ប្រាក់។ កូដនឹងផ្ញើមក Telegram នេះ បន្ទាប់ពីការបង់ប្រាក់ត្រូវបានបញ្ជាក់។",
     ].join("\n");
     const photoSent = await sendPaymentQr(chatId, caption, qr);
-    if (!photoSent && qr.payUrl?.startsWith("https://")) {
-      await sendMsg(chatId, `${caption}\n\nQR មិនអាចបង្ហាញបាន។ សូមបើកតំណបង់ប្រាក់៖`, {
+    const paymentSent = photoSent || (qr.payUrl?.startsWith("https://")
+      ? await sendMsg(chatId, `${caption}\n\nQR មិនអាចបង្ហាញបាន។ សូមបើកតំណបង់ប្រាក់៖`, {
         inline: [[{ text: "🏦 បើកការបង់ប្រាក់", url: qr.payUrl }], [{ text: "💬 ទាក់ទង Admin", url: SUPPORT_URL }]],
-      });
-    } else if (!photoSent) {
+      }) : false);
+    if (!paymentSent) {
       await collection.updateOne(
         { telegramOrderRef: orderRef, status: "pending_payment" },
         { $set: { status: "payment_delivery_failed", updatedAt: new Date() } }
@@ -636,10 +717,19 @@ async function handleExecutePurchase(
         { $set: { status: "payment_creation_failed", updatedAt: new Date() } }
       ).catch(() => {});
     }
-    await editMsg(chatId, messageId, "❌ មិនអាចបង្កើត QR បង់ប្រាក់បានទេ។ សូមព្យាយាមម្ដងទៀត ឬទាក់ទង Admin។", [
-      [{ text: "💬 ជំនួយ", url: SUPPORT_URL }],
-      [{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }],
-    ]);
+    const recoveryRows: InlineRow[] = [[{ text: "💬 ជំនួយ", url: SUPPORT_URL }]];
+    if (!orderInsertAttempted) recoveryRows.push([{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }]);
+    const recoveryText = orderInsertAttempted
+      ? `❌ The payment could not be confirmed as ready. Please contact support and share order <code>${escapeTelegramHtml(orderRef || "")}</code> before trying again.`
+      : "❌ Could not prepare checkout. Please try again or contact support.";
+    await sendMsg(chatId, recoveryText, { inline: recoveryRows });
+  } finally {
+    // Keep the claim once persistence starts: a database timeout can leave the write outcome unknown.
+    if (!orderInsertAttempted) {
+      await mongoose.connection.db?.collection("telegram_voucher_checkouts").deleteOne({
+        checkoutKey: `${chatId}:${messageId}:${user.id}`,
+      });
+    }
   }
 }
 
@@ -674,6 +764,14 @@ async function handleCallbackQuery(cq: {
     return;
   }
 
+  // lsr:PAGE — Force a supplier refresh after a failed or stale catalogue load.
+  if (data.startsWith("lsr:")) {
+    await answerCB(cq.id, "Refreshing products…");
+    const page = Math.max(0, parseInt(data.slice(4), 10) || 0);
+    await handleVouchersPage(chatId, page, msgId, photoMessage, true);
+    return;
+  }
+
   // tp:PAGE — website game top-up packages
   if (data.startsWith("tp:")) {
     await answerCB(cq.id);
@@ -700,14 +798,15 @@ async function handleCallbackQuery(cq: {
 
   // lbc:PRODUCT_ID — Confirm buy (execute purchase)
   if (data.startsWith("lbc:")) {
+    await answerCB(cq.id, "Processing…");
     const claimed = await claimVoucherCheckout(chatId, msgId, cq.from.id);
     if (!claimed) {
-      await answerCB(cq.id, "This checkout has already been started.");
       return;
     }
-    await answerCB(cq.id, "Processing…");
-    const productId = data.slice(4);
-    await handleExecutePurchase(chatId, msgId, productId, cq.from);
+    const purchase = data.slice(4);
+    const quote = purchase.match(/^(.*):(\d+\.\d{2})$/);
+    const productId = quote ? quote[1] : purchase;
+    await handleExecutePurchase(chatId, msgId, productId, cq.from, quote ? Number(quote[2]) : undefined);
     return;
   }
 
@@ -849,7 +948,7 @@ export async function POST(req: NextRequest) {
     const rawText = String(message.text || "").trim();
     if (!rawText) return NextResponse.json({ ok: true });
 
-    const lower = rawText.toLowerCase();
+    const lower = rawText.toLowerCase().replace(/^(\/\w+)@\w+(?=\s|$)/, "$1");
 
     const productStart = rawText.match(/^\/start(?:@\w+)?\s+product_([a-z0-9_-]{1,56})$/i);
     if (productStart) {
@@ -914,7 +1013,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 🎁 Vouchers — LaraStock
-    if (rawText === "🛍️ Products" || lower === "product" || lower === "/product" || lower === "vouchers" || lower === "/vouchers") {
+    if (rawText === "🛍️ Products" || lower === "products" || lower === "/products" || lower === "product" || lower === "/product" || lower === "vouchers" || lower === "/vouchers") {
       await handleVouchersPage(chatId, 0);
       return NextResponse.json({ ok: true });
     }

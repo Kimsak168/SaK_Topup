@@ -21,6 +21,11 @@ const DEFAULT_SETTINGS = {
   enabledGateways: ["khqr", "aba", "wing", "binance"],
 };
 
+function normalizeDefaultMargin(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : DEFAULT_SETTINGS.defaultMarginPercent;
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req);
   if (!auth.authorized) return auth.response;
@@ -28,10 +33,13 @@ export async function GET(req: NextRequest) {
   try {
     await connectDB();
     const setting = await Setting.findOne({ key: "general" }).lean().catch(() => null);
+    const settings = setting
+      ? { ...setting, defaultMarginPercent: normalizeDefaultMargin(setting.defaultMarginPercent) }
+      : DEFAULT_SETTINGS;
 
     return NextResponse.json({
       success: true,
-      settings: setting || DEFAULT_SETTINGS,
+      settings,
     });
   } catch (error: unknown) {
     console.error("Admin settings GET error:", error);
@@ -60,7 +68,7 @@ export async function POST(req: NextRequest) {
       logoUrl: body.logoUrl ? String(body.logoUrl).trim() : "",
       telegramSupport: String(body.telegramSupport || DEFAULT_SETTINGS.telegramSupport).trim(),
       whatsappSupport: body.whatsappSupport ? String(body.whatsappSupport).trim() : "",
-      defaultMarginPercent: Math.max(0, Number(body.defaultMarginPercent) || 10),
+      defaultMarginPercent: normalizeDefaultMargin(body.defaultMarginPercent),
       currencyRateKHR: Math.max(1, Number(body.currencyRateKHR) || 4100),
       maintenanceMode: Boolean(body.maintenanceMode),
       announcement: body.announcement ? String(body.announcement).trim() : "",

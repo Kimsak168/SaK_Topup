@@ -34,16 +34,17 @@ export interface LaraStockDeliverySummary {
 }
 
 async function notifyVoucherAdmin(text: string): Promise<void> {
-  const token = (process.env.TELEGRAM_CUSTOMER_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  const token = (process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_CUSTOMER_BOT_TOKEN || "").trim();
   const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
   if (!token || !chatId) return;
-  await sendTelegramMessage(chatId, text);
+  await sendTelegramMessage(chatId, text, token);
 }
 
-async function sendTelegramMessage(chatId: number | string, text: string): Promise<boolean> {
-  const token = (
-    process.env.TELEGRAM_CUSTOMER_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || ""
-  ).trim();
+async function sendTelegramMessage(
+  chatId: number | string,
+  text: string,
+  token = process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() || "",
+): Promise<boolean> {
   if (!token) return false;
 
   try {

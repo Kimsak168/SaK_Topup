@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import {
-  fetchLarastockProducts,
+  fetchLarastockCatalogue,
   formatStock,
   isProductInStock,
   productDisplayName,
@@ -18,16 +18,19 @@ export async function GET(request: NextRequest) {
   if (!auth.authorized) return auth.response;
 
   try {
-    const products = await fetchLarastockProducts();
+    const catalogue = await fetchLarastockCatalogue();
     return NextResponse.json({
       success: true,
-      products: products.map((product) => ({
+      catalogueStale: catalogue.stale,
+      catalogueFetchedAt: catalogue.fetchedAt,
+      defaultMarginPercent: catalogue.defaultMarginPercent,
+      products: catalogue.products.map((product) => ({
         id: product.id,
         name: productDisplayName(product),
         description: product.desc_en || product.desc_ar || "",
         supplierCost: supplierProductPrice(product),
         sellingPrice: productPrice(product),
-        hasOverride: typeof product.selling_price === "number",
+        hasOverride: product.has_price_override === true,
         stock: formatStock(product),
         available: isProductInStock(product),
         manualDelivery: product.is_manual,

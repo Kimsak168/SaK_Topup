@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Script from "next/script";
 
@@ -39,6 +39,7 @@ interface TelegramWebAppInstance {
   ready: () => void;
   expand: () => void;
   close: () => void;
+  openTelegramLink?: (url: string) => void;
   enableClosingConfirmation?: () => void;
   disableClosingConfirmation?: () => void;
   setHeaderColor?: (color: string) => void;
@@ -67,7 +68,7 @@ export function TelegramMiniAppProvider({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
 
-  const initTelegramWebApp = () => {
+  const initTelegramWebApp = useCallback(() => {
     if (typeof window === "undefined") return;
     const webApp = window.Telegram?.WebApp;
     if (!webApp) return;
@@ -91,20 +92,21 @@ export function TelegramMiniAppProvider({ children }: { children: React.ReactNod
     try {
       webApp.ready();
       webApp.expand();
+      const pageColor = pathname === "/telegram/products" ? "#190D1B" : "#FFF9FC";
       if (typeof webApp.setHeaderColor === "function") {
-        webApp.setHeaderColor("#FFF9FC");
+        webApp.setHeaderColor(pageColor);
       }
       if (typeof webApp.setBackgroundColor === "function") {
-        webApp.setBackgroundColor("#FFF9FC");
+        webApp.setBackgroundColor(pageColor);
       }
     } catch {
       // ignore unsupported WebApp version methods
     }
-  };
+  }, [pathname]);
 
   useEffect(() => {
     initTelegramWebApp();
-  }, [scriptLoaded]);
+  }, [scriptLoaded, initTelegramWebApp]);
 
   // Sync Next.js route navigation with Telegram's native BackButton
   useEffect(() => {
@@ -116,6 +118,8 @@ export function TelegramMiniAppProvider({ children }: { children: React.ReactNod
     const handleBack = () => {
       if (window.history.length > 1) {
         router.back();
+      } else if (pathname === "/telegram/products") {
+        webApp?.close();
       } else {
         router.push("/");
       }

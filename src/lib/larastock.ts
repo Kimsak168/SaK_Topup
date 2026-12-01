@@ -5,7 +5,9 @@
  */
 
 import { connectDB } from "@/lib/mongodb";
+import { LarastockCatalogSnapshot } from "@/models/LarastockCatalogSnapshot";
 import { LarastockPriceOverride } from "@/models/LarastockPriceOverride";
+import { Setting } from "@/models/Setting";
 
 export interface LarastockProduct {
   id: string;
@@ -21,6 +23,7 @@ export interface LarastockProduct {
   imageUrl?: string;
   supplier_price?: number;
   selling_price?: number | null;
+  has_price_override?: boolean;
   stock: number | "unlimited";
   is_manual: boolean;
 }
@@ -41,6 +44,24 @@ export interface LarastockOrder {
   status: string;
   codes?: string[];
   created_at?: string;
+}
+
+class LarastockNotModifiedError extends Error {
+  constructor() {
+    super("LaraStock returned HTTP 304 without catalogue data");
+    this.name = "LarastockNotModifiedError";
+  }
+}
+
+export interface LarastockCatalogueResult {
+  products: LarastockProduct[];
+  stale: boolean;
+  fetchedAt: Date | null;
+  defaultMarginPercent: number;
+}
+
+function retailPriceWithMarkup(cost: number, marginPercent: number): number {
+  return Math.ceil((cost * (1 + marginPercent / 100) - 1e-9) * 100) / 100;
 }
 
 function decodeConnectionCode(raw: string): { apiKey: string; apiUrl: string } {
@@ -101,7 +122,7 @@ async function larastockRequest<T = Record<string, unknown>>(
 
   const res = await fetch(url, requestInit);
   if (res.status === 304) {
-    throw new Error("LaraStock returned HTTP 304 without catalogue data");
+    throw new LarastockNotModifiedError();
   }
 
   let data: Record<string, unknown>;
@@ -116,25 +137,69 @@ async function larastockRequest<T = Record<string, unknown>>(
   return data as T;
 }
 
-/** Fetch all available products */
-export async function fetchLarastockProducts(): Promise<LarastockProduct[]> {
-  const data = await larastockRequest<{ products: LarastockProduct[] }>("GET", "/products");
-  const list: LarastockProduct[] = Array.isArray(data.products) ? data.products : [];
-  const valid = list.filter((p) => supplierProductPrice(p) > 0);
-  if (!valid.length) return [];
-
+/** Fetch products and use the last saved catalogue when LaraStock cannot be reached. */
+export async function fetchLarastockCatalogue(): Promise<LarastockCatalogueResult> {
   await connectDB();
+
+  let valid: LarastockProduct[];
+  let stale = false;
+  let fetchedAt: Date | null = null;
+  try {
+    const data = await larastockRequest<{ products: LarastockProduct[] }>("GET", "/products");
+    const list: LarastockProduct[] = Array.isArray(data.products) ? data.products : [];
+    valid = list.filter((product) => supplierProductPrice(product) > 0);
+    if (valid.length) {
+      fetchedAt = new Date();
+      await LarastockCatalogSnapshot.findOneAndUpdate(
+        { _id: "current" },
+        { $set: { products: valid, fetchedAt } },
+        { upsert: true, returnDocument: "after" }
+      );
+    }
+  } catch (error) {
+    const snapshot = await LarastockCatalogSnapshot.findById("current")
+      .select("products fetchedAt")
+      .lean();
+    if (!snapshot || !Array.isArray(snapshot.products) || snapshot.products.length === 0) {
+      throw error;
+    }
+    valid = snapshot.products as LarastockProduct[];
+    stale = true;
+    fetchedAt = snapshot.fetchedAt;
+    console.warn(
+      `[LaraStock] Using the saved catalogue after a supplier refresh failure (${error instanceof Error ? error.name : "UnknownError"}).`,
+    );
+  }
+
+  const setting = await Setting.findOne({ key: "general" }).select("defaultMarginPercent").lean();
+  const configuredMargin = Number(setting?.defaultMarginPercent);
+  const defaultMarginPercent = Number.isFinite(configuredMargin) && configuredMargin >= 0
+    ? Math.min(configuredMargin, 100)
+    : 10;
+  if (!valid.length) return { products: [], stale, fetchedAt, defaultMarginPercent };
+
   const overrides = await LarastockPriceOverride.find({ _id: { $in: valid.map((product) => product.id) } })
     .select("_id sellingPrice imageUrl")
     .lean();
   const overrideById = new Map(overrides.map((override) => [override._id, override]));
 
-  return valid.map((product) => ({
-    ...product,
-    supplier_price: supplierProductPrice(product),
-    selling_price: overrideById.get(product.id)?.sellingPrice ?? null,
-    imageUrl: safeProductImageUrl(overrideById.get(product.id)?.imageUrl || product.image_url || product.image || product.thumbnail_url),
-  }));
+  return {
+    products: valid.map((product) => ({
+      ...product,
+      supplier_price: supplierProductPrice(product),
+      selling_price: overrideById.get(product.id)?.sellingPrice ?? retailPriceWithMarkup(supplierProductPrice(product), defaultMarginPercent),
+      has_price_override: typeof overrideById.get(product.id)?.sellingPrice === "number",
+      imageUrl: safeProductImageUrl(overrideById.get(product.id)?.imageUrl || product.image_url || product.image || product.thumbnail_url),
+    })),
+    stale,
+    fetchedAt,
+    defaultMarginPercent,
+  };
+}
+
+/** Fetch all available products. */
+export async function fetchLarastockProducts(): Promise<LarastockProduct[]> {
+  return (await fetchLarastockCatalogue()).products;
 }
 
 /** Purchase a product */
