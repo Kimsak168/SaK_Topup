@@ -64,11 +64,7 @@ async function getCachedProducts(): Promise<LarastockProduct[]> {
 // ─── Telegram API helpers ────────────────────────────────────────────────────
 
 function botToken(): string {
-  return (
-    process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() ||
-    process.env.TELEGRAM_BOT_TOKEN?.trim() ||
-    ""
-  );
+  return process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() || "";
 }
 
 async function tgCall(method: string, payload: object): Promise<boolean> {

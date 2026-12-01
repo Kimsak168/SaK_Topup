@@ -9,7 +9,7 @@ This guide explains how to set up, connect, and troubleshoot your private Telegr
 SakSuu uses the official Telegram Bot API to deliver real-time operational notifications directly to your private administrative Telegram group named **SakSuu**.
 
 ### ⚠️ Critical Security Rules
-- **Server-Side Only**: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID` are read strictly on the server (Node.js runtime / Next.js Server Components and API route handlers).
+- **Server-Side Only**: Telegram tokens and `TELEGRAM_ADMIN_CHAT_ID` are read strictly on the server (Node.js runtime / Next.js Server Components and API route handlers).
 - **Never Prefix with `NEXT_PUBLIC_`**: Exposing these variables to the frontend client bundle compromises bot control and group access.
 - **Never Commit Secrets**: Do not commit `.env.local` or raw credentials to Git. Always add them to your secure hosting environment (e.g. Vercel Project Settings → Environment Variables).
 - **Never Delete Webhooks Automatically**: If diagnosing `getUpdates` or webhook activity, inspect `getWebhookInfo` first. Never drop a webhook without explicit confirmation, as other integrations or services may depend on it.
@@ -42,7 +42,7 @@ The integration supports exactly six operational statuses divided into payment v
    ```text
    7123456789:AAFlKjD...EXAMPLE...x9Q
    ```
-4. Save this token securely as `TELEGRAM_BOT_TOKEN`.
+4. Save this token securely as `TELEGRAM_BOT_TOKEN` for admin notifications.
 
 ### Step 2: Add Bot to the "SakSuu" Admin Group
 1. In Telegram, navigate to your private admin group named **SakSuu** (or create it if not already present).
@@ -134,6 +134,8 @@ TELEGRAM_TOPIC_PENDING=11
 TELEGRAM_TOPIC_SUCCESS=10
 TELEGRAM_TOPIC_FAILED=12
 ```
+
+The standalone Python store bot uses long polling and must not share a token with a webhook bot. Configure its token as `TELEGRAM_STORE_BOT_TOKEN` in `telegram-store-bot/.env`. If you use the website customer Mini App, give it a separate token in `TELEGRAM_CUSTOMER_BOT_TOKEN`; the admin notification token is not used as a webhook fallback.
 
 ---
 

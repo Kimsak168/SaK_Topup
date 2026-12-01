@@ -11,6 +11,7 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -23,7 +24,7 @@ from pymongo.errors import DuplicateKeyError
 from telebot import types
 
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"), override=False)
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -38,7 +39,7 @@ def required_env(name: str) -> str:
     return value
 
 
-BOT_TOKEN = required_env("TELEGRAM_BOT_TOKEN")
+BOT_TOKEN = required_env("TELEGRAM_STORE_BOT_TOKEN")
 ENCRYPTION_KEY = required_env("BOT_ENCRYPTION_KEY").encode("ascii")
 try:
     cipher = Fernet(ENCRYPTION_KEY)
@@ -107,6 +108,17 @@ def initialize_connection() -> None:
     stored = settings.find_one({"_id": "provider_connection"})
     bootstrap_code = os.getenv("CONNECTION_CODE", "").strip()
     if stored:
+        encrypted_code = stored.get("connection_code_encrypted")
+        if not encrypted_code:
+            raise RuntimeError("The saved provider connection is missing its encrypted connection code.")
+        try:
+            saved_code = cipher.decrypt(encrypted_code).decode("utf-8")
+            parse_connection_code(saved_code)
+        except (InvalidToken, UnicodeDecodeError, RuntimeError) as exc:
+            raise RuntimeError(
+                "The saved provider connection cannot be decrypted or is invalid. "
+                "Restore the original BOT_ENCRYPTION_KEY before starting the bot."
+            ) from exc
         if bootstrap_code:
             log.warning("A provider connection is already stored; ignoring CONNECTION_CODE")
         return
@@ -147,7 +159,12 @@ def api_request(method: str, endpoint: str, *, params: dict[str, Any] | None = N
         response = requests.request(
             method,
             url,
-            headers={"Authorization": f"Bearer {credentials['api_key']}", "Accept": "application/json"},
+            headers={
+                "Authorization": f"Bearer {credentials['api_key']}",
+                "Accept": "application/json",
+                "Cache-Control": "no-cache, no-store",
+                "Pragma": "no-cache",
+            },
             params=params,
             json=body,
             timeout=(5, 20),
@@ -158,6 +175,8 @@ def api_request(method: str, endpoint: str, *, params: dict[str, Any] | None = N
         raise ProviderError("The supplier API is temporarily unavailable.") from exc
     if response.is_redirect:
         raise ProviderError("The supplier API returned an unexpected redirect.")
+    if response.status_code == 304:
+        raise ProviderError("The supplier returned a cached response without a body.")
     try:
         data = response.json()
     except requests.JSONDecodeError as exc:
@@ -869,6 +888,18 @@ def help_message(message: types.Message) -> None:
 
 def main() -> None:
     mongo.admin.command("ping")
+    try:
+        webhook = bot.get_webhook_info()
+    except requests.RequestException as exc:
+        raise RuntimeError(
+            f"Could not reach the Telegram API while checking webhook status ({type(exc).__name__})."
+        ) from None
+    if webhook.url:
+        raise RuntimeError(
+            "This store bot has a Telegram webhook configured, so long polling cannot start. "
+            "Use a separate token for the website customer bot, or review the existing webhook "
+            "before changing it. The bot will not remove a webhook automatically."
+        )
     initialize_connection()
     try:
         refresh_products()

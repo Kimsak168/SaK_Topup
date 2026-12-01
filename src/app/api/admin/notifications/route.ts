@@ -147,12 +147,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === "setup_mini_app") {
-    const token =
-      process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() ||
-      process.env.TELEGRAM_BOT_TOKEN?.trim();
+    const token = process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim();
     if (!token) {
       return NextResponse.json(
-        { success: false, error: "TELEGRAM_CUSTOMER_BOT_TOKEN or TELEGRAM_BOT_TOKEN is not configured." },
+        { success: false, error: "TELEGRAM_CUSTOMER_BOT_TOKEN is not configured. Set a separate bot token for the customer Mini App webhook." },
         { status: 400 }
       );
     }
