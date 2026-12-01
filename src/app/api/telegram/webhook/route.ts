@@ -44,6 +44,7 @@ interface ProductCache {
 }
 let _lsCache: ProductCache | null = null;
 const LS_CACHE_TTL = 5 * 60 * 1000;
+let _lsCacheFetchFailed = false;
 
 async function getCachedProducts(): Promise<LarastockProduct[]> {
   const now = Date.now();
@@ -51,8 +52,11 @@ async function getCachedProducts(): Promise<LarastockProduct[]> {
   try {
     const data = await fetchLarastockProducts();
     _lsCache = { data, ts: now };
+    _lsCacheFetchFailed = false;
     return data;
-  } catch {
+  } catch (error) {
+    _lsCacheFetchFailed = true;
+    console.error("[Telegram products] Catalogue fetch failed:", error instanceof Error ? error.name : "UnknownError");
     return _lsCache?.data ?? [];
   }
 }
@@ -89,6 +93,7 @@ async function tgCall(method: string, payload: object): Promise<boolean> {
 }
 
 type InlineRow = { text: string; callback_data?: string; url?: string; web_app?: { url: string }; style?: string }[];
+const photoMessageIds = new Set<string>();
 
 async function sendMsg(
   chatId: number | string,
@@ -110,6 +115,34 @@ async function sendMsg(
     payload.reply_markup = { inline_keyboard: opts.inline };
   }
   await tgCall("sendMessage", payload);
+}
+
+async function sendProductPhoto(
+  chatId: number | string,
+  photo: string,
+  caption: string,
+  inline: InlineRow[]
+): Promise<boolean> {
+  const photoUrl = photo.startsWith("https://") ? photo : photo.startsWith("/") ? new URL(photo, STORE_URL).toString() : "";
+  if (!photoUrl) return false;
+  return tgCall("sendPhoto", {
+    chat_id: chatId,
+    photo: photoUrl,
+    caption,
+    parse_mode: "HTML",
+    reply_markup: { inline_keyboard: inline },
+  });
+}
+
+async function replacePhotoWithMessage(
+  chatId: number | string,
+  messageId: number,
+  text: string,
+  inline?: InlineRow[]
+): Promise<void> {
+  await sendMsg(chatId, text, { inline });
+  await tgCall("deleteMessage", { chat_id: chatId, message_id: messageId });
+  photoMessageIds.delete(`${chatId}:${messageId}`);
 }
 
 async function sendPaymentQr(
@@ -178,19 +211,19 @@ async function editMsg(
   chatId: number | string,
   messageId: number,
   text: string,
-  inline?: InlineRow[]
+  inline?: InlineRow[],
+  photoMessage = false
 ): Promise<void> {
+  const isPhotoMessage = photoMessage || photoMessageIds.has(`${chatId}:${messageId}`);
   const payload: Record<string, unknown> = {
     chat_id: chatId,
     message_id: messageId,
     text,
     parse_mode: "HTML",
     disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: inline ?? [] },
   };
-  if (inline?.length) {
-    payload.reply_markup = { inline_keyboard: inline };
-  }
-  await tgCall("editMessageText", payload);
+  await tgCall(isPhotoMessage ? "editMessageCaption" : "editMessageText", payload);
 }
 
 async function answerCB(id: string, text?: string, alert = false): Promise<void> {
@@ -289,14 +322,28 @@ function voucherListInline(products: LarastockProduct[], page: number): InlineRo
 async function handleVouchersPage(
   chatId: number | string,
   page: number,
-  messageId?: number
+  messageId?: number,
+  photoMessage = false
 ): Promise<void> {
   const products = await getCachedProducts();
 
+  if (photoMessage && messageId && !products.length) {
+    const text = _lsCacheFetchFailed
+      ? "<b>Products are temporarily unavailable.</b>\nPlease try again in a moment."
+      : "<b>No products are available right now.</b>\nPlease check back later.";
+    const inline: InlineRow[] = _lsCacheFetchFailed ? [[{ text: "Try again", callback_data: "ls:0" }]] : [];
+    await replacePhotoWithMessage(chatId, messageId, text, inline);
+    return;
+  }
+
   if (!products.length) {
     const text = "🛍️ <b>Products</b>\n⚠️ មិនមានទំនិញនៅពេលនេះទេ។";
-    if (messageId) await editMsg(chatId, messageId, text);
-    else await sendMsg(chatId, text, { replyMarkup: mainKeyboard() });
+    const friendlyText = _lsCacheFetchFailed
+      ? "<b>Products are temporarily unavailable.</b>\nPlease try again in a moment."
+      : "<b>No products are available right now.</b>\nPlease check back later.";
+    const retryKeyboard: InlineRow[] = _lsCacheFetchFailed ? [[{ text: "Try again", callback_data: "ls:0" }]] : [];
+    if (messageId) await editMsg(chatId, messageId, friendlyText, retryKeyboard);
+    else await sendMsg(chatId, friendlyText, { inline: retryKeyboard, replyMarkup: retryKeyboard.length ? undefined : mainKeyboard() });
     return;
   }
 
@@ -310,7 +357,9 @@ async function handleVouchersPage(
     `<i>ទំព័រ ${safePage + 1}/${totalPages} (${products.length} មុខ)</i>`,
   ].join("\n");
 
-  if (messageId) {
+  if (messageId && photoMessage) {
+    await replacePhotoWithMessage(chatId, messageId, text, inline);
+  } else if (messageId) {
     await editMsg(chatId, messageId, text, inline);
   } else {
     await sendMsg(chatId, text, { inline });
@@ -382,15 +431,18 @@ async function handleTopupPackagesPage(
 async function handleViewProduct(
   chatId: number | string,
   messageId: number | undefined,
-  productId: string
+  productId: string,
+  photoMessage = false
 ): Promise<void> {
   const products = await getCachedProducts();
   const p = products.find((x) => x.id === productId);
 
   if (!p) {
-    const unavailable = "Product unavailable.";
-    const inline: InlineRow[] = [[{ text: "Back", callback_data: "ls:0" }]];
-    if (messageId) await editMsg(chatId, messageId, unavailable, inline);
+    const unavailable = _lsCacheFetchFailed
+      ? "Product details couldn't load right now. Please try again in a moment."
+      : "This product may be out of date. Open the list and choose another item.";
+    const inline: InlineRow[] = [[{ text: _lsCacheFetchFailed ? "Try again" : "Back to products", callback_data: "ls:0" }]];
+    if (messageId) await editMsg(chatId, messageId, unavailable, inline, photoMessage);
     else await sendMsg(chatId, unavailable, { inline });
     return;
   }
@@ -421,8 +473,16 @@ async function handleViewProduct(
   }
   inline.push([{ text: "‹ ត្រឡប់ក្រោយ", callback_data: "ls:0" }]);
 
-  if (messageId) await editMsg(chatId, messageId, text, inline);
-  else await sendMsg(chatId, text, { inline });
+  if (p.imageUrl && await sendProductPhoto(chatId, p.imageUrl, text, inline)) {
+    if (messageId) {
+      await tgCall("deleteMessage", { chat_id: chatId, message_id: messageId });
+      photoMessageIds.delete(`${chatId}:${messageId}`);
+    }
+  } else if (messageId) {
+    await editMsg(chatId, messageId, text, inline, photoMessage);
+  } else {
+    await sendMsg(chatId, text, { inline });
+  }
 }
 
 // ─── LaraStock: Buy confirmation ─────────────────────────────────────────────
@@ -430,7 +490,8 @@ async function handleViewProduct(
 async function handleBuyConfirm(
   chatId: number | string,
   messageId: number,
-  productId: string
+  productId: string,
+  photoMessage = false
 ): Promise<void> {
   const products = await getCachedProducts();
   const p = products.find((x) => x.id === productId);
@@ -468,7 +529,8 @@ async function handleExecutePurchase(
   chatId: number | string,
   messageId: number,
   productId: string,
-  user: { id: number; username?: string; first_name?: string; last_name?: string }
+  user: { id: number; username?: string; first_name?: string; last_name?: string },
+  photoMessage = false
 ): Promise<void> {
   const products = await getCachedProducts();
   const p = products.find((x) => x.id === productId);
@@ -594,11 +656,17 @@ async function handleCallbackQuery(cq: {
   id: string;
   data?: string;
   from: { id: number; username?: string; first_name?: string; last_name?: string };
-  message?: { chat: { id: number }; message_id: number };
+  message?: { chat: { id: number }; message_id: number; photo?: unknown[] };
 }): Promise<void> {
   const data = cq.data ?? "";
   const chatId = cq.message?.chat.id;
   const msgId = cq.message?.message_id;
+  const photoMessage = Boolean(cq.message?.photo?.length);
+  if (photoMessage && chatId && msgId) {
+    const key = `${chatId}:${msgId}`;
+    photoMessageIds.add(key);
+    if (photoMessageIds.size > 2000) photoMessageIds.delete(photoMessageIds.values().next().value!);
+  }
 
   if (!chatId || !msgId) {
     await answerCB(cq.id);
@@ -609,7 +677,7 @@ async function handleCallbackQuery(cq: {
   if (data.startsWith("ls:")) {
     await answerCB(cq.id);
     const page = Math.max(0, parseInt(data.slice(3), 10) || 0);
-    await handleVouchersPage(chatId, page, msgId);
+    await handleVouchersPage(chatId, page, msgId, photoMessage);
     return;
   }
 
@@ -625,7 +693,7 @@ async function handleCallbackQuery(cq: {
   if (data.startsWith("lv:")) {
     await answerCB(cq.id);
     const productId = data.slice(3);
-    await handleViewProduct(chatId, msgId, productId);
+    await handleViewProduct(chatId, msgId, productId, photoMessage);
     return;
   }
 
@@ -633,7 +701,7 @@ async function handleCallbackQuery(cq: {
   if (data.startsWith("lb:")) {
     await answerCB(cq.id);
     const productId = data.slice(3);
-    await handleBuyConfirm(chatId, msgId, productId);
+    await handleBuyConfirm(chatId, msgId, productId, photoMessage);
     return;
   }
 
@@ -646,7 +714,7 @@ async function handleCallbackQuery(cq: {
     }
     await answerCB(cq.id, "Processing…");
     const productId = data.slice(4);
-    await handleExecutePurchase(chatId, msgId, productId, cq.from);
+    await handleExecutePurchase(chatId, msgId, productId, cq.from, photoMessage);
     return;
   }
 
@@ -729,7 +797,18 @@ export async function POST(req: NextRequest) {
 
     // ── 1. Callback query (inline button taps) ────────────────────────────
     if (update.callback_query) {
-      await handleCallbackQuery(update.callback_query);
+      try {
+        await handleCallbackQuery(update.callback_query);
+      } catch (error) {
+        console.error("[Telegram Callback] Product action failed:", error instanceof Error ? error.name : "UnknownError");
+        const callback = update.callback_query as { message?: { chat?: { id?: number } } };
+        const chatId = callback.message?.chat?.id;
+        if (chatId) {
+          await sendMsg(chatId, "I couldn't load that product right now. Please try again.", {
+            inline: [[{ text: "Open products", callback_data: "ls:0" }]],
+          });
+        }
+      }
       return NextResponse.json({ ok: true });
     }
 
