@@ -15,7 +15,6 @@ import {
   ChevronLeft,
   Copy,
   Check,
-  AlertTriangle,
 } from "lucide-react";
 import AbaPayWayV2Modal, { AbaPayWayV2ModalData } from "@/components/public/AbaPayWayV2Modal";
 
@@ -42,7 +41,6 @@ function CheckoutContent() {
   const serverId = searchParams.get("serverId") || "";
   const playerName = searchParams.get("playerName") || "";
 
-  const [selectedMethod, setSelectedMethod] = useState<"aba_payway_v2">("aba_payway_v2");
   const [paywayV2ModalData, setPaywayV2ModalData] = useState<AbaPayWayV2ModalData | null>(null);
   const [isPaywayV2Open, setIsPaywayV2Open] = useState(false);
 

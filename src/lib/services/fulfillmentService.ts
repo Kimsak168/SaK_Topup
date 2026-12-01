@@ -9,7 +9,7 @@ import {
   computeOrderRequestHash,
 } from "@/lib/suppliers/webbuilder";
 import { placeG2BulkOrder, checkG2BulkOrderStatus } from "@/lib/suppliers/g2bulk";
-import { createVngzzOrder, checkVngzzOrder, createVngzzSmmOrder, checkVngzzSmmOrder } from "@/lib/suppliers/vngzz2";
+import { createVngzzOrder, checkVngzzOrder, createVngzzSmmOrder, checkVngzzSmmOrder, VngzzGameError } from "@/lib/suppliers/vngzz2";
 import { sendTelegramManualFulfillmentAlert } from "@/lib/services/telegramNotificationService";
 import { cleanFulfillmentErrorReason } from "@/lib/notifications/telegramFormat";
 import { dispatchOrderNotifications } from "@/lib/services/telegramOutboxService";
@@ -403,13 +403,21 @@ export async function triggerAutomaticFulfillment(
     }
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : "Unknown fulfillment error";
+    const insufficientVngzzBalance = order.supplier === "vngzz2" && error instanceof VngzzGameError &&
+      (error.code === "INSUFFICIENT_BALANCE" || /insufficient balance/i.test(error.message));
     console.error(`Fulfillment error on ${order.orderNumber}:`, error);
 
-    // Keep fulfillmentStatus as processing or failed, NEVER retry blindly!
+    // Keep paid orders pending. Mark a definitive balance rejection so the
+    // worker can retry the same reference after the supplier wallet is funded.
     await Order.findByIdAndUpdate(order._id, {
       $set: {
         errorLog: `Fulfillment exception: ${errorMsg}`,
-        adminNotes: "Execution failed or timed out. Awaiting manual check before retrying.",
+        ...(insufficientVngzzBalance
+          ? {
+              lastSupplierStatus: "INSUFFICIENT_BALANCE",
+              adminNotes: "VNGZZ2 rejected the purchase because the reseller balance is low. The same order reference will be retried after the supplier wallet is funded.",
+            }
+          : { adminNotes: "Execution failed or timed out. Awaiting manual check before retrying." }),
       },
     });
 
@@ -425,7 +433,7 @@ export async function triggerAutomaticFulfillment(
 }
 
 /**
- * Reconcile in-flight supplier order without resubmitting a purchase.
+ * Reconcile in-flight supplier orders; only a definitive balance rejection is resubmitted.
  */
 export async function reconcileSupplierFulfillment(
   orderNumber: string
@@ -507,9 +515,25 @@ export async function reconcileSupplierFulfillment(
       };
     }
 
-    const result = await checkVngzzOrder(order.orderNumber);
+    // A definitive insufficient-balance rejection means no supplier order was
+    // created. Retry creation with the original idempotency reference; polling
+    // check_order for a rejected purchase only produces "order not found".
+    const retryRejectedPurchase = order.lastSupplierStatus === "INSUFFICIENT_BALANCE" ||
+      /insufficient balance/i.test(order.errorLog || "");
+    const result = retryRejectedPurchase
+      ? await createVngzzOrder({
+          productCode: order.supplierProductCode,
+          playerId: order.playerId || "GUEST",
+          serverId: order.serverId,
+          reference: order.orderNumber,
+        })
+      : await checkVngzzOrder(order.orderNumber);
     // Never downgrade a completed delivery after a stale provider response.
     if (!["completed", "COMPLETED", "delivered", "DELIVERED"].includes(order.fulfillmentStatus)) {
+      if (retryRejectedPurchase) {
+        order.errorLog = "";
+        order.adminNotes = `VNGZZ2 retry accepted (${result.supplierStatus}).`;
+      }
       order.fulfillmentStatus = result.status;
       order.lastSupplierStatus = result.supplierStatus;
       order.supplierOrderId = result.id;

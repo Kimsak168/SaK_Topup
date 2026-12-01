@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { CheckCircle2, Download } from "lucide-react";
 import { toast } from "sonner";
 import QRCode from "qrcode";

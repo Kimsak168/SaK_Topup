@@ -10,16 +10,13 @@ import {
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  AlertTriangle,
   HelpCircle,
   ArrowRight,
   ArrowLeft,
   RefreshCw,
   Check,
   Copy,
-  QrCode,
   Send,
-  MessageCircle,
 } from "lucide-react";
 import { ClientGame, ClientPackage } from "@/types/game";
 import { PackageOptions } from "./PackageOptions";
@@ -97,7 +94,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       toast.success("Package selected", { id: "package-selection", description: `${pkg.name} • ${price}`, duration: 3000 });
     }
   }, [applyPackageSelection]);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<"aba_payway_v2">("aba_payway_v2");
+  const selectedPaymentMethod = "aba_payway_v2" as const;
   const [paywayV2ModalData, setPaywayV2ModalData] = useState<AbaPayWayV2ModalData | null>(null);
   const [isPaywayV2Open, setIsPaywayV2Open] = useState(false);
 
@@ -121,7 +118,6 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
   const [activeOrder, setActiveOrder] = useState<ActiveOrderInfo | null>(null);
   const [copiedOrderNo, setCopiedOrderNo] = useState(false);
   const checkoutPendingRef = useRef(false);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
   const isComingSoon = game.badge?.trim().toUpperCase().replace(/[\s-]+/g, "_") === "COMING_SOON";
   const hasValidPayableSelection = Boolean(
     selectedPackage?.isAvailable &&
@@ -138,9 +134,6 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       verificationRequestRef.current += 1;
       toast.dismiss("player-verification");
       toast.dismiss("checkout");
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current);
-      }
     };
   }, []);
 
@@ -219,13 +212,6 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
     }
   };
 
-  const stopPolling = () => {
-    if (pollingRef.current) {
-      clearInterval(pollingRef.current);
-      pollingRef.current = null;
-    }
-  };
-
   const handleCopyOrderNumber = async () => {
     if (activeOrder?.orderNumber) {
       try {
@@ -237,61 +223,6 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
         toast.error("Unable to copy", { id: "clipboard", description: "Please copy the order number manually." });
       }
     }
-  };
-
-  const verifyPaymentStatus = async (
-    orderNumber: string,
-    transactionId: string
-  ) => {
-    try {
-      const res = await fetch("/api/payment/vngzz2/check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber, transactionId }),
-      });
-
-      if (!res.ok) return false;
-
-      const data = await res.json();
-      if (data.success && data.paymentStatus === "PAID") {
-        stopPolling();
-        setActiveOrder((prev) =>
-          prev
-            ? {
-                ...prev,
-                paymentStatus: "PAID",
-                fulfillmentStatus: data.fulfillmentStatus || prev.fulfillmentStatus,
-              }
-            : null
-        );
-        setCheckoutComplete(true);
-        toast.success("Payment verified", { id: `payment-status-${orderNumber}`, description: "Your top-up is being processed." });
-        return true;
-      }
-      return false;
-    } catch (err) {
-      console.error("[SakSuuu] Payment verification error:", err);
-      return false;
-    }
-  };
-
-  const startPaymentVerificationPolling = (orderNumber: string, transactionId: string) => {
-    stopPolling();
-
-    let attempts = 0;
-    const maxAttempts = 60; // 60 attempts * 3 seconds = 180 seconds (3 minutes)
-
-    pollingRef.current = setInterval(async () => {
-      attempts += 1;
-      const isPaid = await verifyPaymentStatus(orderNumber, transactionId);
-
-      if (isPaid) {
-        stopPolling();
-      } else if (attempts >= maxAttempts) {
-        stopPolling();
-        console.log("[SakSuuu] Payment polling window completed (3 minutes). Order remains pending.");
-      }
-    }, 3000);
   };
 
   const validateCheckout = () => {

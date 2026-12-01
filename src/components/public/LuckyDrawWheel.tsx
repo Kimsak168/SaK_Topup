@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Sparkles, Trophy, Gift, Copy, Check, X, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { LUCKY_PRIZES, LuckyPrize } from "@/types/luckyDraw";
+import { LUCKY_PRIZES } from "@/types/luckyDraw";
 
 interface LuckyDrawWheelProps {
   orderNumber?: string;

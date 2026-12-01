@@ -13,7 +13,6 @@ import {
   ShoppingCart,
   CreditCard,
   CircleDollarSign,
-  CalendarDays,
   Image as ImageIcon,
   Server,
   Share2,

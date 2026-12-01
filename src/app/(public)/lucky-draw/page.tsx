@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Trophy, Gift, Sparkles, Search, CheckCircle2, Ticket, ArrowRight, ShieldCheck } from "lucide-react";
+import { Trophy, Gift, Sparkles, Search, Ticket, ArrowRight } from "lucide-react";
 import { LuckyDrawWheel } from "@/components/public/LuckyDrawWheel";
 import { LuckyDrawHeroBanner } from "@/components/public/LuckyDrawHeroBanner";
 import { LUCKY_PRIZES } from "@/types/luckyDraw";

@@ -343,7 +343,6 @@ const getSavedPackages = cachePublicQuery("packages", CATALOGUE_TAG, async (
     const baseName = formatLevelUp(cfg.name);
     const baseDiamonds = formatLevelUp(rawDiamonds);
     const isMlbb = code.includes("mlbb") || code.includes("mobile-legends") || slug.includes("mlbb") || slug.includes("mobile-legends");
-    const isRoblox = code === "roblox" || slug === "roblox" || code.includes("roblox") || slug.includes("roblox");
     const isDiamondGame = isFreeFire || isMlbb || code === "mlbb" || slug === "mlbb";
     const isSpecial = /\b(pass|pack|package|weekly|monthly|twilight|starlight|member|subscription|bundle|membership|vip|level\s*up|card|gift\s*card)\b/i.test(baseName);
     const isDiamondPackage = !isSpecial && (/\bdiamonds?\b/i.test(baseName) || /\bdiamonds?\b/i.test(baseDiamonds) || isNumeric || /\brobux\b/i.test(baseName));

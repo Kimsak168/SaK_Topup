@@ -4,7 +4,6 @@ import { Order } from "@/models/Order";
 import { isPermanentVerificationConflict, paymentGatewayForOrder, reconcileOrderPayment } from "@/lib/services/paymentReconciliationService";
 import {
   dispatchOrderNotifications,
-  dispatchPendingTelegramNotifications,
 } from "@/lib/services/telegramNotificationService";
 import { reconcilePendingPaymentsBatch } from "@/lib/services/cronPaymentWorker";
 import { reconcileSupplierOrdersBatch } from "@/lib/services/cronSupplierWorker";

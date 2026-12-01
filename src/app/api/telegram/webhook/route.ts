@@ -337,7 +337,6 @@ async function handleVouchersPage(
   }
 
   if (!products.length) {
-    const text = "🛍️ <b>Products</b>\n⚠️ មិនមានទំនិញនៅពេលនេះទេ។";
     const friendlyText = _lsCacheFetchFailed
       ? "<b>Products are temporarily unavailable.</b>\nPlease try again in a moment."
       : "<b>No products are available right now.</b>\nPlease check back later.";
@@ -490,8 +489,7 @@ async function handleViewProduct(
 async function handleBuyConfirm(
   chatId: number | string,
   messageId: number,
-  productId: string,
-  photoMessage = false
+  productId: string
 ): Promise<void> {
   const products = await getCachedProducts();
   const p = products.find((x) => x.id === productId);
@@ -529,8 +527,7 @@ async function handleExecutePurchase(
   chatId: number | string,
   messageId: number,
   productId: string,
-  user: { id: number; username?: string; first_name?: string; last_name?: string },
-  photoMessage = false
+  user: { id: number; username?: string; first_name?: string; last_name?: string }
 ): Promise<void> {
   const products = await getCachedProducts();
   const p = products.find((x) => x.id === productId);
@@ -701,7 +698,7 @@ async function handleCallbackQuery(cq: {
   if (data.startsWith("lb:")) {
     await answerCB(cq.id);
     const productId = data.slice(3);
-    await handleBuyConfirm(chatId, msgId, productId, photoMessage);
+    await handleBuyConfirm(chatId, msgId, productId);
     return;
   }
 
@@ -714,7 +711,7 @@ async function handleCallbackQuery(cq: {
     }
     await answerCB(cq.id, "Processing…");
     const productId = data.slice(4);
-    await handleExecutePurchase(chatId, msgId, productId, cq.from, photoMessage);
+    await handleExecutePurchase(chatId, msgId, productId, cq.from);
     return;
   }
 

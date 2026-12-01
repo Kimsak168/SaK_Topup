@@ -220,7 +220,7 @@ export const PackageOptions = memo(function PackageOptions({
   stepNumber = 2,
   onSelect,
 }: PackageOptionsProps) {
-  const artworkCache = useMemo(() => new Map<string, string | null>(), [packages]);
+  const artworkCache = useMemo(() => new Map<string, string | null>(), []);
   const isPubg = Boolean((gameSlug && /pubg/i.test(gameSlug)) || /uc/i.test(currencyName));
   const isHok = Boolean((gameSlug && /hok|honor/i.test(gameSlug)) || /token/i.test(currencyName));
   const isMlbbGame = Boolean(

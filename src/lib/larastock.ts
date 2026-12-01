@@ -90,8 +90,7 @@ async function larastockRequest<T = Record<string, unknown>>(
       "X-API-Key": apiKey,
       "Content-Type": "application/json",
       Accept: "application/json",
-      // A 304 has no response body. Ask the supplier and any intermediary
-      // caches for a fresh response so the catalogue can always be decoded.
+      // Ask the supplier and any intermediary caches for a fresh response.
       "Cache-Control": "no-cache, no-store",
       Pragma: "no-cache",
     },
@@ -100,11 +99,9 @@ async function larastockRequest<T = Record<string, unknown>>(
     signal: AbortSignal.timeout(timeoutMs),
   };
 
-  let res = await fetch(url, requestInit);
-  if (res.status === 304 && method === "GET") {
-    const freshUrl = new URL(url);
-    freshUrl.searchParams.set("_fresh", Date.now().toString());
-    res = await fetch(freshUrl, requestInit);
+  const res = await fetch(url, requestInit);
+  if (res.status === 304) {
+    throw new Error("LaraStock returned HTTP 304 without catalogue data");
   }
 
   let data: Record<string, unknown>;

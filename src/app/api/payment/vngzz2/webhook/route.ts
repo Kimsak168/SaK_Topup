@@ -5,7 +5,6 @@ import { verifyVngZz2WebhookSignature } from "@/lib/services/vngzzPayWayService"
 import { isPermanentVerificationConflict, paymentGatewayForOrder, reconcileOrderPayment } from "@/lib/services/paymentReconciliationService";
 import {
   dispatchOrderNotifications,
-  dispatchPendingTelegramNotifications,
 } from "@/lib/services/telegramNotificationService";
 
 export const dynamic = "force-dynamic";

@@ -112,13 +112,6 @@ const SUPPLIER_LABELS: Record<string, string> = {
   g2bulk: "G2Bulk",
 };
 
-function statusEmoji(status: TelegramNotificationStatus): string {
-  if (status === "PENDING") return "⏳";
-  if (status === "SUCCESS") return "✅";
-  if (status === "FAILED") return "❌";
-  return "⏳";
-}
-
 export function createTelegramNotificationEvent(params: {
   order: Record<string, unknown>;
   kind: TelegramNotificationKind;

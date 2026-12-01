@@ -14,7 +14,6 @@ import {
   Check,
   Zap,
   ArrowRight,
-  AlertTriangle,
   KeyRound,
 } from "lucide-react";
 import { toast } from "sonner";

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { toast } from "sonner";
+import Image from "next/image";
 import {
   X,
   AlertCircle,
@@ -46,7 +47,7 @@ export default function SmmDepositModal({
   initialAmount = "10.00",
 }: SmmDepositModalProps) {
   const [amount, setAmount] = useState<string>(initialAmount);
-  const [currency, setCurrency] = useState<"USD" | "KHR">("USD");
+  const currency = "USD" as const;
   const [loading, setLoading] = useState<boolean>(false);
   const [depositData, setDepositData] = useState<DepositData | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(180);
@@ -437,11 +438,12 @@ export default function SmmDepositModal({
                   </div>
                 ) : renderedQr ? (
                   <>
-                    <img
+                    <Image
                       src={renderedQr}
                       alt="Deposit ABA KHQR Code"
                       width={230}
                       height={230}
+                      unoptimized
                       className="w-full h-full object-contain block select-none"
                     />
                     {/* Centered KHQR Emblem */}

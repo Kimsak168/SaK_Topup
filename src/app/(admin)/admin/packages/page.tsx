@@ -20,7 +20,6 @@ import {
   Trash2,
   Layers,
   Globe,
-  Zap,
   Undo2,
 } from "lucide-react";
 

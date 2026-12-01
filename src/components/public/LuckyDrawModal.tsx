@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Check, Search, Trophy, ShoppingBag, ArrowRight } from "lucide-react";
+import { Trophy, ArrowRight } from "lucide-react";
 
 const LuckyDrawWheel = dynamic(
   () => import("./LuckyDrawWheel").then((module) => module.LuckyDrawWheel),
