@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -58,6 +59,8 @@ except ValueError as exc:
 
 mongo = MongoClient(required_env("MONGODB_URI"), serverSelectionTimeoutMS=10000)
 db = mongo[os.getenv("MONGODB_DB_NAME", "saksuuu_topup_telegram").strip() or "saksuuu_topup_telegram"]
+store_db_name = os.getenv("STORE_MONGODB_DB_NAME", "").strip()
+product_image_overrides = mongo[store_db_name]["larastock_price_overrides"] if store_db_name else None
 settings = db["bot_settings"]
 products = db["products"]
 orders = db["orders"]
@@ -176,6 +179,20 @@ def product_title(product: dict[str, Any]) -> str:
     return str(product.get("name_en") or product.get("name_ar") or product.get("name") or "Product").strip() or "Product"
 
 
+def product_image_url(product: dict[str, Any]) -> str:
+    for key in ("image_url", "imageUrl", "image", "photo_url", "thumbnail_url", "thumbnail"):
+        value = product.get(key)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        try:
+            parsed = urlparse(value.strip())
+            if parsed.scheme == "https" and parsed.netloc and not parsed.username and not parsed.password:
+                return value.strip()
+        except ValueError:
+            continue
+    return ""
+
+
 def extract_codes(data: dict[str, Any]) -> list[str]:
     """Read delivery codes from the provider's top-level or nested order response."""
     nested = data.get("order") if isinstance(data.get("order"), dict) else {}
@@ -213,6 +230,8 @@ def clean_product(raw: Any) -> dict[str, Any] | None:
         "name_en": str(raw.get("name_en") or "").strip(),
         "name_ar": str(raw.get("name_ar") or "").strip(),
         "desc_en": str(raw.get("desc_en") or "").strip(),
+        "desc_ar": str(raw.get("desc_ar") or "").strip(),
+        "image_url": product_image_url(raw),
         "your_price": price,
         "stock": stock,
         "is_manual": raw.get("is_manual") is True,
@@ -272,6 +291,114 @@ def format_price(value: Any) -> str:
     return escaped(value)
 
 
+def product_description(product: dict[str, Any], prefer_arabic: bool = False) -> str:
+    localized = (product.get("desc_ar") or product.get("desc_en")) if prefer_arabic else (product.get("desc_en") or product.get("desc_ar"))
+    description = localized or "The supplier has not added a description yet."
+    description = str(description)
+    for _ in range(3):
+        decoded = html.unescape(description)
+        if decoded == description:
+            break
+        description = decoded
+    description = re.sub(r"<br\s*/?>|</p\s*>", "\n", description, flags=re.IGNORECASE)
+    description = re.sub(r"<[^>]*>", "", description)
+    description = re.sub(r"[ \t]+", " ", description)
+    description = re.sub(r"\n{3,}", "\n\n", description).strip()
+    if len(description) > 2200:
+        description = description[:2197].rsplit(" ", 1)[0].rstrip() + "..."
+    return description or "The supplier has not added a description yet."
+
+
+def customer_provider_message(error: ProviderError) -> str:
+    message = str(error).lower()
+    if "not enough stock" in message or "out of stock" in message:
+        return "This product just went out of stock. Please choose another product."
+    if "insufficient balance" in message:
+        return "This product is temporarily unavailable. Please try again later."
+    return "The supplier is temporarily unavailable. Please try again in a few minutes."
+
+
+def edit_or_send(chat_id: int, message_id: int | None, text: str,
+                 reply_markup: types.InlineKeyboardMarkup | None = None,
+                 photo_message: bool = False) -> None:
+    try:
+        if message_id is not None:
+            keyboard = reply_markup if reply_markup is not None else types.InlineKeyboardMarkup()
+            if photo_message:
+                if len(text) > 1000:
+                    text = text[:997].rsplit(" ", 1)[0].rstrip() + "..."
+                bot.edit_message_caption(text, chat_id, message_id, reply_markup=keyboard)
+            else:
+                bot.edit_message_text(text, chat_id, message_id, reply_markup=keyboard)
+        else:
+            bot.send_message(chat_id, text, reply_markup=reply_markup)
+    except telebot.apihelper.ApiTelegramException as exc:
+        if "message is not modified" in str(exc).lower():
+            return
+        log.warning("Could not update Telegram product message: %s", type(exc).__name__)
+        try:
+            bot.send_message(chat_id, "I couldn't update that view. Please tap Shop and try again.")
+        except telebot.apihelper.ApiTelegramException:
+            log.warning("Could not send Telegram product fallback to chat %s", chat_id)
+
+
+def replace_photo_message(chat_id: int, message_id: int, text: str,
+                          reply_markup: types.InlineKeyboardMarkup | None = None) -> None:
+    bot.send_message(chat_id, text, reply_markup=reply_markup)
+    try:
+        bot.delete_message(chat_id, message_id)
+    except telebot.apihelper.ApiTelegramException:
+        log.info("Could not remove previous Telegram product photo")
+
+
+def show_product(chat_id: int, product_id: str, page: int = 0,
+                 message_id: int | None = None, language_code: str = "") -> bool:
+    product = products.find_one({"product_id": product_id})
+    if not product:
+        return False
+    delivery = "Manual delivery" if product.get("is_manual") else "Instant delivery"
+    name_ar = product.get("name_ar", "").strip()
+    prefer_arabic = language_code.lower().startswith("ar")
+    title = name_ar if prefer_arabic and name_ar else product_title(product)
+    other_name = product_title(product) if prefer_arabic else name_ar
+    secondary_name = f"\n<i>{escaped(other_name)}</i>" if other_name and other_name != title else ""
+    image_url = ""
+    if product_image_overrides is not None:
+        image_override = product_image_overrides.find_one({"_id": product_id}, {"imageUrl": 1}) or {}
+        image_url = product_image_url({"image_url": image_override.get("imageUrl", "")})
+    image_url = image_url or product.get("image_url", "")
+    description = product_description(product, prefer_arabic)
+    if image_url and len(description) > 600:
+        description = description[:597].rsplit(" ", 1)[0].rstrip() + "..."
+    text = (
+        f"<b>{escaped(title)}</b>{secondary_name}\n\n"
+        f"{escaped(description)}\n\n"
+        f"<b>Price:</b> {format_price(product['your_price'])}\n"
+        f"<b>Availability:</b> {escaped(read_stock(product))}\n"
+        f"<b>Delivery:</b> {delivery}"
+    )
+    keyboard = types.InlineKeyboardMarkup()
+    if is_in_stock(product):
+        keyboard.add(types.InlineKeyboardButton("Review order", callback_data=f"confirm:{product_id}:{page}"[:64]))
+    else:
+        text += "\n\n<b>Currently out of stock.</b>"
+    keyboard.add(types.InlineKeyboardButton("‹ Back to products", callback_data=f"products:{page}"))
+    if image_url:
+        try:
+            photo_caption = text
+            bot.send_photo(chat_id, image_url, caption=photo_caption, reply_markup=keyboard)
+            if message_id is not None:
+                try:
+                    bot.delete_message(chat_id, message_id)
+                except telebot.apihelper.ApiTelegramException:
+                    log.info("Could not remove previous product message after photo update")
+            return True
+        except telebot.apihelper.ApiTelegramException as exc:
+            log.info("Supplier product image could not be sent (%s); showing text details", type(exc).__name__)
+    edit_or_send(chat_id, message_id, text, keyboard)
+    return True
+
+
 def product_keyboard(items: list[dict[str, Any]], page: int = 0) -> types.InlineKeyboardMarkup:
     keyboard = types.InlineKeyboardMarkup(row_width=1)
     page_size = 8
@@ -279,7 +406,7 @@ def product_keyboard(items: list[dict[str, Any]], page: int = 0) -> types.Inline
     for item in items[start:start + page_size]:
         delivery = "Manual" if item.get("is_manual") else "Instant"
         label = f"{product_title(item)} | {delivery} | {item['your_price']}"
-        keyboard.add(types.InlineKeyboardButton(label[:64], callback_data=f"product:{item['product_id']}"[:64]))
+        keyboard.add(types.InlineKeyboardButton(label[:64], callback_data=f"product:{item['product_id']}:{page}"[:64]))
     nav: list[types.InlineKeyboardButton] = []
     if page > 0:
         nav.append(types.InlineKeyboardButton("Previous", callback_data=f"products:{page - 1}"))
@@ -290,14 +417,18 @@ def product_keyboard(items: list[dict[str, Any]], page: int = 0) -> types.Inline
     return keyboard
 
 
-def show_products(chat_id: int, page: int = 0, message_id: int | None = None) -> None:
+def show_products(chat_id: int, page: int = 0, message_id: int | None = None,
+                  photo_message: bool = False) -> None:
     try:
         refresh_products()
     except ProviderError as exc:
         if products.count_documents({}) == 0:
-            text = f"Products are temporarily unavailable: {escaped(exc)}"
-            if message_id:
-                bot.edit_message_text(text, chat_id, message_id)
+            log.warning("Could not load Telegram product catalogue: %s", type(exc).__name__)
+            text = "<b>Shop is temporarily unavailable.</b>\nPlease try again in a few minutes."
+            if message_id and not photo_message:
+                edit_or_send(chat_id, message_id, text)
+            elif photo_message and message_id:
+                replace_photo_message(chat_id, message_id, text)
             else:
                 bot.send_message(chat_id, text)
             return
@@ -305,15 +436,19 @@ def show_products(chat_id: int, page: int = 0, message_id: int | None = None) ->
     items = list(products.find({}).sort("name_en", ASCENDING))
     if not items:
         text = "No products are available right now."
-        if message_id:
-            bot.edit_message_text(text, chat_id, message_id)
+        if message_id and not photo_message:
+            edit_or_send(chat_id, message_id, text)
+        elif photo_message and message_id:
+            replace_photo_message(chat_id, message_id, text)
         else:
             bot.send_message(chat_id, text)
         return
     markup = product_keyboard(items, max(page, 0))
     text = "<b>Available products</b>\nChoose a product to see its price, stock, and delivery method."
-    if message_id:
-        bot.edit_message_text(text, chat_id, message_id, reply_markup=markup)
+    if message_id and not photo_message:
+        edit_or_send(chat_id, message_id, text, markup)
+    elif photo_message and message_id:
+        replace_photo_message(chat_id, message_id, text, markup)
     else:
         bot.send_message(chat_id, text, reply_markup=markup)
 
@@ -325,6 +460,22 @@ def start(message: types.Message) -> None:
         "<b>Welcome to SakSuuu Store</b>\nBrowse products, review the price, and confirm before placing an order. Delivery codes are sent here when ready.",
         reply_markup=main_keyboard(message.from_user.id),
     )
+    # Product pages link to Telegram with a URL-safe base64 product ID payload.
+    parts = (message.text or "").split(maxsplit=1)
+    payload = parts[1] if len(parts) > 1 else ""
+    if payload.startswith("product_"):
+        try:
+            encoded_id = payload.removeprefix("product_")
+            product_id = base64.urlsafe_b64decode(encoded_id + "=" * (-len(encoded_id) % 4)).decode("utf-8")
+            if product_id and len(product_id) <= 128:
+                try:
+                    refresh_products()
+                except ProviderError:
+                    log.info("Using cached catalogue for Telegram product deep link")
+                if not show_product(message.chat.id, product_id, language_code=message.from_user.language_code or ""):
+                    bot.send_message(message.chat.id, "That product is no longer available. Tap Shop to browse current products.")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            bot.send_message(message.chat.id, "That product link has expired. Tap Shop to browse current products.")
 
 
 @bot.message_handler(commands=["help"])
@@ -338,6 +489,11 @@ def help_command(message: types.Message) -> None:
 
 @bot.message_handler(func=lambda message: message.text == SHOP_BUTTON)
 def products_button(message: types.Message) -> None:
+    show_products(message.chat.id)
+
+
+@bot.message_handler(commands=["shop", "products", "product"])
+def products_command(message: types.Message) -> None:
     show_products(message.chat.id)
 
 
@@ -365,39 +521,44 @@ def products_page(call: types.CallbackQuery) -> None:
     try:
         page = max(0, int(call.data.split(":", 1)[1]))
         bot.answer_callback_query(call.id)
-        show_products(call.message.chat.id, page, call.message.message_id)
-    except (ValueError, telebot.apihelper.ApiTelegramException):
-        bot.answer_callback_query(call.id, "Could not open that page.", show_alert=True)
+        show_products(call.message.chat.id, page, call.message.message_id, call.message.content_type == "photo")
+    except (ValueError, telebot.apihelper.ApiTelegramException) as exc:
+        log.warning("Could not open Telegram product page: %s", type(exc).__name__)
+        try:
+            bot.answer_callback_query(call.id, "Couldn't open that page. Please try again.", show_alert=True)
+        except telebot.apihelper.ApiTelegramException:
+            pass
 
 
 @bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("product:"))
 def select_product(call: types.CallbackQuery) -> None:
-    product_id = call.data.split(":", 1)[1]
-    product = products.find_one({"product_id": product_id})
-    if not product:
-        bot.answer_callback_query(call.id, "This product is no longer available.", show_alert=True)
-        return
-    delivery = "Manual delivery" if product.get("is_manual") else "Instant delivery"
-    description = product.get("desc_en") or "No description provided."
-    text = (
-        f"<b>{escaped(product_title(product))}</b>\n{escaped(description)}\n\n"
-        f"Price: <b>{format_price(product['your_price'])}</b>\n"
-        f"Stock: <b>{escaped(read_stock(product))}</b>\n"
-        f"Delivery: <b>{delivery}</b>"
-    )
-    keyboard = types.InlineKeyboardMarkup()
-    if is_in_stock(product):
-        keyboard.add(types.InlineKeyboardButton("Review order", callback_data=f"confirm:{product_id}"[:64]))
-    else:
-        text += "\n\n<b>Currently out of stock.</b>"
-    keyboard.add(types.InlineKeyboardButton("Back to products", callback_data="products:0"))
-    bot.answer_callback_query(call.id)
-    bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+    try:
+        parts = call.data.split(":", 2)
+        product_id = parts[1]
+        page = max(0, int(parts[2])) if len(parts) > 2 else 0
+        if not show_product(
+            call.message.chat.id,
+            product_id,
+            page,
+            call.message.message_id,
+            str(getattr(call.from_user, "language_code", "") or ""),
+        ):
+            bot.answer_callback_query(call.id, "This product is no longer available. Open Shop to refresh the list.", show_alert=True)
+            return
+        bot.answer_callback_query(call.id)
+    except (ValueError, telebot.apihelper.ApiTelegramException) as exc:
+        log.warning("Could not show Telegram product details: %s", type(exc).__name__)
+        try:
+            bot.answer_callback_query(call.id, "Couldn't load product details. Please try again.", show_alert=True)
+        except telebot.apihelper.ApiTelegramException:
+            pass
 
 
 @bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("confirm:"))
 def confirm_purchase(call: types.CallbackQuery) -> None:
-    product_id = call.data.split(":", 1)[1]
+    parts = call.data.split(":", 2)
+    product_id = parts[1]
+    page = max(0, int(parts[2])) if len(parts) > 2 else 0
     product = products.find_one({"product_id": product_id})
     if not product or not is_in_stock(product):
         bot.answer_callback_query(call.id, "This product is no longer available.", show_alert=True)
@@ -413,10 +574,10 @@ def confirm_purchase(call: types.CallbackQuery) -> None:
     keyboard = types.InlineKeyboardMarkup()
     keyboard.row(
         types.InlineKeyboardButton("Confirm order", callback_data=f"checkout:{product_id}"[:64]),
-        types.InlineKeyboardButton("Cancel", callback_data=f"product:{product_id}"[:64]),
     )
+    keyboard.add(types.InlineKeyboardButton("‹ Back to product", callback_data=f"product:{product_id}:{page}"[:64]))
     bot.answer_callback_query(call.id)
-    bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+    edit_or_send(call.message.chat.id, call.message.message_id, text, keyboard, call.message.content_type == "photo")
 
 
 def buyer_info(user: types.User) -> str:
@@ -462,13 +623,24 @@ def buy_product(call: types.CallbackQuery) -> None:
         except DuplicateKeyError:
             bot.answer_callback_query(call.id, "This purchase request was already processed.", show_alert=True)
             return
-        bot.answer_callback_query(call.id, "Processing…")
+        bot.answer_callback_query(call.id, "Placing your order…")
+        edit_or_send(
+            call.message.chat.id,
+            call.message.message_id,
+            "<b>Placing your order…</b>\nPlease wait while I confirm it with the supplier.",
+            photo_message=call.message.content_type == "photo",
+        )
         # Re-fetch before purchase to reduce stale-stock buys. The provider remains
         # authoritative if another customer buys the last unit at the same time.
         refresh_products()
         product = products.find_one({"product_id": product_id})
         if not product or not is_in_stock(product):
-            bot.send_message(call.message.chat.id, "This product is out of stock.")
+            edit_or_send(
+                call.message.chat.id,
+                call.message.message_id,
+                "<b>Sorry, this product just went out of stock.</b>\nChoose another product from Shop.",
+                photo_message=call.message.content_type == "photo",
+            )
             return
         user_info = buyer_info(call.from_user)
         try:
@@ -479,7 +651,12 @@ def buy_product(call: types.CallbackQuery) -> None:
             })
         except ProviderError as exc:
             processed_callbacks.update_one({"callback_id": call.id}, {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc)}})
-            bot.send_message(call.message.chat.id, f"Purchase could not be completed: {escaped(exc)}")
+            edit_or_send(
+                call.message.chat.id,
+                call.message.message_id,
+                f"<b>Order not placed.</b>\n{escaped(customer_provider_message(exc))}",
+                photo_message=call.message.content_type == "photo",
+            )
             return
 
         nested_result = result.get("order") if isinstance(result.get("order"), dict) else {}
@@ -516,6 +693,12 @@ def buy_product(call: types.CallbackQuery) -> None:
             customer_text = "<b>Order received.</b> The supplier is preparing it. I’ll send your codes here when they’re ready."
         else:
             customer_text = "<b>Order received.</b> I’m checking with the supplier and will send your codes here automatically when they’re ready."
+        edit_or_send(
+            call.message.chat.id,
+            call.message.message_id,
+            "<b>Order placed.</b> Delivery details are in the message below.",
+            photo_message=call.message.content_type == "photo",
+        )
         try:
             bot.send_message(call.message.chat.id, customer_text)
             if codes:
@@ -536,11 +719,17 @@ def buy_product(call: types.CallbackQuery) -> None:
         except ProviderError:
             log.info("Catalogue refresh after purchase failed")
     except ProviderError as exc:
+        log.warning("Telegram purchase failed for product %s: %s", product_id, type(exc).__name__)
         processed_callbacks.update_one(
             {"callback_id": call.id},
             {"$set": {"status": "failed", "updated_at": datetime.now(timezone.utc)}},
         )
-        bot.send_message(call.message.chat.id, f"Supplier API error: {escaped(exc)}")
+        edit_or_send(
+            call.message.chat.id,
+            call.message.message_id,
+            f"<b>Order not placed.</b>\n{escaped(customer_provider_message(exc))}",
+            photo_message=call.message.content_type == "photo",
+        )
     finally:
         lock.release()
 

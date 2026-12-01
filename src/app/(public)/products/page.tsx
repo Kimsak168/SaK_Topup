@@ -45,6 +45,7 @@ export default async function ProductsPage() {
       stock: formatStock(product),
       available: isProductInStock(product),
       manualDelivery: product.is_manual,
+      imageUrl: product.imageUrl || "",
       botUrl,
     };
   });

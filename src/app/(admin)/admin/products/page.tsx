@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { toast } from "sonner";
 import { RefreshCw, Save, Search, Tag } from "lucide-react";
 
@@ -14,6 +15,7 @@ interface AdminDigitalProduct {
   stock: string;
   available: boolean;
   manualDelivery: boolean;
+  imageUrl: string;
 }
 
 const money = (value: number) => `$${value.toFixed(2)}`;
@@ -21,6 +23,7 @@ const money = (value: number) => `$${value.toFixed(2)}`;
 export default function AdminDigitalProductsPage() {
   const [products, setProducts] = useState<AdminDigitalProduct[]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -37,6 +40,7 @@ export default function AdminDigitalProductsPage() {
       }
       setProducts(data.products);
       setPrices(Object.fromEntries(data.products.map((product) => [product.id, product.hasOverride ? product.sellingPrice.toFixed(2) : ""])));
+      setImageUrls(Object.fromEntries(data.products.map((product) => [product.id, product.imageUrl || ""])));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Could not load digital products.");
     } finally {
@@ -102,6 +106,25 @@ export default function AdminDigitalProductsPage() {
     }
   };
 
+  const saveImage = async (product: AdminDigitalProduct) => {
+    setSavingId(product.id);
+    try {
+      const response = await fetch("/api/admin/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id, imageUrl: imageUrls[product.id] || "" }),
+      });
+      const data = await response.json() as { success?: boolean; error?: string };
+      if (!response.ok || !data.success) throw new Error(data.error || "Could not save product image.");
+      setProducts((current) => current.map((item) => item.id === product.id ? { ...item, imageUrl: imageUrls[product.id] || "" } : item));
+      toast.success("Product image saved.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save product image.");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   return (
     <main className="admin-page space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -135,7 +158,7 @@ export default function AdminDigitalProductsPage() {
 
         {!loading && !loadError && filteredProducts.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[940px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
                   <th className="py-3 pr-4">Product</th>
@@ -154,8 +177,25 @@ export default function AdminDigitalProductsPage() {
                   return (
                     <tr key={product.id} className="border-b border-slate-100 align-middle dark:border-slate-800/70">
                       <td className="py-4 pr-4">
+                        {product.imageUrl ? (
+                          <Image src={product.imageUrl} alt="" width={96} height={64} unoptimized className="mb-2 h-16 w-24 rounded-lg border border-slate-200 object-contain dark:border-slate-800" />
+                        ) : null}
                         <p className="font-semibold text-slate-900 dark:text-white">{product.name}</p>
                         <p className="mt-1 text-xs text-slate-500">{product.manualDelivery ? "Manual delivery" : "Instant delivery"}</p>
+                        <label className="mt-3 block max-w-sm">
+                          <span className="text-xs font-medium text-slate-500">Product image URL (HTTPS)</span>
+                          <input
+                            type="url"
+                            value={imageUrls[product.id] ?? ""}
+                            onChange={(event) => setImageUrls((current) => ({ ...current, [product.id]: event.target.value }))}
+                            placeholder="https://..."
+                            className="admin-input mt-1 w-full"
+                            aria-label={`Image URL for ${product.name}`}
+                          />
+                          <button type="button" disabled={savingId === product.id} onClick={() => void saveImage(product)} className="mt-2 text-xs font-semibold text-primary hover:underline">
+                            Save image
+                          </button>
+                        </label>
                       </td>
                       <td className="py-4 pr-4 tabular-nums">{money(product.supplierCost)}</td>
                       <td className="py-4 pr-4">

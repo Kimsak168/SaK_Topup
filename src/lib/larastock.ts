@@ -15,6 +15,10 @@ export interface LarastockProduct {
   desc_ar: string;
   your_price: number | null;
   store_price: number | null;
+  image_url?: string;
+  image?: string;
+  thumbnail_url?: string;
+  imageUrl?: string;
   supplier_price?: number;
   selling_price?: number | null;
   stock: number | "unlimited";
@@ -113,14 +117,15 @@ export async function fetchLarastockProducts(): Promise<LarastockProduct[]> {
 
   await connectDB();
   const overrides = await LarastockPriceOverride.find({ _id: { $in: valid.map((product) => product.id) } })
-    .select("_id sellingPrice")
+    .select("_id sellingPrice imageUrl")
     .lean();
-  const overrideById = new Map(overrides.map((override) => [override._id, override.sellingPrice]));
+  const overrideById = new Map(overrides.map((override) => [override._id, override]));
 
   return valid.map((product) => ({
     ...product,
     supplier_price: supplierProductPrice(product),
-    selling_price: overrideById.get(product.id) ?? null,
+    selling_price: overrideById.get(product.id)?.sellingPrice ?? null,
+    imageUrl: safeProductImageUrl(overrideById.get(product.id)?.imageUrl || product.image_url || product.image || product.thumbnail_url),
   }));
 }
 
@@ -182,6 +187,18 @@ export function productPrice(p: LarastockProduct): number {
 
 export function supplierProductPrice(p: LarastockProduct): number {
   return Number(p.your_price ?? p.store_price ?? 0);
+}
+
+function safeProductImageUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const image = value.trim();
+  if (image.startsWith("/") && !image.startsWith("//")) return image;
+  try {
+    const url = new URL(image);
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password ? url.toString() : "";
+  } catch {
+    return "";
+  }
 }
 
 export function isProductInStock(p: LarastockProduct): boolean {

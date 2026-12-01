@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 
 export interface ProductMiniShopItem {
   id: string;
@@ -10,6 +11,7 @@ export interface ProductMiniShopItem {
   stock: string;
   available: boolean;
   manualDelivery: boolean;
+  imageUrl: string;
   botUrl: string;
 }
 
@@ -92,6 +94,20 @@ export function ProductMiniShop({ products }: { products: ProductMiniShopItem[] 
         <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
           {filteredProducts.map((product) => (
             <li key={product.id} className="group flex min-h-60 flex-col rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg sm:p-5">
+              <div className="relative mb-4 grid h-40 place-items-center overflow-hidden rounded-xl bg-muted/50">
+                {product.imageUrl ? (
+                  <Image
+                    src={product.imageUrl}
+                    alt={product.name}
+                    width={640}
+                    height={360}
+                    unoptimized
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <span className="text-4xl" aria-hidden="true">🛍️</span>
+                )}
+              </div>
               <div className="flex items-start justify-between gap-3">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-xl">
                   {product.manualDelivery ? "🤝" : "⚡"}
