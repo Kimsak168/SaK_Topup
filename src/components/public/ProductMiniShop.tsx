@@ -84,17 +84,15 @@ export function ProductMiniShop({
 
   return (
     <main className={embedded
-      ? "product-mini-shop mx-auto min-h-[100dvh] w-full max-w-2xl px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-white sm:px-5 sm:pt-5"
+      ? "product-mini-shop product-mini-shop--embedded mx-auto min-h-[100dvh] w-full max-w-2xl px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-white sm:px-5 sm:pt-5"
       : "product-mini-shop storefront-container storefront-catalogue-page"}>
       <section className={`product-shop-hero relative isolate overflow-hidden border border-white/10 bg-[#190D1B] text-white shadow-2xl shadow-fuchsia-950/20 ${embedded ? "mb-5 rounded-3xl px-4 py-5 sm:px-6 sm:py-6" : "mb-7 rounded-[28px] px-5 py-6 sm:px-8 sm:py-9"}`}>
-        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-28 -z-10 h-80 w-80 rounded-full bg-fuchsia-500/20 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-36 left-1/3 -z-10 h-72 w-72 rounded-full bg-violet-500/15 blur-3xl" />
         <div className="relative">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[10px] font-bold tracking-[0.17em] text-fuchsia-200">
+            <p className="product-shop-eyebrow inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[10px] font-bold tracking-[0.17em] text-fuchsia-200">
               <Sparkles aria-hidden="true" className="size-3.5" /> DIGITAL PRODUCTS
             </p>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/65">
+            <span className="product-shop-live inline-flex items-center gap-1.5 text-xs font-medium text-white/65">
               <PackageCheck aria-hidden="true" className="size-4 text-emerald-300" /> Live catalogue
             </span>
           </div>
@@ -108,17 +106,17 @@ export function ProductMiniShop({
             </div>
             <div className="space-y-3">
               <div className="flex justify-end">
-                <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-2.5 sm:px-4 sm:py-3">
+                <div className="product-shop-count flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-2.5 sm:px-4 sm:py-3">
                   <span className="grid size-10 place-items-center rounded-xl bg-fuchsia-400/15 text-fuchsia-200">
                     <PackageCheck aria-hidden="true" className="size-5" />
                   </span>
                   <span>
                     <span className="block text-xl font-extrabold tabular-nums">{products.length}</span>
-                    <span className="block text-[11px] text-white/55">products listed</span>
+                    <span className="product-shop-count-label block text-[11px] text-white/55">products listed</span>
                   </span>
                 </div>
               </div>
-              <label className={`flex items-center gap-3 rounded-2xl border border-white/10 bg-black/25 px-4 transition focus-within:border-fuchsia-300/60 focus-within:ring-2 focus-within:ring-fuchsia-300/20 ${embedded ? "h-11" : "h-12"}`}>
+              <label className={`product-shop-search flex items-center gap-3 rounded-2xl border border-white/10 bg-black/25 px-4 transition focus-within:border-fuchsia-300/60 focus-within:ring-2 focus-within:ring-fuchsia-300/20 ${embedded ? "h-11" : "h-12"}`}>
                 <Search aria-hidden="true" className="size-[18px] shrink-0 text-fuchsia-200" />
                 <span className="sr-only">Search products</span>
                 <input

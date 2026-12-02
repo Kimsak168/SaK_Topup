@@ -1645,3 +1645,39 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover { background: var(--store
 .service-no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Keep the digital shop hero rich and readable in Telegram's bright mini-app frame. */
+.product-mini-shop--embedded {
+  background-color: #160f1b;
+  background-image: linear-gradient(180deg, #160f1b 0%, #1c1222 48%, #160f1b 100%);
+  color: #fff;
+  color-scheme: dark;
+}
+.product-mini-shop .product-shop-hero {
+  border-color: rgb(244 114 182 / .24);
+  background-color: #1b1022;
+  background-image: linear-gradient(135deg, #1b1022 0%, #24142d 58%, #32183a 100%);
+  box-shadow: 0 18px 44px rgb(49 19 51 / .18);
+}
+.product-mini-shop .product-shop-hero h1 { color: #fff; }
+.product-mini-shop .product-shop-hero .max-w-2xl > p { color: #e4dbe8; }
+.product-mini-shop .product-shop-hero .product-shop-eyebrow {
+  border-color: rgb(244 114 182 / .28);
+  background: rgb(244 114 182 / .09);
+  color: #f5b7dc;
+}
+.product-mini-shop .product-shop-hero .product-shop-live { color: #e5dce8; }
+.product-mini-shop .product-shop-hero .product-shop-live svg { color: #6ee7b7; }
+.product-mini-shop .product-shop-hero .product-shop-count {
+  border-color: rgb(255 255 255 / .14);
+  background: rgb(9 6 14 / .3);
+}
+.product-mini-shop .product-shop-hero .product-shop-count-label { color: #cfc3d3; }
+.product-mini-shop .product-shop-hero .product-shop-search {
+  border-color: rgb(255 255 255 / .2);
+  background-color: rgb(10 7 14 / .38);
+}
+.product-mini-shop .product-shop-hero .product-shop-search:focus-within { border-color: #e879c0; }
+.product-mini-shop .product-shop-hero .product-shop-search svg { color: #f0a6d1; }
+.product-mini-shop .product-shop-hero input::placeholder { color: #bcaec3; opacity: 1; }
+.product-mini-shop .product-shop-hero button[aria-pressed="false"] { color: #e4dbe8; }
