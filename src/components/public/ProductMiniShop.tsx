@@ -184,13 +184,13 @@ export function ProductMiniShop({
       </p>
 
       {filteredProducts.length ? (
-        <ul className={`grid list-none grid-cols-1 gap-4 p-0 ${embedded ? "" : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"}`}>
+        <ul className={`grid list-none p-0 ${embedded ? "grid-cols-2 gap-2.5" : "grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"}`}>
           {visibleProducts.map((product, index) => (
-            <li key={product.id} style={embedded ? { animationDelay: `${index * 90}ms` } : undefined} className={`product-shop-card group flex flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#1A111C] text-white shadow-lg shadow-black/10 transition duration-200 hover:-translate-y-1 hover:border-fuchsia-300/30 hover:shadow-xl hover:shadow-fuchsia-950/20 active:scale-[0.995] ${embedded ? "product-card-enter min-h-[340px] sm:min-h-[360px]" : "min-h-[365px] sm:min-h-[390px]"}`}>
-              <div className={`relative m-3 mb-0 grid place-items-center overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-br from-[#281A2B] to-[#151018] ${embedded ? "h-32 sm:h-36" : "h-40"}`}>
+            <li key={product.id} style={embedded ? { animationDelay: `${index * 90}ms` } : undefined} className={`product-shop-card group flex flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#1A111C] text-white shadow-lg shadow-black/10 transition duration-200 hover:-translate-y-1 hover:border-fuchsia-300/30 hover:shadow-xl hover:shadow-fuchsia-950/20 active:scale-[0.995] ${embedded ? "product-card-enter min-h-[290px] sm:min-h-[310px]" : "min-h-[365px] sm:min-h-[390px]"}`}>
+              <div className={`relative m-2.5 mb-0 grid place-items-center overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-br from-[#281A2B] to-[#151018] ${embedded ? "h-24 sm:h-28" : "h-40"}`}>
                 {product.imageUrl ? (
                   product.imageUrl.startsWith("/images/products/brands/") ? (
-                    <div className="grid size-28 place-items-center rounded-2xl bg-white p-4 shadow-md shadow-black/15 transition duration-300 group-hover:scale-[1.04]">
+                    <div className={`grid place-items-center rounded-2xl bg-white shadow-md shadow-black/15 transition duration-300 group-hover:scale-[1.04] ${embedded ? "size-16 p-2 sm:size-20 sm:p-3" : "size-28 p-4"}`}>
                       <Image src={product.imageUrl} alt={product.name} width={256} height={256} unoptimized className="h-full w-full object-contain" />
                     </div>
                   ) : (
@@ -206,25 +206,25 @@ export function ProductMiniShop({
                 </span>
               </div>
 
-              <div className="product-shop-card-content flex flex-1 flex-col p-4">
-                <div className="product-shop-delivery mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/45">
+              <div className={`product-shop-card-content flex flex-1 flex-col ${embedded ? "p-2.5 sm:p-3" : "p-4"}`}>
+                <div className="product-shop-delivery mb-1.5 flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-white/45 sm:mb-2 sm:gap-1.5 sm:text-[10px]">
                   {product.manualDelivery ? <Handshake aria-hidden="true" className="size-3.5 text-amber-200" /> : <Zap aria-hidden="true" className="size-3.5 text-sky-200" />}
                   {product.manualDelivery ? "Assisted delivery" : "Instant delivery"}
                 </div>
-                <h3 className="line-clamp-2 min-h-12 text-sm font-bold leading-6 text-white">{product.name}</h3>
+                <h3 className={`line-clamp-2 font-bold leading-5 text-white ${embedded ? "min-h-10 text-xs sm:text-sm" : "min-h-12 text-sm leading-6"}`}>{product.name}</h3>
                 {product.description ? (
-                  <p className="product-shop-description mt-1.5 line-clamp-2 whitespace-pre-line text-xs leading-5 text-white/50">{product.description}</p>
+                  <p className={`product-shop-description mt-1 line-clamp-2 whitespace-pre-line text-[10px] leading-4 text-white/50 ${embedded ? "line-clamp-1 sm:line-clamp-2" : "text-xs leading-5"}`}>{product.description}</p>
                 ) : (
-                  <p className="product-shop-description mt-1.5 line-clamp-2 text-xs leading-5 text-white/50">Digital subscription or voucher.</p>
+                  <p className={`product-shop-description mt-1 line-clamp-2 text-[10px] leading-4 text-white/50 ${embedded ? "line-clamp-1 sm:line-clamp-2" : "text-xs leading-5"}`}>Digital subscription or voucher.</p>
                 )}
 
-                <div className="mt-auto pt-5">
-                  <div className="mb-3 flex items-end justify-between gap-2">
-                    <p className="product-shop-price text-xl font-extrabold tabular-nums">${product.price.toFixed(2)}</p>
-                    <p className="product-shop-stock text-right text-[10px] text-white/40">{product.available ? `${product.stock} available` : "Currently unavailable"}</p>
+                <div className={`mt-auto ${embedded ? "pt-3" : "pt-5"}`}>
+                  <div className={`mb-2 flex items-end justify-between ${embedded ? "gap-1" : "gap-2 sm:mb-3"}`}>
+                    <p className={`product-shop-price font-extrabold tabular-nums ${embedded ? "text-base sm:text-lg" : "text-xl"}`}>${product.price.toFixed(2)}</p>
+                    <p className="product-shop-stock text-right text-[9px] leading-3 text-white/40 sm:text-[10px]">{product.available ? `${product.stock} available` : "Currently unavailable"}</p>
                   </div>
                   {product.available ? (
-                    <a href={product.botUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => openBotCheckout(event, product.botUrl)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-300 to-violet-300 px-4 text-sm font-extrabold text-[#251126] shadow-md shadow-fuchsia-950/20 transition hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-200">
+                    <a href={product.botUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => openBotCheckout(event, product.botUrl)} className={`flex min-h-10 w-full items-center justify-center rounded-xl bg-gradient-to-r from-fuchsia-300 to-violet-300 font-extrabold text-[#251126] shadow-md shadow-fuchsia-950/20 transition hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-200 ${embedded ? "gap-1 px-1 text-[10px] sm:gap-2 sm:px-2 sm:text-xs" : "gap-2 px-4 text-sm"}`}>
                       Buy in Telegram <ArrowUpRight aria-hidden="true" className="size-4" />
                     </a>
                   ) : (
