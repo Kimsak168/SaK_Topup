@@ -326,12 +326,12 @@ const getSavedPackages = cachePublicQuery("packages", CATALOGUE_TAG, async (
         $or: [{ gameCode: code }, { gameSlug: { $in: [...new Set([code, slug])] } }],
       };
   const configs = await GamePackage.find(packageFilter)
-    .select("supplierProductCode name diamondsOrPoints sellingPrice originalPrice currency badge bonus isFeatured isActive supplierAvailable customImage sortOrder updatedAt")
+    .select("supplierProductCode name diamondsOrPoints sellingPrice originalPrice currency badge bonus isFeatured isActive supplierAvailable supplierStock customImage sortOrder updatedAt")
     .sort({ sortOrder: 1, sellingPrice: 1 }).maxTimeMS(4000).lean();
 
   return configs.map(cfg => {
     const hasPrice = typeof cfg.sellingPrice === "number" && Number.isFinite(cfg.sellingPrice) && cfg.sellingPrice > 0;
-    const isOutOfStock = cfg.supplierAvailable === false;
+    const isOutOfStock = cfg.supplierAvailable === false || cfg.supplierStock === 0;
     const isAvailable = hasPrice && cfg.isActive !== false && !isOutOfStock;
     const isNameNumeric = /^\d+$/.test(cfg.name.trim());
     const rawDiamonds = (cfg.diamondsOrPoints || "").trim();
@@ -378,6 +378,7 @@ const getSavedPackages = cachePublicQuery("packages", CATALOGUE_TAG, async (
       isFeatured: Boolean(cfg.isFeatured),
       isAvailable,
       isOutOfStock,
+      supplierStock: typeof cfg.supplierStock === "number" ? cfg.supplierStock : null,
       isActive: cfg.isActive !== false,
       category: group, group,
       customImage: image ? versionImageUrl(image, cfg.updatedAt) : image,

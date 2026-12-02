@@ -63,7 +63,7 @@ export async function syncVngzzCatalogue(options: {
           return { updateOne: {
             filter: { supplier: "vngzz2", gameCode: code, supplierProductCode: product.product_code },
             update: {
-              $set: { gameSlug: savedGame.slug, currency: product.currency, buyingPrice: product.price, priceCents: Math.round(product.price * 100), supplierAvailable: product.available && product.currency === "USD", syncedAt: new Date() },
+              $set: { gameSlug: savedGame.slug, currency: product.currency, buyingPrice: product.price, priceCents: Math.round(product.price * 100), supplierAvailable: product.available && product.currency === "USD", supplierStock: product.stock ?? null, syncedAt: new Date() },
               $setOnInsert: { gameCode: code, supplier: "vngzz2", supplierProductCode: product.product_code, name: product.name, diamondsOrPoints: product.name, sellingPrice, originalPrice: null, isActive: false, isFeatured: false, adminConfigured: false, sortOrder: i + 1 },
             },
             upsert: true,
@@ -74,7 +74,7 @@ export async function syncVngzzCatalogue(options: {
         }
         // A successful, complete response may mark removed stock unavailable.
         // Preserve admin toggles, custom prices and images, including null prices.
-        await GamePackage.updateMany({ supplier: "vngzz2", gameCode: code, supplierProductCode: { $nin: products.map(product => product.product_code) } }, { $set: { supplierAvailable: false, syncedAt: new Date() } });
+        await GamePackage.updateMany({ supplier: "vngzz2", gameCode: code, supplierProductCode: { $nin: products.map(product => product.product_code) } }, { $set: { supplierAvailable: false, supplierStock: 0, syncedAt: new Date() } });
       } catch (error) {
         const message = `${category.game_code}: ${error instanceof Error ? error.message : "Sync failed"}`;
         if (!gameSaved) { games.failed++; games.errors.push(message); }

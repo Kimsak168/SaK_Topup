@@ -10,6 +10,7 @@ export interface NormalizedPackageResponse {
   diamondsOrPoints?: string;
   sellingPrice: number | null;
   isAvailable: boolean;
+  supplierStock?: number | null;
   currency: string;
   originalPrice: number | null;
   badge: string | null;

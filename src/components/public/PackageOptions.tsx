@@ -145,6 +145,10 @@ const PackageCard = memo(function PackageCard({
             <span className="package-option-badge shrink-0 rounded-full px-2 py-0.5 text-[9px] min-[360px]:text-[10px] font-black uppercase leading-none bg-rose-500/20 text-rose-400 border border-rose-500/40">
               Out of Stock
             </span>
+          ) : isAvailable ? (
+            <span className="package-option-stock-badge shrink-0 rounded-full px-2 py-1 text-[9px] min-[360px]:text-[10px] font-bold uppercase leading-none">
+              {typeof pkg.supplierStock === "number" ? `${pkg.supplierStock} in stock` : "In Stock"}
+            </span>
           ) : pkg.badge ? (
             <span className="package-option-badge shrink-0 rounded-full px-2 py-1 font-black uppercase leading-none">
               {pkg.badge}

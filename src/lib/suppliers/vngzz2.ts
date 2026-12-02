@@ -17,6 +17,7 @@ export interface VngzzProduct {
   name: string;
   price: number;
   available: boolean;
+  stock?: number | null;
   currency: string;
 }
 
@@ -122,7 +123,27 @@ export function normalizeVngzzProducts(payload: unknown): VngzzProduct[] {
       throw new VngzzGameError("VNGZZ2 returned an invalid product or price.", 502, "INVALID_RESPONSE");
     }
     codes.add(code);
-    return { product_code: code, name: product.name.trim(), price, available: price > 0 && product.status === "active" && product.orderable !== false, currency: typeof product.currency === "string" ? product.currency : "USD" };
+    const rawStock = product.stock ?? product.stock_quantity ?? product.available_stock;
+    const stock = typeof rawStock === "number" && Number.isSafeInteger(rawStock) && rawStock >= 0
+      ? rawStock
+      : typeof rawStock === "string" && /^\d+$/.test(rawStock.trim()) && Number.isSafeInteger(Number(rawStock))
+        ? Number(rawStock)
+        : null;
+    const status = typeof product.status === "string" ? product.status.trim().toLowerCase() : "active";
+    const isActive = ["active", "available", "in_stock", "instock"].includes(status);
+    const explicitAvailability = typeof product.available === "boolean"
+      ? product.available
+      : typeof product.is_available === "boolean"
+        ? product.is_available
+        : true;
+    return {
+      product_code: code,
+      name: product.name.trim(),
+      price,
+      available: price > 0 && isActive && product.orderable !== false && explicitAvailability && (stock === null || stock > 0),
+      stock,
+      currency: typeof product.currency === "string" ? product.currency : "USD",
+    };
   });
 }
 

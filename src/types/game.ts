@@ -34,6 +34,7 @@ export interface ClientPackage {
   isFeatured: boolean;
   isAvailable: boolean;
   isOutOfStock?: boolean;
+  supplierStock?: number | null;
   isActive?: boolean;
   category?: "diamonds" | "special" | string;
   group?: "diamonds" | "special" | string;

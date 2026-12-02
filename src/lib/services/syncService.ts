@@ -374,6 +374,7 @@ export async function reconcileActiveSupplierStock(maxDurationMs = 15000): Promi
                   update: {
                     $set: {
                       supplierAvailable: isAvailable,
+                      supplierStock: prod.stock ?? null,
                       buyingPrice: prod.price,
                       priceCents: Math.round(prod.price * 100),
                       syncedAt: new Date(),
@@ -396,7 +397,7 @@ export async function reconcileActiveSupplierStock(maxDurationMs = 15000): Promi
                 supplierAvailable: { $ne: false },
               },
               {
-                $set: { supplierAvailable: false, syncedAt: new Date() },
+                $set: { supplierAvailable: false, supplierStock: 0, syncedAt: new Date() },
               }
             );
             if (staleRes.modifiedCount > 0) {

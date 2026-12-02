@@ -20,6 +20,7 @@ export interface IGamePackage extends Document {
   badge?: string;
   isActive: boolean;
   supplierAvailable?: boolean;
+  supplierStock?: number | null;
   isFeatured: boolean;
   adminConfigured: boolean; // True when price has been set by an admin
   sortOrder: number;
@@ -117,6 +118,7 @@ const GamePackageSchema = new Schema<IGamePackage>(
       index: true,
     },
     supplierAvailable: { type: Boolean, default: true },
+    supplierStock: { type: Number, default: null, min: 0 },
     isFeatured: {
       type: Boolean,
       default: false,
