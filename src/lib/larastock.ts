@@ -172,36 +172,54 @@ export async function fetchLarastockCatalogue(): Promise<LarastockCatalogueResul
     );
   }
 
-  const setting = await Setting.findOne({ key: "general" }).select("defaultMarginPercent").lean();
-  const configuredMargin = Number(setting?.defaultMarginPercent);
-  const defaultMarginPercent = Number.isFinite(configuredMargin) && configuredMargin >= 0
-    ? Math.min(configuredMargin, 100)
-    : 10;
-  if (!valid.length) return { products: [], stale, fetchedAt, defaultMarginPercent };
+  const defaultMarginPercent = await getLarastockDefaultMarginPercent();
+  return {
+    products: await applyCurrentLarastockOverrides(valid, defaultMarginPercent),
+    stale,
+    fetchedAt,
+    defaultMarginPercent,
+  };
+}
 
-  const overrides = await LarastockPriceOverride.find({ _id: { $in: valid.map((product) => product.id) } })
+/** Re-read admin overrides without making another supplier request. */
+export async function applyCurrentLarastockOverrides(
+  products: LarastockProduct[],
+  marginPercent?: number,
+): Promise<LarastockProduct[]> {
+  await connectDB();
+  const defaultMarginPercent = marginPercent ?? await getLarastockDefaultMarginPercent();
+  if (!products.length) return [];
+
+  const overrides = await LarastockPriceOverride.find({ _id: { $in: products.map((product) => product.id) } })
     .select("_id sellingPrice imageUrl")
     .lean();
   const overrideById = new Map(overrides.map((override) => [override._id, override]));
 
-  return {
-    products: valid.map((product) => ({
+  return products.map((product) => {
+    const supplierPrice = supplierProductPrice(product);
+    const override = overrideById.get(product.id);
+    return {
       ...product,
-      supplier_price: supplierProductPrice(product),
-      selling_price: overrideById.get(product.id)?.sellingPrice ?? retailPriceWithMarkup(supplierProductPrice(product), defaultMarginPercent),
-      has_price_override: typeof overrideById.get(product.id)?.sellingPrice === "number",
+      supplier_price: supplierPrice,
+      selling_price: override?.sellingPrice ?? retailPriceWithMarkup(supplierPrice, defaultMarginPercent),
+      has_price_override: typeof override?.sellingPrice === "number",
       imageUrl: safeProductImageUrl(
-        overrideById.get(product.id)?.imageUrl ||
+        override?.imageUrl ||
         product.image_url ||
         product.image ||
         product.thumbnail_url ||
         productBrandImageUrl(productDisplayName(product))
       ),
-    })),
-    stale,
-    fetchedAt,
-    defaultMarginPercent,
-  };
+    };
+  });
+}
+
+async function getLarastockDefaultMarginPercent(): Promise<number> {
+  const setting = await Setting.findOne({ key: "general" }).select("defaultMarginPercent").lean();
+  const configuredMargin = Number(setting?.defaultMarginPercent);
+  return Number.isFinite(configuredMargin) && configuredMargin >= 0
+    ? Math.min(configuredMargin, 100)
+    : 10;
 }
 
 /** Fetch all available products. */

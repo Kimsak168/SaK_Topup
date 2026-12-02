@@ -9,6 +9,7 @@ import { escapeTelegramHtml } from "@/lib/notifications/telegramFormat";
 import { cleanProductDescription } from "@/lib/productDescription";
 import { generateVngZz2Qr } from "@/lib/services/vngzzPayWayService";
 import {
+  applyCurrentLarastockOverrides,
   fetchLarastockCatalogue,
   getLarastockBalance,
   productDisplayName,
@@ -50,10 +51,20 @@ let _lsFetch: Promise<LarastockProduct[]> | null = null;
 let _lsRetryAt = 0;
 let voucherCheckoutIndex: Promise<void> | null = null;
 
+async function withCurrentLarastockPrices(products: LarastockProduct[]): Promise<LarastockProduct[]> {
+  try {
+    return await applyCurrentLarastockOverrides(products);
+  } catch (error) {
+    _lsCacheFetchFailed = true;
+    console.error("[Telegram products] Could not refresh admin prices:", error instanceof Error ? error.name : "UnknownError");
+    return products;
+  }
+}
+
 async function getCachedProducts(refresh = false): Promise<LarastockProduct[]> {
   const now = Date.now();
-  if (!refresh && _lsCache && now - _lsCache.ts < LS_CACHE_TTL) return _lsCache.data;
-  if (!refresh && now < _lsRetryAt) return _lsCache?.data ?? [];
+  if (!refresh && _lsCache && now - _lsCache.ts < LS_CACHE_TTL) return withCurrentLarastockPrices(_lsCache.data);
+  if (!refresh && now < _lsRetryAt) return withCurrentLarastockPrices(_lsCache?.data ?? []);
   if (_lsFetch) return _lsFetch;
   _lsFetch = (async () => {
     try {
@@ -398,7 +409,7 @@ async function handleVouchersPage(
   const totalPages = Math.ceil(products.length / LS_PAGE_SIZE);
   const safePage = Math.max(0, Math.min(page, totalPages - 1));
   const inline = voucherListInline(products, safePage);
-  if (_lsCacheFetchFailed) inline.push([{ text: "Refresh products", callback_data: `lsr:${safePage}` }]);
+  inline.push([{ text: "🔄 Refresh prices", callback_data: `lsr:${safePage}` }]);
 
   const text = [
     `🛍️ <b>Products</b>`,
