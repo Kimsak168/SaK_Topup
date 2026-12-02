@@ -34,8 +34,9 @@ export async function GET(req: NextRequest) {
 
     if (supplierAvailability === "available") {
       filter.supplierAvailable = { $ne: false };
+      filter.supplierStock = { $ne: 0 };
     } else if (supplierAvailability === "unavailable") {
-      filter.supplierAvailable = false;
+      conditions.push({ $or: [{ supplierAvailable: false }, { supplierStock: 0 }] });
     }
 
     if (game && game !== "all") {
@@ -108,6 +109,7 @@ export async function GET(req: NextRequest) {
         isActive: p.isActive !== false,
         adminConfigured: p.adminConfigured || false,
         supplierAvailable: p.supplierAvailable !== false,
+        supplierStock: typeof p.supplierStock === "number" ? p.supplierStock : null,
         customImage: p.customImage || null,
         sortOrder: p.sortOrder || 0,
         syncedAt: p.syncedAt,

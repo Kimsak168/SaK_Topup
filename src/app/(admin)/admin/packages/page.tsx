@@ -21,6 +21,7 @@ import {
   Layers,
   Globe,
   Undo2,
+  Zap,
 } from "lucide-react";
 
 interface AdminPackage {
@@ -37,6 +38,8 @@ interface AdminPackage {
   badge: string;
   isActive: boolean;
   supplierAvailable: boolean;
+  supplierStock: number | null;
+  syncedAt?: string;
   adminConfigured: boolean;
   customImage: string | null;
   sortOrder: number;
@@ -240,7 +243,7 @@ function PackagesManagerContent() {
           ? "VNGZZ2"
           : "all configured suppliers";
 
-      toast.loading(`Syncing packages from ${targetLabel}...`, { id: "sync-packages" });
+      toast.loading(`Syncing package stock from ${targetLabel}...`, { id: "sync-packages" });
 
       const res = await fetch("/api/admin/sync/packages", {
         method: "POST",
@@ -736,7 +739,7 @@ function PackagesManagerContent() {
           </label>
           <button type="button" onClick={handleSyncPackages} disabled={isSyncing} className="admin-button admin-button-primary">
             <RefreshCw className={`h-4 w-4 ${isSyncing ? "animate-spin" : ""}`} />
-            {isSyncing ? "Syncing packages…" : "Sync packages"}
+            {isSyncing ? "Syncing stock…" : supplierFilter === "vngzz2" ? "Sync VNGZZ2 stock" : "Sync packages & stock"}
           </button>
         </div>
       </div>
@@ -765,6 +768,7 @@ function PackagesManagerContent() {
           {[
             { id: "all", label: "All suppliers", count: kpi.totalPkgs, icon: Layers },
             { id: "webbuilder", label: "WebBuilder", count: kpi.webbuilderPkgs, icon: Globe },
+            { id: "vngzz2", label: "VNGZZ2", count: kpi.vngzz2Pkgs ?? 0, icon: Zap },
           ].map(tab => {
             const Icon = tab.icon;
             return <button key={tab.id} type="button" onClick={() => handleSwitchSupplier(tab.id)} aria-pressed={supplierFilter === tab.id} className="admin-supplier-tab"><Icon className="h-4 w-4" /><span>{tab.label}</span><small>{tab.count.toLocaleString("en-US")}</small></button>;
@@ -1053,11 +1057,16 @@ function PackagesManagerContent() {
                               {pkg.supplier || "G2Bulk"}
                             </span>
                           )}
-                          {!pkg.supplierAvailable && (
-                            <span className="inline-block rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.2 text-[9px] font-bold text-amber-300">
-                              Unavailable
+                          <span className={`inline-block rounded border px-1.5 py-0.2 text-[9px] font-bold ${pkg.supplierAvailable ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>
+                            {pkg.supplierAvailable
+                              ? typeof pkg.supplierStock === "number" ? `${pkg.supplierStock} in stock` : "In stock"
+                              : "Out of stock"}
+                          </span>
+                          {pkg.supplier === "vngzz2" && pkg.syncedAt ? (
+                            <span className="text-[9px] text-[#64748B]" title={new Date(pkg.syncedAt).toLocaleString()}>
+                              Synced {new Date(pkg.syncedAt).toLocaleDateString()}
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </td>
 
@@ -1251,6 +1260,11 @@ function PackagesManagerContent() {
                             </span>
                             <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                               {pkg.supplier === "webbuilder" ? "WebBuilder" : pkg.supplier || "G2Bulk"}
+                            </span>
+                            <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${pkg.supplierAvailable ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30" : "bg-amber-500/10 text-amber-300 border-amber-500/30"}`}>
+                              {pkg.supplierAvailable
+                                ? typeof pkg.supplierStock === "number" ? `${pkg.supplierStock} in stock` : "In stock"
+                                : "Out of stock"}
                             </span>
                           </div>
                         </div>
