@@ -1329,6 +1329,14 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover { background: var(--store
   color: var(--storefront-foreground);
 }
 
+/* Keep the dark digital-shop surfaces readable inside the light storefront theme. */
+.public-theme main .product-shop-hero,
+.public-theme main .product-shop-card { color: #FFFFFF; }
+.public-theme main .product-shop-hero [class~="text-white"],
+.public-theme main .product-shop-card [class~="text-white"] { color: #FFFFFF; }
+.public-theme main .product-shop-hero input { color: #FFFFFF; }
+.public-theme main .product-shop-hero input::placeholder { color: rgb(255 255 255 / .58); }
+
 /* Redesigned SMM Platform Service Page components */
 .service-topup-page .service-back-pill {
   border: 1px solid var(--border, #2E1F45);

@@ -58,6 +58,7 @@ export default function AdminDigitalProductsPage() {
     const query = search.trim().toLocaleLowerCase();
     return products.filter((product) => !query || `${product.name} ${product.description}`.toLocaleLowerCase().includes(query));
   }, [products, search]);
+  const customPriceCount = useMemo(() => products.filter((product) => product.hasOverride).length, [products]);
 
   const savePrice = async (product: AdminDigitalProduct) => {
     const value = prices[product.id]?.trim() || "";
@@ -145,12 +146,19 @@ export default function AdminDigitalProductsPage() {
       </header>
 
       <section className="admin-panel overflow-hidden p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800 sm:px-5">
-          <div className="relative min-w-[220px] flex-1 sm:max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products" className="admin-input w-full" style={{ paddingLeft: "2.5rem" }} aria-label="Search digital products" />
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-5">
+          <div className="relative min-w-[240px] flex-1 sm:max-w-lg">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by product name" className="admin-input w-full" style={{ paddingLeft: "2.5rem" }} aria-label="Search digital products" />
           </div>
-          <span className="text-xs text-slate-500"><strong className="text-slate-900 dark:text-slate-100">{filteredProducts.length}</strong> {search.trim() ? "matching products" : "products"}</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
+              <strong className="text-slate-900 dark:text-white">{filteredProducts.length}</strong> {search.trim() ? "matching products" : "products"}
+            </span>
+            <span className="rounded-full border border-pink-200 bg-pink-50 px-3 py-1.5 text-pink-800 dark:border-pink-900/60 dark:bg-pink-950/30 dark:text-pink-200">
+              {customPriceCount} custom {customPriceCount === 1 ? "price" : "prices"}
+            </span>
+          </div>
         </div>
 
         {loading ? <div className="py-12 text-center text-sm text-slate-500">Loading LaraStock products…</div> : null}
@@ -170,15 +178,23 @@ export default function AdminDigitalProductsPage() {
 
         {!loading && !loadError && filteredProducts.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
+            <table className="w-full min-w-[1200px] table-fixed text-left text-sm">
+              <colgroup>
+                <col className="w-[37%]" />
+                <col className="w-[11%]" />
+                <col className="w-[17%]" />
+                <col className="w-[11%]" />
+                <col className="w-[8%]" />
+                <col className="w-[16%]" />
+              </colgroup>
               <thead className="bg-slate-50/80 dark:bg-slate-900/30">
                 <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:border-slate-800">
-                  <th scope="col" className="px-5 py-3">Product</th>
-                  <th scope="col" className="px-3 py-3">Supplier cost</th>
-                  <th scope="col" className="px-3 py-3">Customer price</th>
-                  <th scope="col" className="px-3 py-3">Gross margin</th>
-                  <th scope="col" className="px-3 py-3">Stock</th>
-                  <th scope="col" className="px-5 py-3 text-right">Actions</th>
+                  <th scope="col" className="px-4 py-3 sm:px-5">Product</th>
+                  <th scope="col" className="px-2 py-3">Supplier cost</th>
+                  <th scope="col" className="px-2 py-3">Customer price</th>
+                  <th scope="col" className="px-2 py-3">Gross margin</th>
+                  <th scope="col" className="px-2 py-3">Stock</th>
+                  <th scope="col" className="px-4 py-3 text-right sm:px-5">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -188,9 +204,9 @@ export default function AdminDigitalProductsPage() {
                   const margin = validPrice ? proposed - product.supplierCost : product.sellingPrice - product.supplierCost;
                   return (
                     <tr key={product.id} className="border-b border-slate-100 align-middle transition-colors hover:bg-slate-50/70 dark:border-slate-800/70 dark:hover:bg-slate-800/20">
-                      <td className="px-5 py-3">
+                      <td className="px-4 py-3.5 sm:px-5">
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/60">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-white">
                             {product.imageUrl ? (
                               <Image src={product.imageUrl} alt="" width={44} height={44} unoptimized className="h-full w-full object-contain" />
                             ) : <Package className="h-5 w-5 text-slate-400" aria-hidden="true" />}
@@ -224,25 +240,30 @@ export default function AdminDigitalProductsPage() {
                           </div>
                         </details>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 font-medium tabular-nums text-slate-600 dark:text-slate-300">{money(product.supplierCost)}</td>
-                      <td className="px-3 py-3">
-                        <label className="flex max-w-36 items-center">
-                          <span className="inline-flex h-[2.35rem] items-center rounded-l-lg border border-r-0 border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/70">$</span>
-                          <input type="number" min="0.01" step="0.01" value={prices[product.id] ?? ""} onChange={(event) => setPrices((current) => ({ ...current, [product.id]: event.target.value }))} placeholder={product.sellingPrice.toFixed(2)} className="admin-input min-w-0 flex-1 rounded-l-none tabular-nums" aria-label={`Customer price for ${product.name}`} />
-                        </label>
+                      <td className="whitespace-nowrap px-2 py-3.5 font-medium tabular-nums text-slate-600 dark:text-slate-300">{money(product.supplierCost)}</td>
+                      <td className="px-2 py-3.5">
+                        <div className="max-w-[190px] space-y-1.5">
+                          <label className="flex items-center">
+                            <span className="inline-flex h-[2.35rem] items-center rounded-l-lg border border-r-0 border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/70">$</span>
+                            <input type="number" min="0.01" step="0.01" value={prices[product.id] ?? ""} onChange={(event) => setPrices((current) => ({ ...current, [product.id]: event.target.value }))} placeholder={product.sellingPrice.toFixed(2)} className="admin-input min-w-0 flex-1 rounded-l-none tabular-nums" aria-label={`Customer price for ${product.name}`} />
+                          </label>
+                          <p className="text-[10px] leading-4 text-slate-500 dark:text-slate-400">
+                            {product.hasOverride ? "Custom price active" : `Default price · ${defaultMarginPercent}% markup`}
+                          </p>
+                        </div>
                       </td>
-                      <td className={`whitespace-nowrap px-3 py-3 font-semibold tabular-nums ${margin < 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+                      <td className={`whitespace-nowrap px-2 py-3.5 font-semibold tabular-nums ${margin < 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>
                         {margin >= 0 ? "+" : "−"}{money(Math.abs(margin))}
                         {margin < 0 ? <span className="ml-1 text-[10px] font-medium">loss</span> : null}
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="px-2 py-3.5">
                         <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${product.available ? "bg-slate-100 text-slate-700 dark:bg-slate-700/50 dark:text-slate-200" : "bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"}`}>
                           {product.available ? product.stock : "Out of stock"}
                         </span>
                       </td>
-                      <td className="px-5 py-3">
+                      <td className="px-4 py-3.5 sm:px-5">
                         <div className="flex items-center justify-end gap-2">
-                          <button type="button" disabled={savingId === product.id} onClick={() => void savePrice(product)} className="admin-button admin-button-primary min-h-9 px-3">
+                          <button type="button" disabled={savingId === product.id} onClick={() => void savePrice(product)} className="admin-button admin-button-primary min-h-9 min-w-[112px] whitespace-nowrap px-3">
                             <Save className="h-3.5 w-3.5" /> Save price
                           </button>
                           {product.hasOverride ? <button type="button" disabled={savingId === product.id} onClick={() => void resetPrice(product)} className="px-1 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white">Reset</button> : null}

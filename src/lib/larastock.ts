@@ -8,6 +8,7 @@ import { connectDB } from "@/lib/mongodb";
 import { LarastockCatalogSnapshot } from "@/models/LarastockCatalogSnapshot";
 import { LarastockPriceOverride } from "@/models/LarastockPriceOverride";
 import { Setting } from "@/models/Setting";
+import { productBrandImageUrl } from "@/lib/productBrandImage";
 
 export interface LarastockProduct {
   id: string;
@@ -189,7 +190,13 @@ export async function fetchLarastockCatalogue(): Promise<LarastockCatalogueResul
       supplier_price: supplierProductPrice(product),
       selling_price: overrideById.get(product.id)?.sellingPrice ?? retailPriceWithMarkup(supplierProductPrice(product), defaultMarginPercent),
       has_price_override: typeof overrideById.get(product.id)?.sellingPrice === "number",
-      imageUrl: safeProductImageUrl(overrideById.get(product.id)?.imageUrl || product.image_url || product.image || product.thumbnail_url),
+      imageUrl: safeProductImageUrl(
+        overrideById.get(product.id)?.imageUrl ||
+        product.image_url ||
+        product.image ||
+        product.thumbnail_url ||
+        productBrandImageUrl(productDisplayName(product))
+      ),
     })),
     stale,
     fetchedAt,

@@ -304,6 +304,9 @@ function mainKeyboard(): object {
         { text: "🛍️ Products", style: "success", web_app: { url: `${STORE_URL}/telegram/products` } },
       ],
       [
+        { text: "📦 Top-Up Packages" },
+      ],
+      [
         { text: "📦 Order", web_app: { url: `${STORE_URL}/orders` } },
         { text: "💬 ជំនួយ" },
       ],
@@ -319,6 +322,7 @@ function storeInline(): InlineRow[] {
       { text: "🎮 ហ្គេម", web_app: { url: STORE_URL }, style: "primary" },
       { text: "🛍️ Products", web_app: { url: `${STORE_URL}/telegram/products` }, style: "success" },
     ],
+    [{ text: "📦 Top-Up Packages", callback_data: "tp:0" }],
     [
       { text: "📢 Channel", url: CHANNEL_URL },
       { text: "💬 ជំនួយ", url: SUPPORT_URL },
@@ -563,18 +567,21 @@ async function handleBuyConfirm(
   const delivery = p.is_manual ? "🤝 Admin ផ្ញើជូន" : "⚡ ភ្លាមៗ";
 
   const text = [
-    `🛒 <b>បញ្ជាក់ការទិញ</b>`,
+    `🧾 <b>បញ្ជាក់ការបញ្ជាទិញ</b>`,
+    `━━━━━━━━━━━━━━`,
     "",
-    `📦 <b>${escapeTelegramHtml(name)}</b>`,
-    `💰 តម្លៃ: <b>$${price.toFixed(2)}</b>`,
-    `🚚 ដឹកជញ្ជូន: <b>${delivery}</b>`,
+    `📦 <b>ផលិតផល</b>\n${escapeTelegramHtml(name)}`,
+    "",
+    `💵 <b>តម្លៃសរុប</b>\n$${price.toFixed(2)} USD`,
+    "",
+    `🚚 <b>ការដឹកជញ្ជូន</b>\n${delivery}`,
+    "",
+    `<i>សូមពិនិត្យព័ត៌មានខាងលើ មុនបន្តបង់ប្រាក់។</i>`,
   ].join("\n");
 
   await editMsg(chatId, messageId, text, [
-    [
-      { text: "✅ បញ្ជាក់", callback_data: `lbc:${productCallbackId(String(p.id))}:${price.toFixed(2)}` },
-      { text: "❌ បោះបង់", callback_data: `lv:${productCallbackId(String(p.id))}` },
-    ],
+    [{ text: "✅ បញ្ជាក់ និងបន្តបង់ប្រាក់", callback_data: `lbc:${productCallbackId(String(p.id))}:${price.toFixed(2)}` }],
+    [{ text: "↩️ ត្រឡប់ទៅផលិតផល", callback_data: `lv:${productCallbackId(String(p.id))}` }],
   ]);
 }
 
@@ -1118,8 +1125,6 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({ ok: true });
     }
-
-    // Default fallback
     await sendMsg(
       chatId,
       [
