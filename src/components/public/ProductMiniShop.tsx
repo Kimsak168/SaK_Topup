@@ -201,27 +201,27 @@ export function ProductMiniShop({
                     <Sparkles aria-hidden="true" className="size-7" />
                   </span>
                 )}
-                <span className={`absolute left-2.5 top-2.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${product.available ? "border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "border-white/10 bg-black/30 text-white/50"}`}>
+                <span className={`product-shop-stock-badge absolute left-2.5 top-2.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${product.available ? "border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : "border-white/10 bg-black/30 text-white/50"}`}>
                   {product.available ? "In stock" : "Out of stock"}
                 </span>
               </div>
 
-              <div className="flex flex-1 flex-col p-4">
-                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/45">
+              <div className="product-shop-card-content flex flex-1 flex-col p-4">
+                <div className="product-shop-delivery mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/45">
                   {product.manualDelivery ? <Handshake aria-hidden="true" className="size-3.5 text-amber-200" /> : <Zap aria-hidden="true" className="size-3.5 text-sky-200" />}
                   {product.manualDelivery ? "Assisted delivery" : "Instant delivery"}
                 </div>
                 <h3 className="line-clamp-2 min-h-12 text-sm font-bold leading-6 text-white">{product.name}</h3>
                 {product.description ? (
-                  <p className="mt-1.5 line-clamp-2 whitespace-pre-line text-xs leading-5 text-white/50">{product.description}</p>
+                  <p className="product-shop-description mt-1.5 line-clamp-2 whitespace-pre-line text-xs leading-5 text-white/50">{product.description}</p>
                 ) : (
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-white/50">Digital subscription or voucher.</p>
+                  <p className="product-shop-description mt-1.5 line-clamp-2 text-xs leading-5 text-white/50">Digital subscription or voucher.</p>
                 )}
 
                 <div className="mt-auto pt-5">
                   <div className="mb-3 flex items-end justify-between gap-2">
-                    <p className="text-xl font-extrabold tabular-nums">${product.price.toFixed(2)}</p>
-                    <p className="text-right text-[10px] text-white/40">{product.available ? `${product.stock} available` : "Currently unavailable"}</p>
+                    <p className="product-shop-price text-xl font-extrabold tabular-nums">${product.price.toFixed(2)}</p>
+                    <p className="product-shop-stock text-right text-[10px] text-white/40">{product.available ? `${product.stock} available` : "Currently unavailable"}</p>
                   </div>
                   {product.available ? (
                     <a href={product.botUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => openBotCheckout(event, product.botUrl)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-300 to-violet-300 px-4 text-sm font-extrabold text-[#251126] shadow-md shadow-fuchsia-950/20 transition hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-200">
@@ -271,12 +271,12 @@ export function ProductMiniShop({
         </nav>
       ) : null}
 
-      <aside className="mt-6 flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.035] p-4 text-white sm:flex-row sm:items-center sm:justify-between sm:p-5">
-        <div className="flex items-start gap-3">
+      <aside className="product-shop-checkout mt-6 flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.035] p-4 text-white sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="product-shop-checkout-copy flex items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-emerald-200"><ShieldCheck aria-hidden="true" className="size-5" /></span>
           <div>
-            <h2 className="text-sm font-bold">Secure checkout in Telegram</h2>
-            <p className="mt-1 text-xs leading-5 text-white/50">Confirm the product and current availability with the shop bot before paying.</p>
+            <h2 className="product-shop-checkout-title text-sm font-bold">Secure checkout in Telegram</h2>
+            <p className="product-shop-checkout-description mt-1 text-xs leading-5 text-white/50">Confirm the product and current availability with the shop bot before paying.</p>
           </div>
         </div>
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/55"><Zap aria-hidden="true" className="size-3.5 text-sky-200" /> Instant <span className="text-white/25">·</span> <Handshake aria-hidden="true" className="size-3.5 text-amber-200" /> Assisted</span>
