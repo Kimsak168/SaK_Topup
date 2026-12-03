@@ -1,19 +1,42 @@
+import styles from "./loading.module.css";
+
 export default function Loading() {
   return (
-    <div role="status" aria-label="Loading page" className="w-full min-h-[50vh] flex flex-col items-center justify-center py-16 px-4">
-      {/* Top subtle indeterminate progress bar */}
-      <div className="fixed top-0 left-0 right-0 h-1 bg-gradient-to-r from-pink-500 via-purple-500 to-pink-500 z-50 animate-pulse" />
-
-      {/* Shimmering pulse indicator */}
-      <div className="flex flex-col items-center gap-3">
-        <div className="relative flex h-10 w-10 items-center justify-center">
-          <div className="absolute inset-0 rounded-full border-2 border-pink-500/20 border-t-pink-500 animate-spin" />
-          <div className="h-4 w-4 rounded-full bg-gradient-to-tr from-pink-500 to-purple-600 animate-pulse" />
-        </div>
-        <p className="text-xs font-medium text-muted-foreground animate-pulse">
-          កំពុងផ្ទុក...
-        </p>
+    <main className={styles.stage}>
+      <div className={styles.progressTrack} aria-hidden="true">
+        <span className={styles.progressGlow} />
       </div>
-    </div>
+
+      <section className={styles.loadingCard} role="status" aria-live="polite" aria-label="កំពុងផ្ទុកហាង Asura Store">
+        <div className={styles.brand} aria-hidden="true">
+          <span className={styles.brandIcon}>
+            <i className={styles.petalTop} />
+            <i className={styles.petalRight} />
+            <i className={styles.petalBottom} />
+            <i className={styles.petalLeft} />
+            <i className={styles.brandCenter} />
+          </span>
+          <span className={styles.brandText}>
+            <span className={styles.brandName}>ASURA STORE</span>
+            <span className={styles.brandCaption}>GAME TOP-UP · DIGITAL GOODS</span>
+          </span>
+        </div>
+
+        <div className={styles.cradle} aria-hidden="true">
+          <span className={`${styles.pendulum} ${styles.pendulumLeft}`}><i /></span>
+          <span className={`${styles.pendulum} ${styles.pendulumInner}`}><i /></span>
+          <span className={`${styles.pendulum} ${styles.pendulumCenter}`}><i /></span>
+          <span className={`${styles.pendulum} ${styles.pendulumInner}`}><i /></span>
+          <span className={`${styles.pendulum} ${styles.pendulumRight}`}><i /></span>
+        </div>
+
+        <div className={styles.loadingCopy}>
+          <p className={styles.title}>កំពុងរៀបចំហាងរបស់អ្នក</p>
+          <p className={styles.description}>សូមរង់ចាំបន្តិច ខណៈពេលផ្ទុកហ្គេម និងការផ្តល់ជូន</p>
+        </div>
+
+        <span className={styles.srOnly}>កំពុងផ្ទុកទំព័រ សូមរង់ចាំបន្តិច។</span>
+      </section>
+    </main>
   );
 }

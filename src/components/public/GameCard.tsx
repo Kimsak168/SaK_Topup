@@ -5,6 +5,7 @@ import { StorefrontLink } from "./StorefrontLink";
 import Image from "next/image";
 import { toast } from "sonner";
 import { ClientGame } from "@/types/game";
+import styles from "./GameCard.module.css";
 
 interface GameCardProps {
   game: ClientGame;
@@ -69,55 +70,39 @@ export const GameCard = memo(function GameCard({ game, onSelect, isSelected = fa
         }
       }}
       aria-current={onSelect && isSelected ? "true" : undefined}
-      className={`game-card group relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-[14px] p-[2px] bg-rose-500/10 outline-none transition-[translate,box-shadow] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#C084FC] focus-visible:ring-offset-2 motion-safe:pointer-fine:hover:shadow-[0_8px_24px_-4px_rgba(244,63,94,0.35)] motion-reduce:transition-none sm:rounded-[16px] ${isSelected ? "game-card-selected" : ""}`}
+      className={`${styles.card} group rounded-[16px] sm:rounded-[18px] focus-visible:ring-2 focus-visible:ring-[#ff6ec4] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0d12] ${isSelected ? styles.cardSelected : ""}`}
     >
-      {/* Subtle base border ring */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] border border-rose-500/20"
-      />
+      <div className={styles.artwork}>
+        {!isLoaded && (
+          <div className="absolute inset-0 z-0 animate-pulse bg-[#181C26]" />
+        )}
+        <Image
+          src={imgSrc}
+          alt={game.name}
+          fill
+          sizes="(max-width: 339px) 50vw, (max-width: 767px) 33vw, (max-width: 1023px) 25vw, (max-width: 1599px) 17vw, 240px"
+          quality={80}
+          loading="lazy"
+          className="relative z-10 object-cover object-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05] motion-reduce:transition-none"
+          onLoad={() => setIsLoaded(true)}
+          onError={() => {
+            setIsLoaded(true);
+            if (imgSrc === FALLBACK_IMAGE) return;
+            failedImageSources.add(imageSource);
+            setFailedImage(imageSource);
+          }}
+        />
+      </div>
 
-      {/* Running Light Border Beam (ភ្លើងរត់) */}
-      <span
-        aria-hidden="true"
-        className="card-running-light-beam pointer-events-none absolute -inset-[150%] m-auto aspect-square z-0"
-      />
-
-      {/* Inner Card Container */}
-      <div className="game-card-inner relative z-10 flex h-full w-full flex-col overflow-hidden rounded-[12px] bg-[#FDF2F8] sm:rounded-[14px]">
-        <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-[#FDF2F8]">
-          {!isLoaded && (
-            <div className="absolute inset-0 z-0 animate-pulse bg-gradient-to-tr from-pink-100 via-rose-50 to-purple-100" />
-          )}
-          <Image
-            src={imgSrc}
-            alt={game.name}
-            fill
-            sizes="(max-width: 339px) 50vw, (max-width: 767px) 33vw, (max-width: 1023px) 25vw, (max-width: 1599px) 17vw, 240px"
-            quality={80}
-            loading="lazy"
-            className="game-card-image relative z-10 object-cover object-center transition-transform duration-300 ease-out group-hover:scale-105 motion-reduce:transition-none"
-            onLoad={() => setIsLoaded(true)}
-            onError={() => {
-              setIsLoaded(true);
-              if (imgSrc === FALLBACK_IMAGE) return;
-              failedImageSources.add(imageSource);
-              setFailedImage(imageSource);
-            }}
-          />
-        </div>
-
-        {/* Title under card image on all viewports */}
-        <div className="game-card-title relative z-20 flex min-h-[38px] min-[380px]:min-h-[42px] sm:min-h-[46px] w-full min-w-0 shrink-0 flex-col items-center justify-center bg-[#FDF2F8] px-1.5 py-1 min-[380px]:px-2 sm:px-2.5 sm:py-1.5">
-          <h3 className="line-clamp-1 w-full min-w-0 text-center text-[10.5px] leading-[13px] min-[380px]:text-[11.5px] min-[380px]:leading-[14.5px] sm:text-[13px] sm:leading-[16px] font-bold tracking-[-0.01em] wrap-anywhere text-black">
-            {game.name}
-          </h3>
-          {isComingSoon && (
-            <span className="text-[8px] min-[380px]:text-[9px] font-extrabold uppercase tracking-wider text-[#BE185D] leading-none mt-0.5">
-              Coming Soon
-            </span>
-          )}
-        </div>
+      <div className={styles.titleWrap}>
+        <h3 className={`${styles.title} line-clamp-1 w-full min-w-0 text-[11px] leading-[14px] min-[380px]:text-[12px] min-[380px]:leading-[15px] sm:text-[13px] sm:leading-[17px] font-semibold tracking-[-0.01em] wrap-anywhere`}>
+          {game.name}
+        </h3>
+        {isComingSoon && (
+          <span className={`${styles.comingSoon} text-[8px] min-[380px]:text-[9px] font-bold uppercase tracking-wider leading-none mt-0.5`}>
+            Coming Soon
+          </span>
+        )}
       </div>
     </StorefrontLink>
   );

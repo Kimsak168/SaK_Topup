@@ -20,10 +20,12 @@
   height: 72px;
   padding: 0 clamp(18px, 4vw, 72px);
   border: none;
-  border-bottom: 1px solid var(--storefront-border, #F0C6DA);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 0;
-  background: var(--storefront-nav-background, rgb(255 248 252 / .9));
-  box-shadow: 0 6px 22px rgb(105 64 91 / .07);
+  background: rgba(11, 13, 18, 0.9);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
 }
 
 .brand {
@@ -69,8 +71,8 @@
   white-space: nowrap;
   font-weight: 800;
   letter-spacing: -0.025em;
-  color: var(--storefront-primary, #BE185D);
-  background-image: linear-gradient(135deg, #BE185D 0%, #EC4899 50%, #9D174D 100%);
+  color: #FF6EC4;
+  background-image: linear-gradient(135deg, #FF6EC4 0%, #F472B6 50%, #C084FC 100%);
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -85,6 +87,33 @@
   animation: caret-blink 0.8s steps(2, start) infinite;
   user-select: none;
   -webkit-text-fill-color: #EC4899;
+}
+
+.brandBadge {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.brandBadgeDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
 }
 
 @keyframes caret-blink {
@@ -149,33 +178,33 @@
 .searchButton,
 .menuButton {
   display: inline-flex;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   flex: none;
   align-items: center;
   justify-content: center;
   border: none;
+  border-radius: 8px;
   background: transparent;
-  color: var(--storefront-nav-foreground, #4D3748);
+  color: #cbd5e1;
   cursor: pointer;
   text-decoration: none;
-  transition: color 160ms ease, transform 160ms ease, opacity 160ms ease;
+  transition: color 180ms ease, background-color 180ms ease, transform 160ms ease;
 }
-.telegramButton { display: none; color: #29A9EB; }
+.telegramButton { display: none; color: #38bdf8; }
 .telegramButton:hover,
-.telegramButton:focus-visible { color: #229ED9; }
+.telegramButton:focus-visible { color: #7dd3fc; }
 
 .searchButton svg,
-.menuButton svg { width: 21px; height: 21px; }
-.telegramButton svg { width: 20px; height: 20px; }
+.menuButton svg { width: 19px; height: 19px; }
+.telegramButton svg { width: 19px; height: 19px; }
 .searchButton:hover,
 .menuButton:hover,
 .searchButton:focus-visible,
 .menuButton:focus-visible,
 .menuButton[aria-expanded="true"] {
-  border: none;
-  background: transparent;
-  color: var(--storefront-nav-active, #A94776);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
 }
 .searchButton:active,
 .menuButton:active { transform: scale(.92); color: var(--storefront-nav-active, #A94776); }
@@ -220,14 +249,14 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) 8px;
-  border-left: 1px solid var(--storefront-border, #F0C6DA);
-  background: linear-gradient(180deg, #FFF9FC 0%, #FDF2F7 100%);
-  box-shadow: -12px 0 30px rgb(105 64 91 / 14%);
-  color: var(--storefront-nav-foreground, #4D3748);
-  --drawer-surface: #FFFFFF;
-  --drawer-surface-hover: #FCF0F5;
-  --drawer-accent: var(--storefront-primary, #BE185D);
-  --drawer-accent-border: var(--storefront-border, #E4C6D4);
+  border-left: 1px solid #282e3d;
+  background: linear-gradient(180deg, #0d1017 0%, #141824 100%);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.55);
+  color: #f1f5f9;
+  --drawer-surface: #1a1e2b;
+  --drawer-surface-hover: #242a3b;
+  --drawer-accent: #ff6ec4;
+  --drawer-accent-border: #2a3142;
   animation: drawer-slide-in 220ms cubic-bezier(.2,.8,.2,1) both;
 }
 
@@ -316,8 +345,8 @@
   border: 1px solid var(--drawer-accent-border);
   border-radius: 9999px;
   background: var(--drawer-surface);
-  color: #705B68;
-  box-shadow: 0 2px 8px rgb(190 24 93 / 0.08);
+  color: #cbd5e1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   font-size: 0;
   text-decoration: none;
   transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;

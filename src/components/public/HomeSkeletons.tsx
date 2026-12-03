@@ -2,10 +2,10 @@ export function BannerSkeleton() {
   return (
     <div role="status" aria-label="Loading promotions" className="mx-auto w-full max-w-[1100px] space-y-1.5">
       <div
-        className="relative w-full aspect-video overflow-hidden rounded-[10px] md:rounded-[12px] border border-[#BBF7D0] shadow-xs"
+        className="relative w-full aspect-video overflow-hidden rounded-[10px] md:rounded-[12px] border border-[#282E3D] shadow-xs"
         style={{ aspectRatio: "16 / 9" }}
       >
-        <div className="absolute inset-0 bg-gradient-to-r from-[#F0FDF4] via-[#DCFCE7]/50 to-[#F0FDF4] animate-pulse" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#12151E] via-[#1C2232] to-[#12151E] animate-pulse" />
       </div>
       <div aria-hidden="true" className="h-3" />
     </div>
@@ -14,12 +14,12 @@ export function BannerSkeleton() {
 
 export function GameCardSkeleton() {
   return (
-    <div aria-hidden="true" className="game-card relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-[14px] border-0 bg-[#FDF2F8] sm:rounded-[16px]">
-      <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-pink-50">
-        <div className="absolute inset-0 bg-pink-100/70 motion-safe:animate-pulse" />
+    <div aria-hidden="true" className="relative flex h-full w-full min-w-0 flex-col items-center">
+      <div className="relative aspect-square w-full shrink-0 overflow-hidden rounded-[16px] bg-[#141824] sm:rounded-[18px]">
+        <div className="absolute inset-0 bg-[#1C2232] motion-safe:animate-pulse" />
       </div>
-      <div className="relative flex min-h-[38px] min-[380px]:min-h-[42px] sm:min-h-[46px] w-full shrink-0 items-center justify-center bg-[#FDF2F8] p-1.5 sm:px-2.5 sm:py-1.5">
-        <div className="h-2.5 w-3/4 rounded bg-pink-200/80 motion-safe:animate-pulse sm:h-3" />
+      <div className="flex w-full shrink-0 items-center justify-center pt-2 pb-1">
+        <div className="h-3 w-2/3 rounded bg-[#1C2232] motion-safe:animate-pulse" />
       </div>
     </div>
   );

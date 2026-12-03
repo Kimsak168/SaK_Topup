@@ -2,8 +2,9 @@
 
 import { memo, useMemo, useState } from "react";
 import Image from "next/image";
-import { Ban, Check, Coins, Package as PackageIcon, Sparkles, Zap } from "lucide-react";
+import { Ban, Coins, Package as PackageIcon, Sparkles, Zap } from "lucide-react";
 import type { ClientPackage } from "@/types/game";
+import { DullBobcatCheckbox } from "./DullBobcatCheckbox";
 
 const DEFAULT_DIAMOND_IMAGE = "/images/diamond-crystals.webp";
 
@@ -12,6 +13,7 @@ interface PackageCardProps {
   isCurrency: boolean;
   gameKind: "pubg" | "hok" | "mlbb" | "freefire" | "other";
   currencyName?: string;
+  showStockBadge: boolean;
   isSelected: boolean;
   loadImageEagerly: boolean;
   defaultCurrencyImage?: string;
@@ -24,6 +26,7 @@ const PackageCard = memo(function PackageCard({
   isCurrency,
   gameKind,
   currencyName,
+  showStockBadge,
   isSelected,
   loadImageEagerly,
   defaultCurrencyImage,
@@ -145,7 +148,7 @@ const PackageCard = memo(function PackageCard({
             <span className="package-option-badge shrink-0 rounded-full px-2 py-0.5 text-[9px] min-[360px]:text-[10px] font-black uppercase leading-none bg-rose-500/20 text-rose-400 border border-rose-500/40">
               Out of Stock
             </span>
-          ) : isAvailable ? (
+          ) : isAvailable && showStockBadge ? (
             <span className="package-option-stock-badge shrink-0 rounded-full px-2 py-1 text-[9px] min-[360px]:text-[10px] font-bold uppercase leading-none">
               {typeof pkg.supplierStock === "number" ? `${pkg.supplierStock} in stock` : "In Stock"}
             </span>
@@ -194,11 +197,14 @@ const PackageCard = memo(function PackageCard({
         )}
       </div>
 
-      {/* Selected Checkmark — top right */}
-      {isSelected && isAvailable && !isOutOfStock && (
-        <div className="package-check-pop absolute top-1 right-1 h-3.5 w-3.5 min-[360px]:h-4 min-[360px]:w-4 rounded-full bg-[#C084FC] flex items-center justify-center text-black shadow-xs">
-          <Check className="h-2 w-2 min-[360px]:h-2.5 min-[360px]:w-2.5 text-black" strokeWidth={3} />
-        </div>
+      {/* Uiverse Neumorphic Checkbox Indicator */}
+      {isAvailable && !isOutOfStock && (
+        <DullBobcatCheckbox
+          asIndicator
+          checked={isSelected}
+          size={24}
+          className="max-[479px]:!absolute max-[479px]:top-1.5 max-[479px]:right-1.5 max-[479px]:scale-75 max-[479px]:origin-top-right"
+        />
       )}
     </button>
   );
@@ -233,7 +239,7 @@ export const PackageOptions = memo(function PackageOptions({
       : packages.some(p => p.customImage?.includes("mlbb-diamond") || p.id?.toLowerCase().includes("mlbb") || p.supplierProductCode?.toLowerCase().includes("mlbb"))
   );
   const isFreeFire = Boolean(gameSlug && /free-?fire/i.test(gameSlug));
-  const isRoblox = Boolean((gameSlug && /roblox/i.test(gameSlug)) || /robux/i.test(currencyName || ""));
+  const isRoblox = Boolean((gameSlug && /roblox|robux/i.test(gameSlug)) || /robux/i.test(currencyName || ""));
 
   const gameKind: "pubg" | "hok" | "mlbb" | "freefire" | "other" = isPubg
     ? "pubg"
@@ -315,6 +321,7 @@ export const PackageOptions = memo(function PackageOptions({
       isCurrency={isCurrency}
       gameKind={gameKind}
       currencyName={currencyName}
+      showStockBadge={isRoblox}
       isSelected={selectedId === pkg.id}
       loadImageEagerly={loadImageEagerly}
       defaultCurrencyImage={defaultCurrencyImage}

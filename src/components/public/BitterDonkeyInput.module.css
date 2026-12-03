@@ -1,0 +1,41 @@
+/*
+ * From Uiverse.io by garerim - https://uiverse.io/garerim/bitter-donkey-79
+ * MIT License, Copyright (c) garerim (Matheo GARERI)
+ */
+
+.input {
+  width: 100%;
+  margin: 0;
+  background: #212121 !important;
+  border: none !important;
+  outline: none !important;
+  padding: 10px 20px;
+  font-size: 16px;
+  line-height: 1.35;
+  border-radius: 9999px !important;
+  box-shadow: inset 2px 5px 10px rgb(5, 5, 5) !important;
+  color: #ffffff !important;
+  caret-color: #ffffff;
+  transition: box-shadow 0.2s ease;
+}
+
+.input::placeholder {
+  color: rgba(255, 255, 255, 0.5) !important;
+  opacity: 1;
+}
+
+.input:focus,
+.input:focus-visible {
+  outline: none !important;
+  box-shadow:
+    inset 2px 5px 10px rgb(5, 5, 5),
+    0 0 0 2px rgba(192, 132, 252, 0.55) !important;
+}
+
+.inputInvalid,
+.inputInvalid:focus,
+.inputInvalid:focus-visible {
+  box-shadow:
+    inset 2px 5px 10px rgb(5, 5, 5),
+    0 0 0 2px rgba(244, 63, 94, 0.75) !important;
+}

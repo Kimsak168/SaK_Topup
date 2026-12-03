@@ -1,0 +1,284 @@
+.stage {
+  --loader-rose: #be185d;
+  --loader-purple: #7c3aed;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: min(74vh, 660px);
+  place-items: center;
+  overflow: hidden;
+  padding: 36px 20px;
+  color: #332733;
+  background:
+    radial-gradient(ellipse at 14% 18%, rgb(190 24 93 / 8%), transparent 34%),
+    radial-gradient(ellipse at 88% 80%, rgb(124 58 237 / 7%), transparent 36%),
+    #fff9fc;
+  font-family: var(--font-inter), var(--font-khmer), system-ui, sans-serif;
+}
+
+.stage::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: radial-gradient(rgb(190 24 93 / 11%) 0.7px, transparent 0.7px);
+  background-size: 24px 24px;
+  content: "";
+  mask-image: linear-gradient(135deg, transparent 12%, #000 50%, transparent 88%);
+}
+
+.progressTrack {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  background: rgb(190 24 93 / 9%);
+}
+
+.progressGlow {
+  display: block;
+  width: 34%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--loader-rose), #d9468e, var(--loader-purple), transparent);
+  animation: progress-sweep 1.8s ease-in-out infinite;
+}
+
+.loadingCard {
+  position: relative;
+  display: flex;
+  width: min(100%, 366px);
+  min-height: 292px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px 30px;
+  overflow: hidden;
+  border: 1px solid rgb(228 198 212 / 72%);
+  border-radius: 28px;
+  background: rgb(255 255 255 / 86%);
+  box-shadow: 0 24px 70px rgb(111 36 74 / 10%), 0 4px 12px rgb(111 36 74 / 4%);
+  text-align: center;
+}
+
+.loadingCard::before {
+  position: absolute;
+  top: -96px;
+  left: 50%;
+  width: 228px;
+  height: 150px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgb(190 24 93 / 7%);
+  filter: blur(32px);
+  content: "";
+  pointer-events: none;
+}
+
+.brand {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brandIcon {
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #e9439c, #a32272 65%, #7c3aed);
+  box-shadow: 0 5px 12px rgb(190 24 93 / 21%);
+}
+
+.brandIcon i {
+  position: absolute;
+  display: block;
+  width: 8px;
+  height: 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 91%);
+}
+
+.petalTop { top: 7px; left: 14px; }
+.petalRight { top: 12px; left: 19px; transform: rotate(60deg); }
+.petalBottom { top: 17px; left: 14px; transform: rotate(120deg); }
+.petalLeft { top: 12px; left: 9px; transform: rotate(60deg); }
+
+.brandIcon .brandCenter {
+  top: 14px;
+  left: 14px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #c0297c;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.brandName {
+  color: #332733;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.brandCaption {
+  color: #8a7080;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.105em;
+}
+
+.cradle {
+  position: relative;
+  display: flex;
+  width: 136px;
+  height: 76px;
+  justify-content: center;
+  margin-top: 31px;
+  padding-top: 6px;
+}
+
+.cradle::before {
+  position: absolute;
+  top: 3px;
+  left: 9px;
+  right: 9px;
+  height: 3px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #f1d3e0, #d9a9c0 48%, #f1d3e0);
+  content: "";
+}
+
+.cradle::after {
+  position: absolute;
+  right: 9px;
+  bottom: 0;
+  left: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgb(147 38 93 / 12%);
+  filter: blur(8px);
+  content: "";
+}
+
+.pendulum {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 63px;
+  flex: 0 0 22px;
+  transform-origin: 50% 0;
+}
+
+.pendulum::before {
+  position: absolute;
+  top: 0;
+  left: 10px;
+  width: 1px;
+  height: 47px;
+  background: linear-gradient(#cda5b8, #ddb6c7);
+  content: "";
+}
+
+.pendulum i {
+  position: absolute;
+  top: 42px;
+  left: 4px;
+  width: 13px;
+  height: 13px;
+  border: 1px solid rgb(255 255 255 / 67%);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #e9439c 7%, #be185d 70%);
+  box-shadow: inset -2px -2px 3px rgb(88 28 55 / 17%), 0 3px 6px rgb(190 24 93 / 20%);
+}
+
+.pendulumLeft {
+  animation: swing-left 2.25s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+
+.pendulumRight {
+  animation: swing-right 2.25s cubic-bezier(.45, 0, .55, 1) 0.56s infinite;
+}
+
+.pendulumInner,
+.pendulumCenter {
+  animation: cradle-rest 2.25s ease-in-out infinite;
+}
+
+.pendulumCenter { animation-delay: 0.12s; }
+
+.loadingCopy {
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+  margin-top: 18px;
+}
+
+.title,
+.description { margin: 0; }
+
+.title {
+  color: #432b3b;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.description {
+  color: #806b79;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@keyframes progress-sweep {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(310%); }
+}
+
+@keyframes swing-left {
+  0%, 28%, 100% { transform: rotate(0); }
+  9%, 18% { transform: rotate(-34deg); }
+}
+
+@keyframes swing-right {
+  0%, 28%, 100% { transform: rotate(0); }
+  9%, 18% { transform: rotate(34deg); }
+}
+
+@keyframes cradle-rest {
+  0%, 28%, 100% { transform: rotate(0); }
+  9%, 18% { transform: rotate(1deg); }
+}
+
+@media (max-width: 380px) {
+  .stage { padding: 24px 16px; }
+  .loadingCard { min-height: 274px; padding: 24px 18px 26px; border-radius: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressGlow,
+  .pendulum { animation: none; }
+
+  .pendulumLeft { transform: rotate(-15deg); }
+}

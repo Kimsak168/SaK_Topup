@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - days + 1);
+  const activePaymentWindow = new Date(Date.now() - 30 * 60_000);
 
   try {
     await connectDB();
@@ -62,8 +63,18 @@ export async function GET(req: NextRequest) {
                       $cond: [
                         {
                           $or: [
-                            { $in: ["$fulfillmentStatus", PENDING_FULFILLMENT] },
-                            { $in: ["$paymentStatus", PENDING_PAYMENT] },
+                            {
+                              $and: [
+                                { $in: ["$paymentStatus", PAID] },
+                                { $in: ["$fulfillmentStatus", PENDING_FULFILLMENT] },
+                              ],
+                            },
+                            {
+                              $and: [
+                                { $in: ["$paymentStatus", PENDING_PAYMENT] },
+                                { $gte: ["$createdAt", activePaymentWindow] },
+                              ],
+                            },
                           ],
                         },
                         1,

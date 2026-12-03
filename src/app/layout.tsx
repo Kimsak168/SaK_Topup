@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Kantumruy_Pro } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./storefront-theme.css";
 import { cn } from "@/lib/utils";
@@ -7,21 +7,24 @@ import { ThemeToaster } from "@/components/ThemeToaster";
 import { StorefrontThemeProvider } from "@/components/StorefrontThemeProvider";
 import { TelegramMiniAppProvider } from "@/components/TelegramMiniAppProvider";
 
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "100 900",
   variable: "--font-inter",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
+const jetbrainsMono = localFont({
+  src: "./fonts/jetbrains-mono-latin.woff2",
+  weight: "100 800",
   variable: "--font-jetbrains-mono",
   display: "swap",
+  preload: false,
 });
 
-const kantumruyPro = Kantumruy_Pro({
-  subsets: ["khmer", "latin"],
-  weight: ["400", "500", "600", "700"],
+const kantumruyPro = localFont({
+  src: "./fonts/kantumruy-pro-khmer.woff2",
+  weight: "400 700",
   variable: "--font-kantumruy-pro",
   display: "swap",
 });

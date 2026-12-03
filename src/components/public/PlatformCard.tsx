@@ -49,8 +49,8 @@ export const PlatformCard = memo(function PlatformCard({
       />
 
       {/* Inner Card Container */}
-      <div className="game-card-inner relative z-10 flex h-full w-full flex-col overflow-hidden rounded-[12px] bg-white sm:rounded-[14px]">
-        <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-[#0D0916]">
+      <div className="game-card-inner relative z-10 flex h-full w-full flex-col overflow-hidden rounded-[12px] bg-[#07182E] sm:rounded-[14px]">
+        <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-[#07182E]">
           <Image
             src={imgSrc}
             alt={platform.name}
@@ -62,8 +62,8 @@ export const PlatformCard = memo(function PlatformCard({
           />
         </div>
 
-        <div className="game-card-title flex min-h-[38px] min-[380px]:min-h-[42px] sm:min-h-[50px] min-w-0 shrink-0 flex-col items-center justify-center gap-0.5 bg-white px-1.5 py-0.5 min-[380px]:px-2 sm:px-2.5 sm:py-1">
-          <h3 className="line-clamp-1 w-full min-w-0 text-center text-[10.5px] leading-tight min-[380px]:text-[11.5px] min-[380px]:leading-[14px] sm:text-[13px] sm:leading-[16px] font-semibold tracking-[-0.01em] wrap-anywhere text-[#172033]">
+        <div className="game-card-title flex min-h-[38px] min-[380px]:min-h-[42px] sm:min-h-[50px] min-w-0 shrink-0 flex-col items-center justify-center gap-0.5 bg-[#07182E] px-1.5 py-0.5 min-[380px]:px-2 sm:px-2.5 sm:py-1">
+          <h3 className="line-clamp-1 w-full min-w-0 text-center text-[10.5px] leading-tight min-[380px]:text-[11.5px] min-[380px]:leading-[14px] sm:text-[13px] sm:leading-[16px] font-semibold tracking-[-0.01em] wrap-anywhere text-[#F8FAFC]">
             {platform.name}
           </h3>
           <span className="game-card-cta text-[8px] min-[380px]:text-[8.5px]">

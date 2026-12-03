@@ -130,18 +130,30 @@ export default function AdminOverviewPage() {
   const verifySuppliers = useCallback(async (showToast = true) => {
     setChecking(true);
     try {
-      try {
-        await fetch("/api/admin/suppliers/vngzz2/test-connection", { method: "POST" });
-        await fetch("/api/admin/suppliers/vngzz2/sync-balance", { method: "POST" });
-      } catch {
-        // Individual supplier check failure is handled via fetched accounts status
+      const initialRes = await fetch("/api/admin/suppliers", { cache: "no-store" });
+      const initialBody = await initialRes.json();
+      if (!initialRes.ok || !initialBody.success) throw new Error(initialBody.error || `HTTP ${initialRes.status}`);
+
+      const initialAccounts = Array.isArray(initialBody.accounts) ? initialBody.accounts : [];
+      const toVerify = initialAccounts.filter(
+        (a: Record<string, unknown>) => a.configured && a.enabled !== false && (a.id === "vngzz2" || a.id === "webbuilder")
+      );
+
+      if (showToast && toVerify.length > 0) {
+        await Promise.allSettled(
+          toVerify.flatMap((a: Record<string, unknown>) => [
+            fetch(`/api/admin/suppliers/${String(a.id)}/test-connection`, { method: "POST" }),
+            fetch(`/api/admin/suppliers/${String(a.id)}/sync-balance`, { method: "POST" }),
+          ])
+        );
       }
 
-      const response = await fetch("/api/admin/suppliers", { cache: "no-store" });
-      const body = await response.json();
-      if (!response.ok || !body.success) throw new Error(body.error || `HTTP ${response.status}`);
+      const response = showToast && toVerify.length > 0
+        ? await fetch("/api/admin/suppliers", { cache: "no-store" })
+        : null;
+      const body = response ? await response.json() : initialBody;
+      const accounts = Array.isArray(body?.accounts) ? body.accounts : initialAccounts;
 
-      const accounts = Array.isArray(body.accounts) ? body.accounts : [];
       const vngzz = accounts.find((a: Record<string, unknown>) => a.id === "vngzz2") as Record<string, unknown> | undefined;
       const wb = accounts.find((a: Record<string, unknown>) => a.id === "webbuilder") as Record<string, unknown> | undefined;
 
@@ -151,16 +163,16 @@ export default function AdminOverviewPage() {
       const checkData: SupplierCheck = {
         timestamp: new Date().toISOString(),
         vngzz2: {
-          status: String(vngzz?.status || "connected"),
+          status: vngzz?.enabled === false ? "disabled" : String(vngzz?.status || (vngzz?.configured ? "configured" : "unavailable")),
           apiKeyConfigured: Boolean(vngzz?.configured),
-          error: (vngzz?.lastError as string) || null,
+          error: vngzz?.enabled === false ? "Disabled by administrator" : ((vngzz?.lastError as string) || null),
           reseller: {
             balance: vngzzBalances.find((b: { walletId: string }) => b.walletId === "game" || b.walletId === "smm")?.amount ?? (vngzz?.status === "connected" ? 0 : undefined),
             username: "sok_koemsak (reseller)",
           },
         },
         webbuilder: {
-          status: wb?.enabled === false ? "disabled" : String(wb?.status || "unavailable"),
+          status: wb?.enabled === false ? "disabled" : String(wb?.status || (wb?.configured ? "configured" : "unavailable")),
           apiKeyConfigured: Boolean(wb?.configured),
           error: wb?.enabled === false ? "Disabled by administrator" : ((wb?.lastError as string) || null),
           reseller: wbBalances.length ? {
@@ -483,11 +495,50 @@ export default function AdminOverviewPage() {
             )}
           </section>
 
-<div className="admin-overview-rail"><section className="admin-panel admin-quick-actions"><h2>Quick actions</h2><p className="admin-page-description">Keep your store moving.</p>
-  <Link href="/admin/orders"><span className="admin-quick-icon"><ShoppingCart size={17} /></span><span><strong>Review orders</strong><small>{compact(data.stats.pendingOrders)} pending orders</small></span><ArrowRight size={15} /></Link>
-  <Link href="/admin/packages"><span className="admin-quick-icon"><Package size={17} /></span><span><strong>Manage catalogue</strong><small>{compact(data.stats.activePackages)} active packages</small></span><ArrowRight size={15} /></Link>
-  <Link href="/admin/finance"><span className="admin-quick-icon"><DollarSign size={17} /></span><span><strong>View finances</strong><small>Revenue and transactions</small></span><ArrowRight size={15} /></Link>
-</section>          {/* 8. SUPPLIER SECTION */}
+          <div className="admin-overview-rail">
+            <section className="admin-panel admin-quick-actions flex flex-col justify-between h-full">
+              <div>
+                <h2>Quick actions</h2>
+                <p className="admin-page-description">Keep your store moving.</p>
+                <div className="mt-3">
+                  <Link href="/admin/orders" className="flex items-center gap-2.5 py-3 border-b border-[#243047]">
+                    <span className="admin-quick-icon"><ShoppingCart size={17} /></span>
+                    <span className="flex-1 min-w-0">
+                      <strong>Review orders</strong>
+                      <small>{compact(data.stats.pendingOrders)} pending orders</small>
+                    </span>
+                    <ArrowRight size={15} />
+                  </Link>
+                  <Link href="/admin/packages" className="flex items-center gap-2.5 py-3 border-b border-[#243047]">
+                    <span className="admin-quick-icon"><Package size={17} /></span>
+                    <span className="flex-1 min-w-0">
+                      <strong>Manage catalogue</strong>
+                      <small>{compact(data.stats.activePackages)} active packages</small>
+                    </span>
+                    <ArrowRight size={15} />
+                  </Link>
+                  <Link href="/admin/finance" className="flex items-center gap-2.5 py-3">
+                    <span className="admin-quick-icon"><DollarSign size={17} /></span>
+                    <span className="flex-1 min-w-0">
+                      <strong>View finances</strong>
+                      <small>Revenue and transactions</small>
+                    </span>
+                    <ArrowRight size={15} />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-lg border border-[#243047] bg-[#151F31]/60 p-3 text-xs text-[#94A3B8] flex items-center justify-between gap-2">
+                <span>Fulfillment failure count</span>
+                <strong className={data.stats.failedOrders > 0 ? "text-[#F59E0B] font-semibold" : "text-[#22C55E] font-semibold"}>
+                  {compact(data.stats.failedOrders)}
+                </strong>
+              </div>
+            </section>
+          </div>
+          </div>
+
+          {/* 8. SUPPLIER SECTION (Full-width symmetrical 2-column grid) */}
           <section className="admin-panel admin-panel-stack">
             <div className="admin-section-heading">
               <div>
@@ -514,47 +565,50 @@ export default function AdminOverviewPage() {
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               {(["vngzz2", "webbuilder"] as const).map((key) => {
                 const isVngzz = key === "vngzz2";
                 const displayName = isVngzz ? "VngZz 2 Game" : "WebBuilder";
-                const description = isVngzz
-                  ? "Primary fulfillment for MLBB, Robux & Free Fire"
-                  : "Secondary supplier (Disabled)";
                 const configured = data.suppliers[key]?.configured ?? false;
                 const verified = supplierCheck?.[key];
-                const status = verified?.status === "disabled"
+                const isDisabled = verified?.status === "disabled";
+                const description = isVngzz
+                  ? "Fulfillment & ABA PayWay V2 gateway"
+                  : isDisabled
+                  ? "Secondary supplier (Disabled)"
+                  : "Game top-up fulfillment API";
+                const status = isDisabled
                   ? "Disabled"
                   : !configured
                   ? "Unavailable"
-                  : !verified
+                  : !verified || verified.status === "configured"
                   ? "Configured"
                   : verified.status === "connected"
                   ? "Connected"
                   : "Failed";
-                const balance = verified?.status === "connected" && verified.reseller?.balance != null
+                const balance = verified?.reseller?.balance != null && (verified.status === "connected" || verified.status === "configured")
                   ? money(Number(verified.reseller.balance))
                   : status === "Disabled" ? "Disabled" : "—";
                 return (
                   <div
                     key={key}
-                    className="min-w-0 rounded-[10px] bg-[#151F31] p-4 space-y-3"
+                    className="min-w-0 rounded-xl border border-[#243047] bg-[#151F31]/70 p-4 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="text-[#F8FAFC] font-semibold">{displayName}</h3>
-                          {isVngzz ? (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-[#DB2777]/20 text-[#DB2777] border border-[#DB2777]/30">
+                          {configured && !isDisabled ? (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-[#22C55E]/15 text-[#22C55E] border border-[#22C55E]/30">
                               Active
                             </span>
                           ) : (
                             <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-slate-500/20 text-slate-400 border border-slate-500/30">
-                              Disabled
+                              {isDisabled ? "Disabled" : "Unconfigured"}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#94A3B8]">
+                        <p className="text-[11px] text-[#94A3B8] mt-0.5">
                           {description}
                         </p>
                       </div>
@@ -564,26 +618,26 @@ export default function AdminOverviewPage() {
                       </div>
                     </div>
 
-                    <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-3 min-[430px]:grid-cols-3">
+                    <dl className="grid min-w-0 grid-cols-3 gap-x-3 gap-y-2 border-t border-[#243047]/80 pt-3">
                       <div className="min-w-0">
                         <dt className="text-[11px] leading-4 text-[#94A3B8]">Wallet Balance</dt>
                         <dd className="mt-1 text-[15px] leading-5 font-semibold tabular-nums text-[#F8FAFC]">{balance}</dd>
                       </div>
                       <div className="min-w-0">
                         <dt className="text-[11px] leading-4 text-[#94A3B8]">Account</dt>
-                        <dd className="mt-1 break-words text-[13px] leading-5 text-[#F8FAFC]">
-                          {verified?.status === "connected" ? verified.reseller?.username || "Active" : isVngzz ? "sok_koemsak (reseller)" : "—"}
+                        <dd className="mt-1 truncate text-[13px] leading-5 text-[#F8FAFC]">
+                          {verified?.reseller?.username || (isVngzz ? "sok_koemsak" : configured ? "WebBuilder" : "—")}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] leading-4 text-[#94A3B8]">Last Verified</dt>
+                        <dt className="text-[11px] leading-4 text-[#94A3B8]">Last Checked</dt>
                         <dd className="mt-1 text-[12px] leading-5 text-[#F8FAFC]">
-                          {supplierCheck && verified ? new Date(supplierCheck.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Not checked"}
+                          {supplierCheck && verified ? new Date(supplierCheck.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Ready"}
                         </dd>
                       </div>
                     </dl>
 
-                    {verified?.error && verified.status !== "disabled" && (
+                    {verified?.error && !isDisabled && (
                       <p className="text-[11px] text-[#EF4444] bg-[#EF4444]/10 p-2 rounded-lg border border-[#EF4444]/20">
                         {verified.error}
                       </p>
@@ -593,8 +647,6 @@ export default function AdminOverviewPage() {
               })}
             </div>
           </section>
-
-</div></div>
           {/* 10. RECENT ORDERS */}
           <section className="admin-panel admin-panel-stack">
             <div className="admin-section-heading">

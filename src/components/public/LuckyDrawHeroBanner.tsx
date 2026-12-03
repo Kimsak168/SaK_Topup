@@ -54,8 +54,8 @@ export function LuckyDrawHeroBanner({ onSpinClick }: LuckyDrawHeroBannerProps) {
               <span>🎁 ASURA LUCKY DRAW</span>
             </span>
             <span className={styles.badgeWaterFest}>
-              <span>🚣‍♂️</span>
-              <span>បុណ្យអុំទូក WATER FESTIVAL</span>
+              <span>❄️</span>
+              <span>ឆ្នាំថ្មី · NEW YEAR EVENT</span>
             </span>
             <span className={styles.badgeGuarantee}>
               <Sparkles className="size-3 text-emerald-300" />

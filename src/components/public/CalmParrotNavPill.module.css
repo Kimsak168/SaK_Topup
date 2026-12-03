@@ -1,0 +1,76 @@
+/*
+ * From Uiverse.io by srinivasaiml - https://uiverse.io/srinivasaiml/calm-parrot-39
+ * MIT License, Copyright (c) srinivasaiml (Srinivas )
+ */
+
+.pillRadioContainer {
+  --main-color: #ff6ec4;
+  --secondary-color: #7873f5;
+  --text-color: #94a3b8;
+
+  display: flex;
+  align-items: center;
+  position: relative;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  gap: clamp(1rem, 2.2vw, 2rem);
+  box-shadow: none;
+  width: fit-content;
+}
+
+.pillItem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.25rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--text-color);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+  z-index: 2;
+}
+
+.pillItem:hover {
+  color: #f8fafc;
+}
+
+.pillItemActive,
+.pillItemActive:hover {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pillItem:focus-visible {
+  outline: 2px solid var(--main-color);
+  outline-offset: 4px;
+}
+
+.pillIndicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: #ff6ec4;
+  border-radius: 999px;
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pillItem,
+  .pillIndicator {
+    transition: none;
+  }
+}

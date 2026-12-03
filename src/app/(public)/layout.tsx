@@ -1,6 +1,7 @@
 import { CustomerNavbar } from "@/components/public/CustomerNavbar";
 import { CustomerFooter } from "@/components/public/CustomerFooter";
 import { FallingFlowersBackground } from "@/components/public/FallingFlowersBackground";
+import { RareBearPatternBackground } from "@/components/public/RareBearPatternBackground";
 import { TelegramSupportWidget } from "@/components/public/TelegramSupportWidget";
 import { LuckyDrawModal } from "@/components/public/LuckyDrawModal";
 import { getPublicLogoUrl } from "@/lib/services/publicSettingsService";
@@ -15,7 +16,7 @@ export default async function PublicCustomerLayout({
 
   return (
     <div className="public-theme relative min-h-screen flex flex-col bg-black text-[#F8F5FF] selection:bg-[#7C3AED] selection:text-white">
-      <div className="public-ambient pointer-events-none absolute inset-0 z-0" aria-hidden="true" />
+      <RareBearPatternBackground />
       <FallingFlowersBackground />
 
       <div className="relative z-10 flex flex-col flex-1 w-full min-w-0">

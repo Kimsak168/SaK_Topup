@@ -17,6 +17,7 @@ import {
   Check,
 } from "lucide-react";
 import AbaPayWayV2Modal, { AbaPayWayV2ModalData } from "@/components/public/AbaPayWayV2Modal";
+import { DullBobcatCheckbox } from "@/components/public/DullBobcatCheckbox";
 
 interface CompletedOrder {
   orderNumber: string;
@@ -289,9 +290,12 @@ function CheckoutContent() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  <div className="h-6 w-6 rounded-full flex items-center justify-center shadow-xs bg-[#004B87] text-white">
-                    <CheckCircle2 className="h-4 w-4" />
-                  </div>
+                  <DullBobcatCheckbox
+                    checked
+                    readOnly
+                    size={40}
+                    ariaLabel="KHQR payment method selected"
+                  />
                 </div>
               </div>
             </div>

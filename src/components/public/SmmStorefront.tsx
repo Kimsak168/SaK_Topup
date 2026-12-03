@@ -1,5 +1,7 @@
 "use client";
 
+/* From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/lucky-bulldog-57
+MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -537,8 +539,22 @@ export default function SmmStorefront({ homeLayout = false, initialData }: SmmSt
               Discover real services for TikTok, Telegram, Facebook, Instagram, YouTube, and more.
               Compare options, add a public link, and see your total before checkout.
             </p>
-            <a href="#service-catalog" className={styles.heroLink}>
-              Browse services <ArrowRight aria-hidden="true" />
+            <a href="#service-catalog" className={styles.servicesCta}>
+              <span className={styles.servicesCtaText}>Browse services</span>
+              <span className={styles.servicesCtaIcon} aria-hidden="true">
+                <svg width="16" height="19" viewBox="0 0 16 19" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <circle cx="1.61321" cy="1.61321" r="1.5" fill="black" />
+                  <circle cx="5.73583" cy="1.61321" r="1.5" fill="black" />
+                  <circle cx="5.73583" cy="5.5566" r="1.5" fill="black" />
+                  <circle cx="9.85851" cy="5.5566" r="1.5" fill="black" />
+                  <circle cx="9.85851" cy="9.5" r="1.5" fill="black" />
+                  <circle cx="13.9811" cy="9.5" r="1.5" fill="black" />
+                  <circle cx="5.73583" cy="13.4434" r="1.5" fill="black" />
+                  <circle cx="9.85851" cy="13.4434" r="1.5" fill="black" />
+                  <circle cx="1.61321" cy="17.3868" r="1.5" fill="black" />
+                  <circle cx="5.73583" cy="17.3868" r="1.5" fill="black" />
+                </svg>
+              </span>
             </a>
           </div>
 

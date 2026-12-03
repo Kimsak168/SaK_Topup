@@ -54,21 +54,13 @@ export function CustomerFooter() {
                   loading="lazy"
                   className="size-11 object-contain"
                 />
-                {/* Cute Water Festival Lotus perched on the logo */}
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-1 -right-1 text-sm select-none pointer-events-none drop-shadow-md animate-bounce"
-                  style={{ animationDuration: "2.8s" }}
-                >
-                  🪷
-                </span>
               </span>
               <div>
-                <div className="flex items-center flex-wrap gap-1.5">
+                <div className="flex items-center flex-wrap gap-2">
                   <span className="block text-lg font-bold tracking-tight text-[#172033]">Asura Store</span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-gradient-to-r from-sky-500/15 via-blue-500/15 to-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-sky-700 dark:text-sky-300 shadow-sm align-middle">
-                    <span className="text-xs leading-none">🚣‍♂️</span>
-                    <span>បុណ្យអុំទូក</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-slate-200 align-middle">
+                    <span className="size-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
+                    <span>24/7</span>
                   </span>
                 </div>
                 <span className="block text-[11px] text-[#64748B]">Your game top-up &amp; digital store</span>
@@ -118,9 +110,6 @@ export function CustomerFooter() {
         <div className="storefront-footer-bottom flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <p>&copy; 2026 Asura Store. All rights reserved.</p>
-            <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-              <span>🚣‍♂️</span> ពិធីបុណ្យអុំទូក 2026 · Water Festival Event
-            </span>
           </div>
           <span className="inline-flex items-center gap-2">
             <ShieldCheck aria-hidden="true" size={14} className="text-[#22C55E]" />

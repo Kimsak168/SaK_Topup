@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { Gamepad2, Headphones, Home, Menu, Package, Search, Sparkles, X } from "lucide-react";
 import { SOCIAL_URLS } from "@/lib/socialLinks";
 import { SpiderWebSvg } from "./HalloweenAccents";
+import { CalmParrotNavPill } from "./CalmParrotNavPill";
 import styles from "./CustomerNavbar.module.css";
 
 const navLinks = [
@@ -232,42 +233,29 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
               preload
               className={styles.logo}
             />
-            {/* Cute Water Festival Lotus perched on the logo */}
-            <span
-              aria-hidden="true"
-              className="absolute -top-1 -right-1.5 text-sm sm:text-base select-none pointer-events-none drop-shadow-md sm:animate-bounce"
-              style={{ animationDuration: "2.8s" }}
-            >
-              🪷
-            </span>
           </span>
           <span aria-hidden="true" className={styles.wordmark}>
             <span className={styles.wordmarkText}>
               {typedText}
               <span className={styles.caret} aria-hidden="true">|</span>
             </span>
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-gradient-to-r from-sky-500/15 via-blue-500/15 to-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-sky-700 dark:text-sky-300 shadow-sm ml-2 align-middle">
-              <span className="text-xs leading-none">🚣‍♂️</span>
-              <span>បុណ្យអុំទូក</span>
+            <span className={`hidden sm:inline-flex ${styles.brandBadge}`}>
+              <span className={styles.brandBadgeDot} />
+              <span>24/7</span>
             </span>
           </span>
         </Link>
 
-        <nav aria-label="Primary navigation" className={styles.primaryNav}>
-          {navLinks.map(({ href, label }) => {
-            const active = isCurrentPage(pathname, href, activeHomeSection);
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={`${styles.navLink} ${active ? styles.navLinkActive : ""}`}
-              >
-                {label}
-              </Link>
-            );
-          })}
-        </nav>
+        <div className={styles.primaryNav}>
+          <CalmParrotNavPill
+            ariaLabel="Primary navigation"
+            items={navLinks.map(({ href, label }) => ({
+              href,
+              label,
+              active: isCurrentPage(pathname, href, activeHomeSection),
+            }))}
+          />
+        </div>
 
         <div className={styles.actions}>
           <Link
@@ -328,13 +316,9 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
               <Link href="/" className={styles.drawerBrand} aria-label="Asura Store Home" onClick={closeDrawer}>
                 <span className="relative inline-flex items-center">
                   <Image src={resolvedLogoUrl || "/images/asura-store-logo.webp"} alt="Asura Store" width={48} height={48} sizes="48px" quality={100} />
-                  <span aria-hidden="true" className="absolute -top-1 -right-1 text-xs select-none">🪷</span>
                 </span>
                 <span aria-hidden="true" className={styles.drawerWordmark}>
                   <span>Asura</span> <strong>Store</strong>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-300 ml-1.5 align-middle">
-                    🚣‍♂️ បុណ្យអុំទូក
-                  </span>
                 </span>
               </Link>
               <button

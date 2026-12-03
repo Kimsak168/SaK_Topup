@@ -559,6 +559,25 @@
   background: var(--primary-hover);
 }
 
+html:has(.admin-theme) {
+  scrollbar-gutter: auto;
+  overflow: hidden;
+}
+.admin-theme ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.admin-theme ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-theme ::-webkit-scrollbar-thumb {
+  background: var(--admin-border, #2B3A50);
+  border-radius: 9999px;
+}
+.admin-theme ::-webkit-scrollbar-thumb:hover {
+  background: var(--admin-muted, #64748B);
+}
+
 @media (max-width: 639px) {
   /* Prevent mobile browsers zooming the viewport when a form receives focus. */
   .public-theme :is(input, select, textarea),

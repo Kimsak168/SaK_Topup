@@ -1,3 +1,5 @@
+/* From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/lucky-bulldog-57
+MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
 .page {
   --services-accent: var(--storefront-primary, #DB2777);
   --services-accent-bright: var(--storefront-accent, #F9A8D4);
@@ -89,27 +91,58 @@
   line-height: 1.8;
 }
 
-.heroLink {
-  display: inline-flex;
-  min-height: 44px;
+.servicesCta {
+  display: flex;
+  width: 200px;
+  min-height: 51px;
   align-items: center;
-  gap: 9px;
+  justify-content: space-between;
   margin-top: 24px;
-  padding: 0 17px;
-  border: 1px solid rgb(249 168 212 / .34);
-  border-radius: 13px;
-  background: linear-gradient(110deg, var(--storefront-primary, #E9439C) 0%, var(--storefront-primary-hover, #F36FB4) 58%, var(--storefront-accent, #FFACD3) 100%);
+  border: none;
+  border-radius: 40px;
+  background-color: #1d2129;
+  box-shadow: 0 5px 10px #bebebe;
   color: #fff;
-  font-size: 12px;
-  font-weight: 750;
   text-decoration: none;
-  box-shadow: 0 8px 24px rgb(192 38 112 / .22);
-  transition: transform 160ms ease, filter 160ms ease, box-shadow 160ms ease;
+  cursor: pointer;
 }
 
-.heroLink svg { width: 15px; height: 15px; }
-.heroLink:hover { transform: translateY(-1px); filter: brightness(1.1); box-shadow: 0 12px 28px rgb(192 38 112 / .3); }
-.heroLink:focus-visible { outline: 2px solid #F9A8D4; outline-offset: 3px; }
+.servicesCtaText {
+  display: flex;
+  width: calc(100% - 45px);
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 1em;
+  letter-spacing: 1.2px;
+  white-space: nowrap;
+}
+
+.servicesCtaIcon {
+  display: flex;
+  width: 45px;
+  height: 45px;
+  flex: 0 0 45px;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #1d2129;
+  border-radius: 50%;
+  background-color: #f59aff;
+}
+
+.servicesCtaIcon svg { transition-duration: 1.5s; }
+.servicesCta:hover .servicesCtaIcon svg,
+.servicesCta:focus-visible .servicesCtaIcon svg {
+  animation: services-cta-arrow 1s linear infinite;
+  transition-duration: 1.5s;
+}
+.servicesCta:focus-visible { outline: 2px solid #F9A8D4; outline-offset: 4px; }
+
+@keyframes services-cta-arrow {
+  0% { opacity: 0; margin-left: 0; }
+  100% { opacity: 1; margin-left: 10px; }
+}
 
 .heroFeatures { display: grid; gap: 10px; }
 
@@ -381,7 +414,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .heroLink { transition: none; }
+  .servicesCtaIcon svg { animation: none !important; transition: none; }
   .hero::after, .skeletonLine { animation: none; }
 }
 
@@ -424,13 +457,6 @@
 .page .filterHeading span:last-child,
 .page .pagination,
 .page .detailBadge[data-kind="muted"] { color: var(--storefront-muted, #766477); }
-
-.page .heroLink {
-  border-color: var(--storefront-primary, #B54779);
-  background: linear-gradient(110deg, var(--storefront-primary, #E9439C) 0%, var(--storefront-primary-hover, #F36FB4) 58%, var(--storefront-accent, #FFACD3) 100%);
-  box-shadow: 0 4px 12px rgb(105 64 91 / .1);
-}
-.page .heroLink:hover { box-shadow: 0 6px 16px rgb(105 64 91 / .12); }
 
 .page .featureCard {
   border-color: var(--storefront-border-soft, #F6DDE9);
@@ -511,7 +537,7 @@
 .page [class~="text-cyan-400"] { color: var(--storefront-accent, #8C72A5); }
 .page .platformTab[aria-pressed="true"],
 .page .typeFilter[aria-pressed="true"],
-.page .heroLink { color: #FFFFFF; }
+.page .servicesCta { color: #FFFFFF; }
 
 .page .platformBadge,
 .page .categoryBadge,

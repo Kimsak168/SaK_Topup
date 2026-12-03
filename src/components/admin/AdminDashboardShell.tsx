@@ -14,8 +14,8 @@ import {
   CreditCard,
   CircleDollarSign,
   Image as ImageIcon,
+  Sparkles,
   Server,
-  Share2,
   Settings,
   Menu,
   X,
@@ -94,16 +94,6 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
         },
       },
       {
-        href: "/admin/smm-services",
-        label: "Social Services",
-        icon: Share2,
-        badge: {
-          inactive: "bg-pink-50 dark:bg-pink-500/15 text-pink-600 dark:text-pink-400 border border-pink-200/70 dark:border-pink-500/25",
-          active: "bg-gradient-to-tr from-pink-600 to-rose-500 text-white shadow-xs shadow-pink-600/30",
-          indicator: "bg-pink-500",
-        },
-      },
-      {
         href: "/admin/orders",
         label: "Customer Orders",
         icon: ShoppingCart,
@@ -148,6 +138,16 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
           indicator: "bg-fuchsia-500",
         },
       },
+      {
+        href: "/admin/events",
+        label: "Game Events",
+        icon: Sparkles,
+        badge: {
+          inactive: "bg-cyan-50 dark:bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-200/70 dark:border-cyan-500/25",
+          active: "bg-cyan-600 text-white shadow-xs shadow-cyan-600/30",
+          indicator: "bg-cyan-500",
+        },
+      },
     ],
   },
   {
@@ -179,20 +179,31 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
 const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 const SUPPLIER_STATUS_EVENT = "saksuuu:supplier-status";
 
-function getVerifiedSupplierCount() {
+function getVerifiedSupplierStatus(): { count: number; label: string } {
   try {
     const saved = sessionStorage.getItem("saksuuu_supplier_check");
-    if (!saved) return 0;
+    if (!saved) return { count: 0, label: "Checking…" };
     const check = JSON.parse(saved) as {
       timestamp?: string;
-      webbuilder?: { status?: string };
-      vngzz2?: { status?: string };
+      webbuilder?: { status?: string; apiKeyConfigured?: boolean };
+      vngzz2?: { status?: string; apiKeyConfigured?: boolean };
     };
     const checkedAt = Date.parse(check.timestamp || "");
-    if (!Number.isFinite(checkedAt) || Date.now() - checkedAt > 10 * 60_000) return 0;
-    return Number(check.vngzz2?.status === "connected") + Number(check.webbuilder?.status === "connected");
+    if (!Number.isFinite(checkedAt) || Date.now() - checkedAt > 10 * 60_000) {
+      return { count: 0, label: "Checking…" };
+    }
+    const vngActive = check.vngzz2?.status === "connected" || check.vngzz2?.status === "configured";
+    const wbActive = check.webbuilder?.status === "connected" || check.webbuilder?.status === "configured";
+    const names = [
+      vngActive ? "VngZz 2" : null,
+      wbActive ? "WebBuilder" : null,
+    ].filter(Boolean);
+    return {
+      count: names.length,
+      label: names.length ? names.join(" · ") : "Offline",
+    };
   } catch {
-    return 0;
+    return { count: 0, label: "Offline" };
   }
 }
 
@@ -202,9 +213,10 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [connectedSuppliers, setConnectedSuppliers] = useState(0);
+  const [supplierLabel, setSupplierLabel] = useState("Checking…");
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const commandRef = useRef<HTMLDivElement>(null);
@@ -285,20 +297,60 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
     contentRef.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [pathname]);
 
-  // Load theme preference from localStorage if available
+  // Load theme preference from localStorage if available (defaults to dark)
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem("saksuuu_admin_theme");
-      if (savedTheme === "dark") setIsDarkMode(true);
+      if (savedTheme === "light") setIsDarkMode(false);
+      else setIsDarkMode(true);
     } catch { /* Storage can be unavailable in private browsing. */ }
   }, []);
 
   useEffect(() => {
-    const update = () => setConnectedSuppliers(getVerifiedSupplierCount());
-    update();
+    let cancelled = false;
+    const update = () => {
+      const next = getVerifiedSupplierStatus();
+      setConnectedSuppliers(next.count);
+      setSupplierLabel(next.label);
+      return next;
+    };
+
+    const current = update();
+    if (current.label === "Checking…" && pathname !== "/admin/login") {
+      void fetch("/api/admin/suppliers", { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const body = await res.json();
+          if (cancelled || !Array.isArray(body?.accounts)) return;
+          const vngzz = body.accounts.find((a: Record<string, unknown>) => a.id === "vngzz2");
+          const wb = body.accounts.find((a: Record<string, unknown>) => a.id === "webbuilder");
+          const snapshot = {
+            timestamp: new Date().toISOString(),
+            vngzz2: {
+              status: vngzz?.enabled === false ? "disabled" : String(vngzz?.status || (vngzz?.configured ? "configured" : "unavailable")),
+              apiKeyConfigured: Boolean(vngzz?.configured),
+            },
+            webbuilder: {
+              status: wb?.enabled === false ? "disabled" : String(wb?.status || (wb?.configured ? "configured" : "unavailable")),
+              apiKeyConfigured: Boolean(wb?.configured),
+            },
+          };
+          try {
+            if (!sessionStorage.getItem("saksuuu_supplier_check")) {
+              sessionStorage.setItem("saksuuu_supplier_check", JSON.stringify(snapshot));
+            }
+          } catch { /* ignore storage errors */ }
+          update();
+        })
+        .catch(() => {
+          if (!cancelled) setSupplierLabel("Offline");
+        });
+    }
+
     window.addEventListener(SUPPLIER_STATUS_EVENT, update);
     window.addEventListener("focus", update);
     return () => {
+      cancelled = true;
       window.removeEventListener(SUPPLIER_STATUS_EVENT, update);
       window.removeEventListener("focus", update);
     };
@@ -469,7 +521,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               } ${
                 isDarkMode ? "bg-[#111A2B] hover:bg-[#151F31] border border-[#243047]" : "bg-slate-50 hover:bg-slate-100 border border-slate-200"
               }`}
-              title={collapsed ? (connectedSuppliers >= 1 ? "Supplier API: VngZz 2 Game" : "Supplier API: Offline") : undefined}
+              title={collapsed ? `Supplier API: ${supplierLabel}` : undefined}
               aria-label="View supplier connection status"
             >
               {!collapsed ? (
@@ -479,12 +531,12 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
                     <span
                       className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                         connectedSuppliers >= 1
-                          ? "bg-[#22C55E]"
+                          ? "bg-[#22C55E] shadow-[0_0_6px_#22C55E]"
                           : "bg-[#64748B]"
                       }`}
                       aria-hidden="true"
                     />
-                    <span className="truncate">{connectedSuppliers >= 1 ? "VngZz 2 Game" : "Offline"}</span>
+                    <span className="truncate">{supplierLabel}</span>
                   </div>
                 </div>
               ) : (
@@ -575,13 +627,11 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     connectedSuppliers >= 1
-                      ? "bg-[#22C55E]"
-                      : connectedSuppliers === 1
-                      ? "bg-[#F59E0B]"
+                      ? "bg-[#22C55E] shadow-[0_0_6px_#22C55E]"
                       : "bg-[#64748B]"
                   }`}
                 />
-                <span>Supplier status</span>
+                <span>{connectedSuppliers >= 1 ? "Suppliers online" : "Supplier status"}</span>
               </Link>
 
               {/* View Public Storefront Button */}

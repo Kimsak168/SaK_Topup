@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { ClientGame, ClientPackage } from "@/types/game";
 import { PackageOptions } from "./PackageOptions";
+import { DullBobcatCheckbox } from "./DullBobcatCheckbox";
+import { BitterDonkeyInput } from "./BitterDonkeyInput";
 import type { AbaPayWayV2ModalData } from "./AbaPayWayV2Modal";
 
 const AbaPayWayV2Modal = dynamic(() => import("./AbaPayWayV2Modal"), {
@@ -512,8 +514,9 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                 <label htmlFor="player-id" className="block text-xs font-semibold text-[#172033] mb-1">
                   {game.userIdLabel} <span className="text-[#16A34A]">*</span>
                 </label>
-                <input
+                <BitterDonkeyInput
                   id="player-id"
+                  name="playerId"
                   type="text"
                   autoComplete="off"
                   spellCheck={false}
@@ -529,9 +532,9 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                     setVerifyStatusType(null);
                   }}
                   placeholder={isTelegramGame ? "Enter your Roblox Username (e.g. Player123)" : `Enter ${game.userIdLabel}`}
-                  aria-invalid={Boolean(fieldErrors.userId || (verifyError && verifyStatusType === "invalid"))}
+                  invalid={Boolean(fieldErrors.userId || (verifyError && verifyStatusType === "invalid"))}
                   aria-describedby={fieldErrors.userId || (verifyError && verifyStatusType === "invalid") ? "player-id-error" : undefined}
-                  className={`h-11 w-full rounded-xl border bg-white px-3 sm:px-4 text-xs sm:text-sm text-[#172033] placeholder:text-xs sm:placeholder:text-sm placeholder:text-[#94A3B8] focus-visible:outline-none focus:ring-2 transition-all font-mono shadow-xs ${fieldErrors.userId || (verifyError && verifyStatusType === "invalid") ? "border-rose-300 focus:border-rose-400 focus:ring-rose-200" : "border-[#DCFCE7] focus:border-[#22C55E] focus:ring-[#22C55E]/20"}`}
+                  className="font-mono"
                 />
                 {fieldErrors.userId ? (
                   <p id="player-id-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
@@ -554,8 +557,9 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                   <label htmlFor="server-id" className="block text-xs font-semibold text-[#172033] mb-1">
                     {game.serverLabel} <span className="text-[#16A34A]">*</span>
                   </label>
-                  <input
+                  <BitterDonkeyInput
                     id="server-id"
+                    name="serverId"
                     type="text"
                     autoComplete="off"
                     spellCheck={false}
@@ -571,9 +575,9 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                       setVerifyStatusType(null);
                     }}
                     placeholder="Enter Zone ID"
-                    aria-invalid={Boolean(fieldErrors.serverId)}
+                    invalid={Boolean(fieldErrors.serverId)}
                     aria-describedby={fieldErrors.serverId ? "server-id-error" : undefined}
-                    className={`h-11 w-full rounded-xl border bg-white px-3 sm:px-4 text-xs sm:text-sm text-[#172033] placeholder:text-xs sm:placeholder:text-sm placeholder:text-[#94A3B8] focus-visible:outline-none focus:ring-2 transition-all font-mono shadow-xs ${fieldErrors.serverId ? "border-rose-300 focus:border-rose-400 focus:ring-rose-200" : "border-[#DCFCE7] focus:border-[#22C55E] focus:ring-[#22C55E]/20"}`}
+                    className="font-mono"
                   />
                   {fieldErrors.serverId && (
                     <p id="server-id-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
@@ -663,9 +667,12 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                       </span>
                     </span>
                   </span>
-                  <span className="topup-payment-method-check flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0088CC] text-white">
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
+                  <DullBobcatCheckbox
+                    checked
+                    readOnly
+                    size={36}
+                    ariaLabel="Telegram payment method selected"
+                  />
                 </div>
               ) : (
                 <div
@@ -684,9 +691,12 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                       </span>
                     </span>
                   </span>
-                  <span className="topup-payment-method-check flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#004B87] text-white">
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
+                  <DullBobcatCheckbox
+                    checked
+                    readOnly
+                    size={36}
+                    ariaLabel="KHQR payment method selected"
+                  />
                 </div>
               )}
             </div>

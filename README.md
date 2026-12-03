@@ -27,9 +27,9 @@ npm run build
 ```
 
 The regression suite uses isolated mocks and does not create real orders,
-payments, or database records. The build uses the configured environment and
-may read catalogue data and download Google fonts. Local backups and generated
-artifacts are excluded from linting and type checking.
+payments, or database records. The build uses locally bundled fonts and the
+configured environment, and may read catalogue data. Local backups and
+generated artifacts are excluded from linting and type checking.
 
 To verify navigation performance, run a production preview with
 `npm start -- --port 3118`, then run
