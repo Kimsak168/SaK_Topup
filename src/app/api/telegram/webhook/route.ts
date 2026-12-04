@@ -88,7 +88,7 @@ async function getCachedProducts(refresh = false): Promise<LarastockProduct[]> {
 // ─── Telegram API helpers ────────────────────────────────────────────────────
 
 function botToken(): string {
-  return process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() || "";
+  return process.env.TELEGRAM_CUSTOMER_BOT_TOKEN?.trim() || process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
 }
 
 async function tgCall(method: string, payload: object, tokenOverride = botToken()): Promise<boolean> {
@@ -1111,10 +1111,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    // Order ID lookup: ASURA-..., GWN-..., SMM-..., ORD-...
+    // Order ID lookup: ASURA-..., RIEL-..., TG-..., GWN-..., SMM-..., ORD-...
     const orderMatch =
       rawText.match(/^\/track\s+([A-Za-z0-9_-]{4,40})$/i) ||
-      rawText.match(/^((?:ASURA|GWN|SMM|ORD)-[A-Za-z0-9_-]{3,35})$/i);
+      rawText.match(/^((?:ASURA|RIEL|TG|GWN|SMM|ORD)-[A-Za-z0-9_-]{3,35})$/i);
 
     if (orderMatch) {
       const orderNum = orderMatch[1].trim().toUpperCase();
@@ -1124,6 +1124,27 @@ export async function POST(req: NextRequest) {
           "orderNumber gameName packageName playerId serverId playerName amount currency paymentStatus fulfillmentStatus createdAt"
         )
         .lean();
+
+      if (!found && orderNum.startsWith("TG-")) {
+        const tgOrder = await mongoose.connection.db
+          ?.collection("larastock_orders")
+          .findOne({ telegramOrderRef: orderNum });
+        if (tgOrder) {
+          await sendMsg(
+            chatId,
+            orderStatusText({
+              orderNumber: String(tgOrder.telegramOrderRef || orderNum),
+              gameName: "Digital Product",
+              packageName: String(tgOrder.productName || "—"),
+              amount: typeof tgOrder.price === "number" ? tgOrder.price : undefined,
+              paymentStatus: String(tgOrder.paymentStatus || "PENDING"),
+              fulfillmentStatus: tgOrder.delivered ? "DELIVERED" : String(tgOrder.status || "PENDING"),
+            }),
+            { inline: storeInline() }
+          );
+          return NextResponse.json({ ok: true });
+        }
+      }
 
       if (!found) {
         await sendMsg(

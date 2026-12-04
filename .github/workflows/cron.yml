@@ -13,7 +13,7 @@ jobs:
     steps:
       - name: Ping Cron Worker Endpoint
         env:
-          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://saksuuu-topup.vercel.app' }}
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://www.rieltopup.store' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
@@ -27,7 +27,7 @@ jobs:
       - name: Dispatch Telegram notification outbox
         if: always()
         env:
-          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://saksuuu-topup.vercel.app' }}
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://www.rieltopup.store' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
