@@ -27,7 +27,7 @@ const AdminSchema = new Schema<IAdmin>(
     },
     name: {
       type: String,
-      default: "SakSuuu Administrator",
+      default: "Riel Topup Administrator",
       trim: true,
     },
     role: {

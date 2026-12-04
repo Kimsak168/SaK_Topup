@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { getClientGames } from "@/lib/services/gameService";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = "https://www.asuratopup.store";
+  const baseUrl = "https://www.rieltopup.store";
   const now = new Date();
 
   const staticRoutes: MetadataRoute.Sitemap = [

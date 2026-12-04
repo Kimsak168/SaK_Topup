@@ -89,7 +89,7 @@ export async function authenticateAdmin(
           user: {
             id: String(adminDoc._id),
             username: adminDoc.username,
-            name: adminDoc.name || "SakSuuu Administrator",
+            name: adminDoc.name || "Riel Topup Administrator",
             role: adminDoc.role === "super_admin" ? "Super Admin" : "Admin",
           },
         };
@@ -119,7 +119,7 @@ export async function authenticateAdmin(
       user: {
         id: "env-admin",
         username: envUser,
-        name: "SakSuuu Administrator",
+        name: "Riel Topup Administrator",
         role: "Super Admin",
       },
     };
@@ -153,7 +153,7 @@ export async function createAdminAccount(data: {
   const created = await Admin.create({
     username: cleanUser,
     passwordHash,
-    name: data.name?.trim() || "SakSuuu Administrator",
+    name: data.name?.trim() || "Riel Topup Administrator",
     role: data.role || "super_admin",
     isActive: true,
   });

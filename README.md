@@ -1,4 +1,4 @@
-﻿# SakSuuu Top-Up
+# Riel Topup
 
 Next.js 16 storefront and admin dashboard for game top-ups, using MongoDB,
 Vizo, G2Bulk, AnajakPay, and Vercel Blob.

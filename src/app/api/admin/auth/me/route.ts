@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
     authenticated: true,
     user: {
       username: session.username,
-      name: session.name || "SakSuuu Administrator",
+      name: session.name || "Riel Topup Administrator",
       role: session.role || "Super Admin",
     },
   });

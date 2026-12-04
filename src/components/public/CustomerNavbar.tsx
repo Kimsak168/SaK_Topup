@@ -318,7 +318,7 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
                   <Image src={resolvedLogoUrl || "/images/riel-topup-logo.png"} alt="Riel Topup" width={48} height={48} sizes="48px" quality={100} />
                 </span>
                 <span aria-hidden="true" className={styles.drawerWordmark}>
-                  <span>Real</span> <strong>Topup</strong>
+                  <span>Riel</span> <strong>Topup</strong>
                 </span>
               </Link>
               <button

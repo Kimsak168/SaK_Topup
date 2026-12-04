@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { ProductMiniShop } from "@/components/public/ProductMiniShop";
 import { loadLarastockShopProducts, TELEGRAM_BOT_URL } from "@/lib/productStorefront";
@@ -7,7 +8,32 @@ export const metadata = {
   description: "Shop live digital products and vouchers from Riel Topup.",
 };
 
-export default async function ProductsPage() {
+function ProductsLoading() {
+  return (
+    <main className="storefront-container storefront-catalogue-page">
+      <div className="storefront-page-heading">
+        <p className="storefront-eyebrow">RIEL TOPUP DIGITAL SHOP</p>
+        <h1>Digital products</h1>
+        <p>Browse vouchers and digital goods from Riel Topup.</p>
+      </div>
+      <div role="status" aria-label="Loading digital products" className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} aria-hidden="true" className="h-56 rounded-2xl border border-border bg-card motion-safe:animate-pulse" />
+        ))}
+      </div>
+    </main>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense fallback={<ProductsLoading />}>
+      <ProductsContent />
+    </Suspense>
+  );
+}
+
+async function ProductsContent() {
   await connection();
   const shop = await loadLarastockShopProducts().catch((error) => {
     console.error("[Products] Could not load the live catalogue:", error instanceof Error ? error.message : "Unknown error");

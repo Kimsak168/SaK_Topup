@@ -165,7 +165,7 @@ export async function POST(req: NextRequest) {
     const storeUrl =
       rawAppUrl.startsWith("https://") && !rawAppUrl.includes(".vercel.app")
         ? rawAppUrl.replace(/\/+$/, "")
-        : "https://www.asuratopup.store";
+        : "https://www.rieltopup.store";
     const configuredWebhookUrl = process.env.TELEGRAM_WEBHOOK_URL?.trim();
     if (configuredWebhookUrl && !configuredWebhookUrl.startsWith("https://")) {
       return NextResponse.json(

@@ -9,7 +9,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/admin/", "/api/"],
       },
     ],
-    sitemap: "https://www.asuratopup.store/sitemap.xml",
+    sitemap: "https://www.rieltopup.store/sitemap.xml",
   };
 }
 

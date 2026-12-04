@@ -30,7 +30,7 @@ const kantumruyPro = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.asuratopup.store"),
+  metadataBase: new URL("https://www.rieltopup.store"),
   title: {
     default: "Riel Topup",
     template: "%s | Riel Topup",

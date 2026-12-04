@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { cleanProductDescription } from "@/lib/productDescription";
 import { fetchLarastockProducts, formatStock, isProductInStock, productDisplayName, productPrice } from "@/lib/larastock";
@@ -11,7 +12,36 @@ export const metadata = {
   description: "Browse available game top-up packages and continue to secure checkout.",
 };
 
-export default async function TopupsPage({
+function TopupsLoading() {
+  return (
+    <main className="storefront-container storefront-catalogue-page">
+      <div className="storefront-page-heading">
+        <p className="storefront-eyebrow">Live game catalogue</p>
+        <h1>Game top-up packages</h1>
+        <p>Choose a package to continue to the game page and complete checkout.</p>
+      </div>
+      <div role="status" aria-label="Loading top-up packages" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: PAGE_SIZE }, (_, index) => (
+          <div key={index} aria-hidden="true" className="h-24 rounded-xl border border-border bg-card motion-safe:animate-pulse" />
+        ))}
+      </div>
+    </main>
+  );
+}
+
+export default function TopupsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  return (
+    <Suspense fallback={<TopupsLoading />}>
+      <TopupsContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function TopupsContent({
   searchParams,
 }: {
   searchParams: Promise<{ page?: string }>;

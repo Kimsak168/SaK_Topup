@@ -29,7 +29,7 @@ const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
 const STORE_URL =
   rawAppUrl.startsWith("https://") && !rawAppUrl.includes(".vercel.app")
     ? rawAppUrl.replace(/\/+$/, "")
-    : "https://www.asuratopup.store";
+    : "https://www.rieltopup.store";
 
 const SUPPORT_URL =
   process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT || "https://t.me/Asuratopupstore";

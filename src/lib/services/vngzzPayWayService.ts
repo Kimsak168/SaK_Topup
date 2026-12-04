@@ -238,7 +238,7 @@ export async function generateVngZz2Qr(params: GenerateQrParams): Promise<Genera
     const storeUrl =
       rawAppUrl.startsWith("https://") && !rawAppUrl.includes(".vercel.app")
         ? rawAppUrl.replace(/\/+$/, "")
-        : "https://www.asuratopup.store";
+        : "https://www.rieltopup.store";
     const webhookUrl = `${storeUrl}/api/webhooks/khqrpay`;
 
     const res = await generateKhqrPayQr({
@@ -281,7 +281,7 @@ export async function generateVngZz2Qr(params: GenerateQrParams): Promise<Genera
     idempotency_key: idempotencyKey,
     metadata: {
       orderNumber: params.orderNumber,
-      platform: "SakSuuu TopUp",
+      platform: "Riel Topup",
       ...(params.metadata || {}),
     },
   };

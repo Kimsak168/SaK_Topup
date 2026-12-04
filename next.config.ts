@@ -37,13 +37,19 @@ const nextConfig: NextConfig = {
       {
         source: "/:path((?!api/|_next/).*)",
         has: [{ type: "host", value: "saksuuu-topup.vercel.app" }],
-        destination: "https://www.asuratopup.store/:path",
+        destination: "https://www.rieltopup.store/:path",
         permanent: true,
       },
       {
         source: "/:path((?!api/|_next/).*)",
         has: [{ type: "host", value: "asuratopup.vercel.app" }],
-        destination: "https://www.asuratopup.store/:path",
+        destination: "https://www.rieltopup.store/:path",
+        permanent: true,
+      },
+      {
+        source: "/:path((?!api/|_next/).*)",
+        has: [{ type: "host", value: "www.asuratopup.store" }],
+        destination: "https://www.rieltopup.store/:path",
         permanent: true,
       },
     ];
