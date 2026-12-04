@@ -16,9 +16,9 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Asura Store",
+    absolute: "Riel Topup",
   },
-  description: "Asura Store — Game top-up and social media services for Cambodia.",
+  description: "Riel Topup — Game top-up and social media services for Cambodia.",
 };
 
 async function HomeBanners() {

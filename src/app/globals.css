@@ -427,7 +427,7 @@
 }
 
 .gradient-text-saksuuu {
-  background: linear-gradient(135deg, #DB2777 0%, #BE185D 30%, #F9A8D4 70%, #FFF1F8 100%);
+  background: linear-gradient(135deg, #FFF4B0 0%, #FDE047 30%, #FBBF24 70%, #D97706 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -658,4 +658,31 @@ html:has(.admin-theme) {
 
 @media (prefers-reduced-motion: reduce) {
   .product-card-enter { animation: none; }
+}
+
+/* Keep pink brand text readable in the new gold storefront palette. */
+:root :is(
+  [class*="text-pink-"]:not(svg), [class*="text-fuchsia-"]:not(svg),
+  [class~="text-primary"]:not(svg), [class~="text-accent-foreground"]:not(svg),
+  [class~="text-[#EC4899]"]:not(svg), [class~="text-[#DB2777]"]:not(svg),
+  [class~="text-[#BE185D]"]:not(svg), [class~="text-[#9D174D]"]:not(svg),
+  [class~="text-[#F472B6]"]:not(svg), [class~="text-[#FF6EC4]"]:not(svg),
+  [class~="text-[#F9A8D4]"]:not(svg), [class~="text-[#E9439C]"]:not(svg),
+  [class~="text-[#A94776]"]:not(svg), [class~="text-[#B54779]"]:not(svg)
+) {
+  color: #FDE047 !important;
+  -webkit-text-fill-color: #FDE047 !important;
+}
+
+.admin-shell-light :is(
+  [class*="text-pink-"]:not(svg), [class*="text-fuchsia-"]:not(svg),
+  [class~="text-primary"]:not(svg), [class~="text-accent-foreground"]:not(svg),
+  [class~="text-[#EC4899]"]:not(svg), [class~="text-[#DB2777]"]:not(svg),
+  [class~="text-[#BE185D]"]:not(svg), [class~="text-[#9D174D]"]:not(svg),
+  [class~="text-[#F472B6]"]:not(svg), [class~="text-[#FF6EC4]"]:not(svg),
+  [class~="text-[#F9A8D4]"]:not(svg), [class~="text-[#E9439C]"]:not(svg),
+  [class~="text-[#A94776]"]:not(svg), [class~="text-[#B54779]"]:not(svg)
+) {
+  color: #A16207 !important;
+  -webkit-text-fill-color: #A16207 !important;
 }

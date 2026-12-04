@@ -167,12 +167,12 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
   border: 1px solid rgb(249 168 212 / .2);
   border-radius: 12px;
   background: rgb(192 38 112 / .16);
-  color: #F9A8D4;
+  color: #FDE047;
 }
 
 .featureIcon svg { width: 17px; height: 17px; }
-.featureIcon[data-tone="green"] { border-color: rgb(249 168 212 / .24); background: rgb(192 38 112 / .13); color: #F9A8D4; }
-.featureIcon[data-tone="teal"], .featureIcon[data-tone="cyan"] { border-color: rgb(249 168 212 / .24); background: rgb(192 38 112 / .13); color: #F9A8D4; }
+.featureIcon[data-tone="green"] { border-color: rgb(249 168 212 / .24); background: rgb(192 38 112 / .13); color: #FDE047; }
+.featureIcon[data-tone="teal"], .featureIcon[data-tone="cyan"] { border-color: rgb(249 168 212 / .24); background: rgb(192 38 112 / .13); color: #FDE047; }
 .featureCard strong, .featureCard small { display: block; }
 .featureCard strong { color: #f5efff; font-size: 12px; font-weight: 750; }
 .featureCard small { margin-top: 4px; color: #a89cb8; font-size: 11px; }
@@ -244,7 +244,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
   box-shadow: 0 0 0 1px rgb(249 168 212 / .12), 0 8px 24px rgb(192 38 112 / .12);
 }
 
-.page .orderPanel button[aria-pressed="true"] svg { color: #F9A8D4; }
+.page .orderPanel button[aria-pressed="true"] svg { color: #FDE047; }
 
 .serviceOption {
   width: 100%;
@@ -320,8 +320,8 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
 .categoryBadge { color: #d1d5db; }
 .detailBadge svg { width: 11px; height: 11px; flex: none; }
 .detailBadge[data-kind="delivery"] { border-color: rgb(34 211 238 / 0.2); background: rgb(34 211 238 / 0.08); color: #a5f3fc; }
-.detailBadge[data-kind="refill"] { border-color: rgb(249 168 212 / .22); background: rgb(192 38 112 / .08); color: #F9A8D4; }
-.detailBadge[data-kind="non-drop"] { border-color: rgb(249 168 212 / .2); background: rgb(192 38 112 / .08); color: #F9A8D4; }
+.detailBadge[data-kind="refill"] { border-color: rgb(249 168 212 / .22); background: rgb(192 38 112 / .08); color: #FDE047; }
+.detailBadge[data-kind="non-drop"] { border-color: rgb(249 168 212 / .2); background: rgb(192 38 112 / .08); color: #FDE047; }
 .detailBadge[data-kind="muted"] { color: #a8b2c1; }
 
 .pagination {
@@ -348,7 +348,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
   border: 1px solid rgb(249 168 212 / .2);
   border-radius: 10px;
   background: rgb(192 38 112 / .08);
-  color: #F9A8D4;
+  color: #FDE047;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
@@ -468,7 +468,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
 .page .featureIcon[data-tone="cyan"] {
   border-color: var(--storefront-border, #F0C6DA);
   background: var(--storefront-soft, #FDF2F8);
-  color: var(--storefront-primary, #B54779);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .page .platformTab[aria-pressed="true"],
@@ -491,7 +491,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
   background: color-mix(in srgb, var(--storefront-primary, #E9439C) 12%, var(--storefront-card, #FFFFFF));
   box-shadow: 0 2px 8px rgb(105 64 91 / .07);
 }
-.page .orderPanel button[aria-pressed="true"] svg { color: var(--storefront-primary, #B54779); }
+.page .orderPanel button[aria-pressed="true"] svg { color: var(--storefront-text-accent, #fde047); }
 
 .page .catalogPanel :is(input, select),
 .page .orderPanel :is(input, select) {
@@ -554,7 +554,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) */
 .page .paginationControls button {
   border-color: var(--storefront-border, #F0C6DA);
   background: var(--storefront-soft, #FDF2F8);
-  color: var(--storefront-primary, #B54779);
+  color: var(--storefront-text-accent, #fde047);
 }
 .page .paginationControls button:hover:not(:disabled) { background: color-mix(in srgb, var(--storefront-primary, #DB2777) 18%, var(--storefront-card, #1A0B14)); }
 .page .skeletonCard {

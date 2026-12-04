@@ -71,8 +71,8 @@ function LoginForm() {
         <div className="text-center mb-7 flex flex-col items-center">
           <div className="mb-3 flex items-center justify-center">
             <Image
-              src="/images/asura-store-logo.webp"
-              alt="Asura Store Logo"
+              src="/images/riel-topup-logo.png"
+              alt="Riel Topup Logo"
               width={56}
               height={56}
               preload

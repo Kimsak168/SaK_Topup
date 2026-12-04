@@ -230,7 +230,7 @@ export async function testTelegramConnection(
       return {
         ok: false,
         bot: botInfo,
-        error: `Bot cannot access admin chat (${chatId}): ${desc || `HTTP ${chatRes.status}`}. Make sure the bot is added to the Asura Store group as a member or administrator.`,
+        error: `Bot cannot access admin chat (${chatId}): ${desc || `HTTP ${chatRes.status}`}. Make sure the bot is added to the Riel Topup group as a member or administrator.`,
       };
     }
   } catch (err) {
@@ -299,7 +299,7 @@ export async function sendTelegramTestMessage(
   const testLines = [
     `CONNECTION TEST`,
     `━━━━━━━━━━━━━━━━━━`,
-    `Store: SakSuuu Game Top-Up`,
+    `Store: Riel Topup`,
     `Order ID: <code>ASURA-TEST-000000</code>`,
     `IGN: <code>Admin Tester</code>`,
     `Game: Free Fire`,

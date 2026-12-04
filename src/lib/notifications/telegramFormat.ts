@@ -143,7 +143,7 @@ export function createTelegramNotificationEvent(params: {
         : (typeof order.amount === "number" && typeof order.buyingPrice === "number"
           ? Math.max(0, Number((order.amount - order.buyingPrice).toFixed(2)))
           : undefined),
-      storeName: text(order.storeName, "SakSuuu Game Top-Up", 120),
+      storeName: text(order.storeName, "Riel Topup", 120),
       paymentMethod: text(order.paymentMethod, "ABA PayWay V2", 80),
       paymentGateway: text(order.paymentGateway, "", 80),
       supplier: text(order.supplier, "", 80),
@@ -202,7 +202,7 @@ export function formatTelegramNotificationMessage(event: Pick<TelegramNotificati
   else if (kind === "PAYMENT" && status === "FAILED") statusDetail = "PAYMENT FAILED";
   else if (kind === "PAYMENT" && status === "EXPIRED") statusDetail = "PAYMENT EXPIRED";
 
-  const storeName = payload.storeName || "SakSuuu Game Top-Up";
+  const storeName = payload.storeName || "Riel Topup";
 
   const lines: string[] = [
     titleBadge,

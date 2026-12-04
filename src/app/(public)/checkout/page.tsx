@@ -130,7 +130,7 @@ function CheckoutContent() {
         currency: "USD",
         packageName,
         gameName: game,
-        merchantName: "Asura Store",
+        merchantName: "Riel Topup",
         isLoading: true,
         qrString: null,
         qrImage: null,
@@ -179,7 +179,7 @@ function CheckoutContent() {
         currency: data.currency || "USD",
         packageName,
         gameName: game,
-        merchantName: "Asura Store",
+        merchantName: "Riel Topup",
         qrString: data.qrString,
         qrImage: data.qrImage,
         qrPngUrl: data.qrPngUrl,
@@ -399,8 +399,8 @@ function CheckoutContent() {
             <div className="flex items-center justify-center gap-2.5 pb-2 border-b border-emerald-100/60">
               <div className="relative size-10 overflow-hidden rounded-xl border border-pink-200/60 bg-[#FDF2F8] shadow-2xs">
                 <Image
-                  src="/images/asura-store-logo.webp"
-                  alt="Asura Store"
+                  src="/images/riel-topup-logo.png"
+                  alt="Riel Topup"
                   width={40}
                   height={40}
                   quality={90}
@@ -409,7 +409,7 @@ function CheckoutContent() {
               </div>
               <div className="text-left">
                 <span className="block text-sm font-black text-[#172033] tracking-tight">
-                  Asura Store
+                  Riel Topup
                 </span>
                 <span className="block text-[10px] font-semibold text-[#64748B] tracking-wider uppercase">
                   Official Top-Up Receipt
@@ -433,13 +433,13 @@ function CheckoutContent() {
                 <span className="text-[#64748B] font-sans">Store:</span>
                 <span className="text-[#172033] font-sans font-bold flex items-center gap-1.5">
                   <Image
-                    src="/images/asura-store-logo.webp"
+                    src="/images/riel-topup-logo.png"
                     alt=""
                     width={16}
                     height={16}
                     className="size-4 rounded-sm object-contain"
                   />
-                  Asura Store
+                  Riel Topup
                 </span>
               </div>
 

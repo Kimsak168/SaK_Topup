@@ -433,8 +433,8 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               aria-label="Admin Dashboard"
             >
               <Image
-                src="/images/asura-store-logo.webp"
-                alt="Asura Store Admin Logo"
+                src="/images/riel-topup-logo.png"
+                alt="Riel Topup Admin Logo"
                 width={30}
                 height={30}
                 preload
@@ -442,7 +442,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               />
               {!collapsed && (
                 <div className="min-w-0 leading-tight">
-                  <strong className="block truncate text-sm font-bold tracking-tight text-[#F8FAFC]">Asura Store</strong>
+                  <strong className="block truncate text-sm font-bold tracking-tight text-[#F8FAFC]">Riel Topup</strong>
                   <p className="text-[11px] font-medium text-[#64748B]">Store management</p>
                 </div>
               )}
@@ -692,14 +692,14 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
             <div className="h-[58px] shrink-0 px-4 flex items-center justify-between border-b border-[#243047]">
               <div className="flex items-center gap-2.5">
                 <Image
-                  src="/images/asura-store-logo.webp"
-                  alt="Asura Store Admin Logo"
+                  src="/images/riel-topup-logo.png"
+                  alt="Riel Topup Admin Logo"
                   width={28}
                   height={28}
                   className="h-7 w-7 shrink-0 object-contain"
                 />
                 <div>
-                  <strong className="block text-sm font-bold text-[#F8FAFC]">Asura Store</strong>
+                  <strong className="block text-sm font-bold text-[#F8FAFC]">Riel Topup</strong>
                   <span className="text-[11px] font-medium text-[#64748B]">Admin workspace</span>
                 </div>
               </div>

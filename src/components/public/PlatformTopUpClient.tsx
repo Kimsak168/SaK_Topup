@@ -359,7 +359,7 @@ export function PlatformTopUpClient({
     guideText: "Copy and paste the full public URL from your browser or app.",
   };
 
-  const coverImage = PLATFORM_IMAGES[normPlatform] || "/images/logo.webp";
+  const coverImage = PLATFORM_IMAGES[normPlatform] || "/images/riel-topup-logo.png";
 
   // Pre-parse & smart-sort services so Followers -> Likes -> Views -> Shares -> Comments appear first
   const enrichedServices = useMemo(() => {
@@ -634,7 +634,7 @@ export function PlatformTopUpClient({
           packageName: `${selectedParsed?.cleanTitle || selectedService.name} (${quantity.toLocaleString()} units)`,
           gameName: `${platformName} Services`,
           paymentStatus: data.paymentStatus,
-          merchantName: "Asura Store",
+          merchantName: "Riel Topup",
           qrString: data.qrData.qrString,
           qrImage: data.qrData.qrImage,
           qrPngUrl: data.qrData.qrPngUrl,

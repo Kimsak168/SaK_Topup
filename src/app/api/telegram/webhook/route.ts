@@ -930,7 +930,7 @@ export async function POST(req: NextRequest) {
         await sendMsg(
           channelPost.chat.id,
           [
-            `🌸 <b>Asura Store Top-Up</b>`,
+            `🌸 <b>Riel Topup Top-Up</b>`,
             "",
             `🎮 Game Top-Up · 🛍️ Products`,
             `💡 24/7 — ABA KHQR payment`,
@@ -980,7 +980,7 @@ export async function POST(req: NextRequest) {
       await sendMsg(
         chatId,
         [
-          `🌸 <b>Asura Store</b>`,
+          `🌸 <b>Riel Topup</b>`,
           `សួស្តី <b>${firstName}</b>! 👋`,
           "",
           `🎮 ទិញពេជ្រហ្គេម · 🛍️ Products`,
@@ -1139,7 +1139,7 @@ export async function POST(req: NextRequest) {
     await sendMsg(
       chatId,
       [
-        `🌸 <b>Asura Store</b>`,
+        `🌸 <b>Riel Topup</b>`,
         "",
         `Use the menu below, or send your Order ID to track it.`,
       ].join("\n"),

@@ -294,7 +294,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
 
         const orderNumber = data.orderNumber;
         const khrAmount = Math.round((packageToPurchase.sellingPrice || 0) * 4100).toLocaleString();
-        const tgMessage = `🛒 TOP-UP ORDER - ROBLOX SEND\n━━━━━━━━━━━━━━━━━━\nStore: ASURA Store\nOrder ID: ${orderNumber}\nGame: Roblox (Robux Send)\nRoblox Username: ${userId.trim()}\nPackage: ${packageToPurchase.name}\nPrice: $${(packageToPurchase.sellingPrice || 0).toFixed(2)} USD (≈ ${khrAmount} KHR)\nPayment: ABA / Wing / Bakong\n━━━━━━━━━━━━━━━━━━\nHello admin! I want to top up Robux Send for this account.`;
+        const tgMessage = `🛒 TOP-UP ORDER - ROBLOX SEND\n━━━━━━━━━━━━━━━━━━\nStore: Riel Topup\nOrder ID: ${orderNumber}\nGame: Roblox (Robux Send)\nRoblox Username: ${userId.trim()}\nPackage: ${packageToPurchase.name}\nPrice: $${(packageToPurchase.sellingPrice || 0).toFixed(2)} USD (≈ ${khrAmount} KHR)\nPayment: ABA / Wing / Bakong\n━━━━━━━━━━━━━━━━━━\nHello admin! I want to top up Robux Send for this account.`;
 
         const tgBase = process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT || "https://t.me/Asuratopupstore";
         const tgUrl = `${tgBase}${tgBase.includes("?") ? "&" : "?"}text=${encodeURIComponent(tgMessage)}`;
@@ -328,7 +328,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       currency: "USD",
       packageName: packageToPurchase.name,
       gameName: game.name,
-      merchantName: "Asura Store",
+      merchantName: "Riel Topup",
       isLoading: true,
       qrString: null,
       qrImage: null,
@@ -384,7 +384,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
         currency: data.currency || "USD",
         packageName: packageToPurchase.name,
         gameName: game.name,
-        merchantName: "Asura Store",
+        merchantName: "Riel Topup",
         qrString: data.qrString,
         qrImage: data.qrImage,
         qrPngUrl: data.qrPngUrl,
@@ -869,8 +869,8 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
             <div className="flex items-center justify-center gap-2.5 pb-2 border-b border-emerald-100/60">
               <div className="relative size-10 overflow-hidden rounded-xl border border-pink-200/60 bg-[#FDF2F8] shadow-2xs">
                 <Image
-                  src="/images/asura-store-logo.webp"
-                  alt="Asura Store"
+                  src="/images/riel-topup-logo.png"
+                  alt="Riel Topup"
                   width={40}
                   height={40}
                   quality={90}
@@ -879,7 +879,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               </div>
               <div className="text-left">
                 <span className="block text-sm font-black text-[#172033] tracking-tight">
-                  Asura Store
+                  Riel Topup
                 </span>
                 <span className="block text-[10px] font-semibold text-[#64748B] tracking-wider uppercase">
                   Official Top-Up Receipt
@@ -907,13 +907,13 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                 <span className="text-[#64748B] font-sans">Store:</span>
                 <span className="text-[#172033] font-sans font-bold flex items-center gap-1.5">
                   <Image
-                    src="/images/asura-store-logo.webp"
+                    src="/images/riel-topup-logo.png"
                     alt=""
                     width={16}
                     height={16}
                     className="size-4 rounded-sm object-contain"
                   />
-                  Asura Store
+                  Riel Topup
                 </span>
               </div>
 

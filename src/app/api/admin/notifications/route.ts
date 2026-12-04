@@ -192,7 +192,7 @@ export async function POST(req: NextRequest) {
         fetch(`${base}/setMyName`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: "SakSuuu Store" }),
+          body: JSON.stringify({ name: "Riel Topup" }),
         }).then((r) => r.json()),
         fetch(`${base}/setMyDescription`, {
           method: "POST",
@@ -204,7 +204,7 @@ export async function POST(req: NextRequest) {
         fetch(`${base}/setMyShortDescription`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ short_description: "Game top-ups and digital products from SakSuuu Store." }),
+          body: JSON.stringify({ short_description: "Game top-ups and digital products from Riel Topup." }),
         }).then((r) => r.json()),
         fetch(`${base}/setMyCommands`, {
           method: "POST",
@@ -213,7 +213,7 @@ export async function POST(req: NextRequest) {
             scope: { type: "all_private_chats" },
             commands: [
               { command: "product", description: "Browse products" },
-              { command: "start", description: "🛍️ បើកហាងទិញពេជ្រហ្គេម (Open Asura Store)" },
+              { command: "start", description: "🛍️ បើកហាងទិញពេជ្រហ្គេម (Open Riel Topup)" },
               { command: "shop", description: "💎 ទិញពេជ្រហ្គេម & សេវាកម្ម (Launch Mini App)" },
               { command: "track", description: "📦 ឆែកមើលស្ថានភាព Order (e.g. /track ASURA-xxx)" },
               { command: "support", description: "💬 ទាក់ទងផ្នែកជំនួយ (Contact Support)" },

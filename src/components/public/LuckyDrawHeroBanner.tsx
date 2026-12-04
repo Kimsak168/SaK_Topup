@@ -51,7 +51,7 @@ export function LuckyDrawHeroBanner({ onSpinClick }: LuckyDrawHeroBannerProps) {
           <div className="flex flex-wrap items-center gap-2">
             <span className={styles.badgeGold}>
               <Gift className="size-3.5 text-amber-300" />
-              <span>🎁 ASURA LUCKY DRAW</span>
+              <span>🎁 RIEL TOPUP LUCKY DRAW</span>
             </span>
             <span className={styles.badgeWaterFest}>
               <span>❄️</span>
@@ -150,7 +150,7 @@ export function LuckyDrawHeroBanner({ onSpinClick }: LuckyDrawHeroBannerProps) {
               </span>
               <div className="min-w-0">
                 <div className={styles.rewardCardTitle}>Pass Vouchers</div>
-                <div className={styles.rewardCardMeta} style={{ color: "#F472B6" }}>
+                <div className={styles.rewardCardMeta} style={{ color: "#FDE047" }}>
                   Up to $0.50 OFF
                 </div>
               </div>

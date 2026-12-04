@@ -23,19 +23,19 @@ export async function generateMetadata({ params }: GamePageProps): Promise<Metad
 
     if (result?.shouldRedirect || !result || !result.game) {
       return {
-        title: "Game Top-Up — Asura Store",
+        title: "Game Top-Up — Riel Topup",
       };
     }
 
     const { game } = result;
 
     return {
-      title: `Top Up ${game.name} — Asura Store`,
+      title: `Top Up ${game.name} — Riel Topup`,
       description: `Recharge ${game.name} ${game.currencyName} instantly. Official direct API delivery with 24/7 automation.`,
     };
   } catch {
     return {
-      title: "Game Top-Up — Asura Store",
+      title: "Game Top-Up — Riel Topup",
     };
   }
 }

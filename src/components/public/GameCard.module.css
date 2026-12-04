@@ -65,12 +65,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .card:hover .title {
-    color: #ff6ec4 !important;
+    color: #FDE047 !important;
   }
 }
 
 .comingSoon {
-  color: #f472b6 !important;
+  color: #FDE047 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

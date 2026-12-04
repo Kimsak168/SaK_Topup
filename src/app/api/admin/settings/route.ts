@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const DEFAULT_SETTINGS = {
   key: "general",
-  siteName: "Asura Store",
+  siteName: "Riel Topup",
   siteTagline: "Official Direct Game Recharge & 24/7 Fast Delivery",
   logoUrl: "",
   telegramSupport: "https://t.me/Asuratopupstore",
@@ -17,7 +17,7 @@ const DEFAULT_SETTINGS = {
   currencyRateKHR: 4100,
   maintenanceMode: false,
   announcement:
-    "Welcome to Asura Store! Direct wholesale supplier pricing for Free Fire, PUBG Mobile & Mobile Legends.",
+    "Welcome to Riel Topup! Direct wholesale supplier pricing for Free Fire, PUBG Mobile & Mobile Legends.",
   enabledGateways: ["khqr", "aba", "wing", "binance"],
 };
 
@@ -34,7 +34,12 @@ export async function GET(req: NextRequest) {
     await connectDB();
     const setting = await Setting.findOne({ key: "general" }).lean().catch(() => null);
     const settings = setting
-      ? { ...setting, defaultMarginPercent: normalizeDefaultMargin(setting.defaultMarginPercent) }
+      ? {
+          ...setting,
+          siteName: setting.siteName === "Asura Store" ? DEFAULT_SETTINGS.siteName : setting.siteName,
+          announcement: setting.announcement?.replaceAll("Asura Store", DEFAULT_SETTINGS.siteName),
+          defaultMarginPercent: normalizeDefaultMargin(setting.defaultMarginPercent),
+        }
       : DEFAULT_SETTINGS;
 
     return NextResponse.json({

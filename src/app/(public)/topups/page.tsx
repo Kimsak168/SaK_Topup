@@ -7,7 +7,7 @@ import { getClientGames, getNormalizedPackages } from "@/lib/services/gameServic
 const PAGE_SIZE = 24;
 
 export const metadata = {
-  title: "Game Top-Up Packages | Asura Store",
+  title: "Game Top-Up Packages | Riel Topup",
   description: "Browse available game top-up packages and continue to secure checkout.",
 };
 
@@ -94,7 +94,7 @@ export default async function TopupsPage({
         <section className="mt-10" aria-labelledby="digital-products-heading">
           <div className="storefront-catalogue-heading">
             <div>
-              <p className="storefront-eyebrow">More from Asura Store</p>
+              <p className="storefront-eyebrow">More from Riel Topup</p>
               <h2 id="digital-products-heading">Digital products</h2>
               <p>Browse vouchers and other products, then complete your order in Telegram.</p>
             </div>
@@ -117,7 +117,7 @@ export default async function TopupsPage({
                     </span>
                   </div>
                   <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-muted-foreground">
-                    {cleanProductDescription(product.desc_en || product.desc_ar || "") || "Digital product from Asura Store."}
+                    {cleanProductDescription(product.desc_en || product.desc_ar || "") || "Digital product from Riel Topup."}
                   </p>
                   <div className="mt-auto pt-5">
                     <div className="mb-3 flex items-end justify-between gap-2">

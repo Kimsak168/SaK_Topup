@@ -93,7 +93,7 @@ export function LuckyDrawModal() {
               <button
                 type="button"
                 onClick={handleResetOrder}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#F0C6DA] bg-white/95 px-3.5 py-1.5 text-[11px] font-bold text-[#BE185D] hover:bg-[#FCF0F5] shadow-xs cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#F0C6DA] bg-white/95 px-3.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-[#FCF0F5] shadow-xs cursor-pointer transition-colors"
               >
                 <span>Change Order Number</span>
               </button>
@@ -101,8 +101,8 @@ export function LuckyDrawModal() {
           ) : (
             <div className="rounded-2xl border border-[#F0C6DA] bg-white/95 backdrop-blur-md p-3 shadow-md space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-[#BE185D] flex items-center gap-1">
-                  <Trophy className="size-3.5 text-[#DB2777]" />
+                <span className="text-[11px] font-black text-amber-800 flex items-center gap-1">
+                  <Trophy className="size-3.5 text-amber-700" />
                   <span>Enter Paid Order Number</span>
                 </span>
                 <span className="text-[10px] text-[#705B68] font-bold uppercase tracking-wider">
@@ -133,7 +133,7 @@ export function LuckyDrawModal() {
                 <Link
                   href="/"
                   onClick={() => setIsOpen(false)}
-                  className="text-[#BE185D] font-bold hover:underline inline-flex items-center gap-0.5"
+                  className="text-amber-800 font-bold hover:underline inline-flex items-center gap-0.5"
                 >
                   <span>Top Up Games</span>
                   <ArrowRight className="size-3" />

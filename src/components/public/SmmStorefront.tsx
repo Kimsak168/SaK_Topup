@@ -491,7 +491,7 @@ export default function SmmStorefront({ homeLayout = false, initialData }: SmmSt
           packageName: `${selectedService.name} (${quantity.toLocaleString()} units)`,
           gameName: selectedService.category,
           paymentStatus: data.paymentStatus,
-          merchantName: "Asura Store",
+          merchantName: "Riel Topup",
           qrString: data.qrData.qrString,
           qrImage: data.qrData.qrImage,
           qrPngUrl: data.qrData.qrPngUrl,

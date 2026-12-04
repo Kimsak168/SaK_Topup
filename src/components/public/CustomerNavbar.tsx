@@ -58,7 +58,7 @@ const drawerSocialLinks = [
   },
 ].filter((link): link is typeof link & { href: string } => Boolean(link.href));
 
-const FULL_BRAND_TEXT = "Asura Store";
+const FULL_BRAND_TEXT = "Riel Topup";
 
 export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
   const pathname = usePathname();
@@ -71,7 +71,7 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const drawerTriggerRef = useRef<HTMLButtonElement>(null);
 
-  // Continuous looping writing (typewriter) animation for "Asura Store"
+  // Continuous looping writing (typewriter) animation for "Riel Topup"
   useEffect(() => {
     let timer: NodeJS.Timeout;
 
@@ -221,11 +221,11 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
       <a href="#main-content" className="skip-link">Skip to content</a>
       <div className={styles.shell}>
         <SpiderWebSvg className="pointer-events-none absolute top-0 right-0 size-16 sm:size-24 text-sky-400/25 z-0" />
-        <Link href="/" aria-label="Asura Store Home" className={styles.brand}>
+        <Link href="/" aria-label="Riel Topup Home" className={styles.brand}>
           <span className="relative inline-flex items-center">
             <Image
-              src={resolvedLogoUrl || "/images/asura-store-logo.webp"}
-              alt="Asura Store"
+              src={resolvedLogoUrl || "/images/riel-topup-logo.png"}
+              alt="Riel Topup"
               width={64}
               height={64}
               sizes="64px"
@@ -313,12 +313,12 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
           >
             <div className={`${styles.drawerHeader} relative overflow-hidden`}>
               <SpiderWebSvg className="pointer-events-none absolute top-0 right-0 size-16 text-sky-400/25 z-0" />
-              <Link href="/" className={styles.drawerBrand} aria-label="Asura Store Home" onClick={closeDrawer}>
+              <Link href="/" className={styles.drawerBrand} aria-label="Riel Topup Home" onClick={closeDrawer}>
                 <span className="relative inline-flex items-center">
-                  <Image src={resolvedLogoUrl || "/images/asura-store-logo.webp"} alt="Asura Store" width={48} height={48} sizes="48px" quality={100} />
+                  <Image src={resolvedLogoUrl || "/images/riel-topup-logo.png"} alt="Riel Topup" width={48} height={48} sizes="48px" quality={100} />
                 </span>
                 <span aria-hidden="true" className={styles.drawerWordmark}>
-                  <span>Asura</span> <strong>Store</strong>
+                  <span>Real</span> <strong>Topup</strong>
                 </span>
               </Link>
               <button

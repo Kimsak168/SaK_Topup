@@ -25,7 +25,7 @@ const SettingSchema = new Schema<ISetting>(
     },
     siteName: {
       type: String,
-      default: "Asura Store",
+      default: "Riel Topup",
     },
     siteTagline: {
       type: String,
@@ -56,7 +56,7 @@ const SettingSchema = new Schema<ISetting>(
     },
     announcement: {
       type: String,
-      default: "Welcome to Asura Store! Direct supplier pricing for Free Fire, PUBG Mobile & Mobile Legends.",
+      default: "Welcome to Riel Topup! Direct supplier pricing for Free Fire, PUBG Mobile & Mobile Legends.",
     },
     enabledGateways: {
       type: [String],

@@ -131,7 +131,7 @@ export function PromotionalBanner({ banners }: PromotionalBannerProps) {
                     {/* Foreground Image: Smooth fade-in, quality 80 for fast mobile & desktop loading */}
                     <Image
                       src={banner.imageUrl}
-                      alt={banner.title || "SakSuuu Banner"}
+                      alt={banner.title || "Riel Topup Banner"}
                       fill
                       quality={80}
                       preload={isFirstSlide}

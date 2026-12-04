@@ -178,15 +178,15 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
           <div className="space-y-1">
             <div className="flex items-center gap-2 pb-1">
               <Image
-                src="/images/asura-store-logo.webp"
-                alt="Asura Store"
+                src="/images/riel-topup-logo.png"
+                alt="Riel Topup"
                 width={28}
                 height={28}
                 quality={90}
                 className="size-7 rounded-lg object-contain border border-pink-100 shadow-2xs"
               />
               <span className="text-xs font-black text-[#172033] tracking-tight">
-                Asura Store
+                Riel Topup
               </span>
               <span className="text-[10px] text-[#64748B]">| Official Receipt</span>
             </div>
@@ -306,13 +306,13 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
               <span className="text-[#64748B] font-sans">Store:</span>
               <span className="text-[#172033] font-sans font-bold flex items-center gap-1.5">
                 <Image
-                  src="/images/asura-store-logo.webp"
+                  src="/images/riel-topup-logo.png"
                   alt=""
                   width={16}
                   height={16}
                   className="size-4 rounded-sm object-contain"
                 />
-                Asura Store
+                Riel Topup
               </span>
             </div>
             <div className="flex justify-between">

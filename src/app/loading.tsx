@@ -7,7 +7,7 @@ export default function Loading() {
         <span className={styles.progressGlow} />
       </div>
 
-      <section className={styles.loadingCard} role="status" aria-live="polite" aria-label="កំពុងផ្ទុកហាង Asura Store">
+      <section className={styles.loadingCard} role="status" aria-live="polite" aria-label="កំពុងផ្ទុកហាង Riel Topup">
         <div className={styles.brand} aria-hidden="true">
           <span className={styles.brandIcon}>
             <i className={styles.petalTop} />
@@ -17,7 +17,7 @@ export default function Loading() {
             <i className={styles.brandCenter} />
           </span>
           <span className={styles.brandText}>
-            <span className={styles.brandName}>ASURA STORE</span>
+            <span className={styles.brandName}>RIEL TOPUP</span>
             <span className={styles.brandCaption}>GAME TOP-UP · DIGITAL GOODS</span>
           </span>
         </div>

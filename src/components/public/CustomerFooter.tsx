@@ -45,8 +45,8 @@ export function CustomerFooter() {
             <Link href="/" className="inline-flex items-center gap-2.5 rounded-lg">
               <span className="relative inline-flex shrink-0">
                 <Image
-                  src="/images/asura-store-logo.webp"
-                  alt="Asura Store"
+                  src="/images/riel-topup-logo.png"
+                  alt="Riel Topup"
                   width={44}
                   height={44}
                   sizes="44px"
@@ -57,7 +57,7 @@ export function CustomerFooter() {
               </span>
               <div>
                 <div className="flex items-center flex-wrap gap-2">
-                  <span className="block text-lg font-bold tracking-tight text-[#172033]">Asura Store</span>
+                  <span className="block text-lg font-bold tracking-tight text-[#172033]">Riel Topup</span>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-slate-200 align-middle">
                     <span className="size-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
                     <span>24/7</span>
@@ -72,7 +72,7 @@ export function CustomerFooter() {
           </div>
 
           <div>
-            <h2 className="storefront-footer-title storefront-footer-explore-title">Explore Asura Store</h2>
+            <h2 className="storefront-footer-title storefront-footer-explore-title">Explore Riel Topup</h2>
             <ul className="space-y-0.5">
               <li><Link href="/" className="storefront-footer-link">Home</Link></li>
               <li><Link href="/games" className="storefront-footer-link">Browse games</Link></li>
@@ -109,7 +109,7 @@ export function CustomerFooter() {
 
         <div className="storefront-footer-bottom flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <p>&copy; 2026 Asura Store. All rights reserved.</p>
+            <p>&copy; 2026 Riel Topup. All rights reserved.</p>
           </div>
           <span className="inline-flex items-center gap-2">
             <ShieldCheck aria-hidden="true" size={14} className="text-[#22C55E]" />

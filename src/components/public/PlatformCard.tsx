@@ -17,7 +17,7 @@ const PLATFORM_IMAGES: Record<string, string> = {
   facebook: "/images/platforms/facebook-icon.svg",
   instagram: "/images/platforms/instagram-icon.svg",
   youtube: "/images/platforms/youtube-icon.svg",
-  other: "/images/asura-store-logo.webp",
+  other: "/images/riel-topup-logo.png",
 };
 
 export const PlatformCard = memo(function PlatformCard({
@@ -26,7 +26,7 @@ export const PlatformCard = memo(function PlatformCard({
   platform: PlatformItem;
 }) {
   const normId = platform.id.toLowerCase();
-  const imgSrc = PLATFORM_IMAGES[normId] || platform.image || "/images/logo.webp";
+  const imgSrc = PLATFORM_IMAGES[normId] || platform.image || "/images/riel-topup-logo.png";
   const href = `/services/${normId}`;
 
   return (

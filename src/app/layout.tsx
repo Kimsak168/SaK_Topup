@@ -32,13 +32,13 @@ const kantumruyPro = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.asuratopup.store"),
   title: {
-    default: "Asura Store",
-    template: "%s | Asura Store",
+    default: "Riel Topup",
+    template: "%s | Riel Topup",
   },
   description:
     "Instant automated game top-up and social media services in Cambodia. Fast 24/7 delivery via KHQR.",
   keywords: [
-    "Asura Store",
+    "Riel Topup",
     "Game Top Up",
     "Free Fire Diamonds",
     "PUBG Mobile UC",
@@ -49,12 +49,9 @@ export const metadata: Metadata = {
     "Instant Gaming Recharge",
   ],
   icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/icon.png", type: "image/png", sizes: "512x512" },
-    ],
+    icon: [{ url: "/images/riel-topup-logo.png", type: "image/png" }],
     apple: [
-      { url: "/apple-icon.png", sizes: "180x180" },
+      { url: "/images/riel-topup-logo.png", sizes: "512x512" },
     ],
   },
 };

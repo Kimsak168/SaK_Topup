@@ -71,8 +71,8 @@
   white-space: nowrap;
   font-weight: 800;
   letter-spacing: -0.025em;
-  color: #FF6EC4;
-  background-image: linear-gradient(135deg, #FF6EC4 0%, #F472B6 50%, #C084FC 100%);
+  color: #FBBF24;
+  background-image: linear-gradient(135deg, #FFF4B0 0%, #FBBF24 48%, #D97706 100%);
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -81,12 +81,12 @@
 .caret {
   display: inline-block;
   margin-left: 1.5px;
-  color: #EC4899;
+  color: #FBBF24;
   font-weight: 300;
   font-size: 0.95em;
   animation: caret-blink 0.8s steps(2, start) infinite;
   user-select: none;
-  -webkit-text-fill-color: #EC4899;
+  -webkit-text-fill-color: #FBBF24;
 }
 
 .brandBadge {
@@ -163,7 +163,7 @@
 }
 
 .navLink:hover,
-.navLinkActive { color: var(--storefront-nav-active, #A94776); }
+.navLinkActive { color: #FDE047; }
 .navLink:hover { background: rgb(181 71 121 / .08); }
 .navLinkActive { font-weight: 650; }
 .navLinkActive::after { right: 6px; left: 6px; }
@@ -207,7 +207,7 @@
   color: #ffffff;
 }
 .searchButton:active,
-.menuButton:active { transform: scale(.92); color: var(--storefront-nav-active, #A94776); }
+.menuButton:active { transform: scale(.92); color: #FDE047; }
 .searchButton:focus-visible,
 .menuButton:focus-visible,
 .drawerClose:focus-visible,
@@ -288,7 +288,7 @@
   display: none;
   font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
-.drawerWordmark strong { color: var(--storefront-nav-active, #A94776); font-weight: inherit; }
+.drawerWordmark strong { color: #FBBF24; font-weight: inherit; }
 
 .drawerClose {
   display: flex;

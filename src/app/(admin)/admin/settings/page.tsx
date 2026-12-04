@@ -22,7 +22,7 @@ export default function AdminSettingsPage() {
   const [loadError, setLoadError] = useState("");
 
   const [form, setForm] = useState({
-    siteName: "Asura Store",
+    siteName: "Riel Topup",
     siteTagline: "Official Direct Game Recharge & 24/7 Fast Delivery",
     logoUrl: "",
     telegramSupport: "https://t.me/Asuratopupstore",
@@ -31,7 +31,7 @@ export default function AdminSettingsPage() {
     currencyRateKHR: 4100,
     maintenanceMode: false,
     announcement:
-      "Welcome to Asura Store! Direct wholesale supplier pricing for Free Fire, PUBG Mobile & Mobile Legends.",
+      "Welcome to Riel Topup! Direct wholesale supplier pricing for Free Fire, PUBG Mobile & Mobile Legends.",
     enabledGateways: ["khqr", "aba", "wing", "binance"],
   });
 

@@ -3,7 +3,7 @@ import { AdminDashboardShell } from "@/components/admin/AdminDashboardShell";
 import "./admin-dashboard.css";
 
 export const metadata = {
-  title: "Admin HQ — Asura Store",
+  title: "Admin HQ — Riel Topup",
   description:
     "Official Administrator Dashboard for game catalogue synchronization, supplier routing, orders, and pricing.",
 };

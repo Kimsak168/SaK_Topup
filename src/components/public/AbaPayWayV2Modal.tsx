@@ -296,7 +296,7 @@ function KhqrPaymentDialog({
     minimumFractionDigits: currency === "KHR" ? 0 : 2,
     maximumFractionDigits: currency === "KHR" ? 0 : 2,
   }).format(data.amount);
-  const merchantName = getKhqrMerchantName(data.qrString) || data.merchantName || "Asura Store";
+  const merchantName = getKhqrMerchantName(data.qrString) || data.merchantName || "Riel Topup";
   const formattedMinutes = Math.floor(timeLeft / 60);
   const formattedSeconds = String(timeLeft % 60).padStart(2, "0");
 

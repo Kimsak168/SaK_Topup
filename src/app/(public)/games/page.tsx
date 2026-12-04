@@ -4,7 +4,7 @@ import { Metadata } from "next";
 import { connection } from "next/server";
 
 export const metadata: Metadata = {
-  title: "Games Catalogue — Asura Store",
+  title: "Games Catalogue — Riel Topup",
   description:
     "Browse official game top-up catalogue. Recharge diamonds, UC, and in-game passes for Free Fire, PUBG Mobile, Mobile Legends, and more.",
 };

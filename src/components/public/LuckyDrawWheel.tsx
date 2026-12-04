@@ -436,13 +436,13 @@ export function LuckyDrawWheel({
               isSmall ? "text-[15px]" : "text-base sm:text-lg"
             }`}>
               <span className="truncate">{title || (orderNumber ? "Buyer Lucky Draw Reward" : "Buyer Lucky Draw")}</span>
-              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#FCE7F3] text-[#BE185D] border border-[#F9A8D4]/70 shrink-0">
+              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#FCE7F3] text-amber-800 border border-[#F9A8D4]/70 shrink-0">
                 100% WIN
               </span>
             </h3>
             <p className="text-[11px] text-[#705B68] mt-0.5">
               {orderNumber ? (
-                <>Order: <span className="font-mono text-[#BE185D] font-bold">{orderNumber}</span></>
+                <>Order: <span className="font-mono text-amber-800 font-bold">{orderNumber}</span></>
               ) : (
                 <span>🎁 Free Fire &amp; MLBB Weekly Passes &amp; Diamonds</span>
               )}
@@ -454,7 +454,7 @@ export function LuckyDrawWheel({
           <button
             type="button"
             onClick={onClose}
-            className="size-8 inline-flex items-center justify-center rounded-xl border border-[#F0C6DA] bg-[#FCF0F5] text-[#705B68] hover:bg-[#F7DFEA] hover:text-[#BE185D] transition-colors cursor-pointer shrink-0"
+            className="size-8 inline-flex items-center justify-center rounded-xl border border-[#F0C6DA] bg-[#FCF0F5] text-[#705B68] hover:bg-[#F7DFEA] hover:text-amber-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close lucky draw"
           >
             <X className="size-4" />
@@ -553,7 +553,7 @@ export function LuckyDrawWheel({
 
           {prizeResult.code && (
             <div className="pt-0.5 flex items-center justify-center gap-2">
-              <span className="font-mono text-xs font-black px-3 py-1.5 rounded-xl bg-[#FFF5FA] border border-dashed border-[#DB2777]/50 text-[#9D174D] tracking-wider select-all">
+              <span className="font-mono text-xs font-black px-3 py-1.5 rounded-xl bg-[#FFF5FA] border border-dashed border-[#DB2777]/50 text-amber-900 tracking-wider select-all">
                 {prizeResult.code}
               </span>
               <button
@@ -574,17 +574,17 @@ export function LuckyDrawWheel({
             : "This order has already been spun."}
         </div>
       ) : !orderNumber ? (
-        <div className="relative z-10 mt-2 text-xs text-[#BE185D] font-semibold flex items-center justify-center gap-1.5">
-          <Gift className="size-3.5 text-[#DB2777]" />
+        <div className="relative z-10 mt-2 text-xs text-amber-800 font-semibold flex items-center justify-center gap-1.5">
+          <Gift className="size-3.5 text-amber-700" />
           <span>Exclusive for Top-Up Clients · Enter Order # below to spin</span>
         </div>
       ) : statusChecked && eligible === false ? (
-        <div className="relative z-10 mt-2 text-xs text-[#BE185D] font-semibold">
+        <div className="relative z-10 mt-2 text-xs text-amber-800 font-semibold">
           Complete payment first to unlock your Lucky Spin!
         </div>
       ) : (
         <div className="relative z-10 mt-2 text-xs text-[#5C4754] flex items-center justify-center gap-1.5">
-          <Gift className="size-3.5 text-[#DB2777]" />
+          <Gift className="size-3.5 text-amber-700" />
           <span>Tap <strong>SPIN NOW</strong> to claim your guaranteed reward!</span>
         </div>
       )}
