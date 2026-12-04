@@ -49,7 +49,10 @@ export const metadata: Metadata = {
     "Instant Gaming Recharge",
   ],
   icons: {
-    icon: [{ url: "/images/riel-topup-logo.png", type: "image/png" }],
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/images/riel-topup-logo.png", type: "image/png", sizes: "512x512" },
+    ],
     apple: [
       { url: "/images/riel-topup-logo.png", sizes: "512x512" },
     ],
