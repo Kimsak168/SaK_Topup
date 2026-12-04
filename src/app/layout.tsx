@@ -50,12 +50,28 @@ export const metadata: Metadata = {
   ],
   icons: {
     icon: [
-      { url: "/favicon-riel.ico", sizes: "any" },
-      { url: "/images/riel-topup-logo.png", type: "image/png", sizes: "512x512" },
+      { url: "/favicon-riel-v2.ico", sizes: "any" },
+      { url: "/images/riel-emblem-logo.png", type: "image/png", sizes: "512x512" },
     ],
     apple: [
-      { url: "/images/riel-topup-logo.png", sizes: "512x512" },
+      { url: "/images/riel-emblem-logo.png", sizes: "512x512" },
     ],
+  },
+  openGraph: {
+    title: "Riel Topup",
+    description:
+      "Instant automated game top-up and digital products in Cambodia. Fast 24/7 delivery via KHQR.",
+    url: "https://www.rieltopup.store",
+    siteName: "Riel Topup",
+    images: [
+      {
+        url: "/images/riel-emblem-logo.png",
+        width: 512,
+        height: 512,
+        alt: "Riel Topup",
+      },
+    ],
+    type: "website",
   },
 };
 

@@ -45,7 +45,7 @@ export function CustomerFooter() {
             <Link href="/" className="inline-flex items-center gap-2.5 rounded-lg">
               <span className="relative inline-flex shrink-0">
                 <Image
-                  src="/images/riel-topup-logo.png"
+                  src="/images/riel-emblem-logo.png"
                   alt="Riel Topup"
                   width={44}
                   height={44}

@@ -359,7 +359,7 @@ export function PlatformTopUpClient({
     guideText: "Copy and paste the full public URL from your browser or app.",
   };
 
-  const coverImage = PLATFORM_IMAGES[normPlatform] || "/images/riel-topup-logo.png";
+  const coverImage = PLATFORM_IMAGES[normPlatform] || "/images/riel-emblem-logo.png";
 
   // Pre-parse & smart-sort services so Followers -> Likes -> Views -> Shares -> Comments appear first
   const enrichedServices = useMemo(() => {
