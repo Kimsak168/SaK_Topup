@@ -11,10 +11,16 @@ export function LuckyDrawPoster({ category }: { category: LuckyDrawCategory }) {
       ? "Free Fire VIP Lucky Box membership gift artwork"
       : "Free Fire Lucky Box membership gift artwork";
 
+  const src = isMlbb
+    ? "/images/lucky-draw/mobile-legends-gift-box-black.webp"
+    : category === "vip"
+      ? "/images/lucky-draw/free-fire-vip-gift-box.jpg"
+      : "/images/lucky-draw/free-fire-gift-box.webp";
+
   return (
     <div className={styles.imagePoster + (isMlbb ? " " + styles.mobileLegendsImage : "")}>
       <Image
-        src={isMlbb ? "/images/lucky-draw/mobile-legends-gift-box-black.webp" : "/images/lucky-draw/free-fire-gift-box.webp"}
+        src={src}
         alt={alt}
         fill
         sizes="(max-width: 600px) 50vw, 320px"
