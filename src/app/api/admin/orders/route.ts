@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
+import { FreeFireBoxCheckout } from "@/models/FreeFireBoxCheckout";
+import { MlbbBoxCheckout } from "@/models/MlbbBoxCheckout";
+import { FreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
+import { MlbbDrawEntry } from "@/models/MlbbDrawEntry";
+import { FREE_FIRE_BOX_CONFIG } from "@/lib/freeFireBoxConfig";
 import { requireAdminAuth } from "@/lib/auth";
 import { getAdminPagination, escapeSearchRegex } from "@/lib/adminQuery";
 import { dispatchOrderNotifications } from "@/lib/services/telegramOutboxService";
@@ -52,59 +57,200 @@ export async function GET(req: NextRequest) {
     }
     if (conditions.length) filter.$and = conditions;
 
-    const total = await Order.countDocuments(filter).catch(() => 0);
-    const orders = await Order.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean()
-      .catch(() => []);
-
-    // Summary KPIs
-    const [totalOrders, completedCount, pendingCount, failedCount, revenueAgg] =
+    const [rawOrders, rawFfBoxes, rawMlbbBoxes, allOrdersForKpi, allFfForKpi, allMlbbForKpi] =
       await Promise.all([
-        Order.countDocuments().catch(() => 0),
-        Order.countDocuments(COMPLETED).catch(() => 0),
-        Order.countDocuments(PENDING).catch(() => 0),
-        Order.countDocuments(FAILED).catch(() => 0),
-        Order.aggregate([
-          { $match: COMPLETED },
-          { $group: { _id: null, total: { $sum: "$amount" } } },
-        ]).catch(() => []),
+        Order.find(filter).sort({ createdAt: -1 }).lean().catch(() => []),
+        supplier === "all" || supplier === "webbuilder"
+          ? FreeFireBoxCheckout.find({}).sort({ createdAt: -1 }).lean().catch(() => [])
+          : Promise.resolve([]),
+        supplier === "all" || supplier === "vngzz2"
+          ? MlbbBoxCheckout.find({}).sort({ createdAt: -1 }).lean().catch(() => [])
+          : Promise.resolve([]),
+        Order.find({}).select("paymentStatus fulfillmentStatus amount").lean().catch(() => []),
+        FreeFireBoxCheckout.find({}).select("paymentStatus entryId amount").lean().catch(() => []),
+        MlbbBoxCheckout.find({}).select("paymentStatus entryId amount").lean().catch(() => []),
       ]);
 
-    const totalRevenue = revenueAgg[0]?.total || 0;
+    const ffEntryIds = [...new Set([...rawFfBoxes, ...allFfForKpi].map((b) => b.entryId).filter((id): id is string => Boolean(id)))];
+    const mlbbEntryIds = [...new Set([...rawMlbbBoxes, ...allMlbbForKpi].map((b) => b.entryId).filter((id): id is string => Boolean(id)))];
+
+    const [ffEntries, mlbbEntries] = await Promise.all([
+      ffEntryIds.length
+        ? FreeFireDrawEntry.find({ _id: { $in: ffEntryIds } })
+            .select("deliveryStatus providerOrderId deliveredAt deliveryError")
+            .lean()
+            .catch(() => [])
+        : Promise.resolve([]),
+      mlbbEntryIds.length
+        ? MlbbDrawEntry.find({ _id: { $in: mlbbEntryIds } })
+            .select("deliveryStatus providerOrderId deliveredAt deliveryError")
+            .lean()
+            .catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    const ffEntryMap = new Map(ffEntries.map((e) => [String(e._id), e]));
+    const mlbbEntryMap = new Map(mlbbEntries.map((e) => [String(e._id), e]));
+
+    const mapBoxFulfillment = (paymentStatus: string, deliveryStatus?: string) => {
+      if (deliveryStatus === "delivered") return "completed";
+      if (deliveryStatus === "failed") return "failed";
+      if (deliveryStatus === "processing" || deliveryStatus === "selected") return "processing";
+      if (paymentStatus === "PAID") return "pending";
+      if (paymentStatus === "FAILED" || paymentStatus === "EXPIRED") return "failed";
+      return "NOT_STARTED";
+    };
+
+    const normalizeOrder = (o: (typeof rawOrders)[number]) => ({
+      id: String(o._id),
+      orderNumber: o.orderNumber,
+      gameSlug: o.gameSlug,
+      gameName: o.gameName,
+      packageName: o.packageName,
+      supplier: o.supplier,
+      supplierProductCode: o.supplierProductCode,
+      playerId: o.playerId,
+      serverId: o.serverId || null,
+      playerName: o.playerName || null,
+      amount: o.amount,
+      buyingPrice: o.buyingPrice || 0,
+      profit: o.profit || 0,
+      currency: o.currency || "USD",
+      paymentMethod: o.paymentMethod,
+      paymentStatus: o.paymentStatus,
+      fulfillmentStatus: o.fulfillmentStatus,
+      transactionId: o.transactionId || null,
+      paidAt: o.paidAt || null,
+      fulfilledAt: o.fulfilledAt || null,
+      supplierOrderId: o.supplierOrderId || null,
+      customerContact: o.customerContact || null,
+      adminNotes: o.adminNotes || "",
+      errorLog: o.errorLog || "",
+      createdAt: o.createdAt,
+      updatedAt: o.updatedAt || o.createdAt,
+    });
+
+    const boxRows = [
+      ...rawFfBoxes.map((b) => {
+        const linked = b.entryId ? ffEntryMap.get(String(b.entryId)) : undefined;
+        const boxCfg = FREE_FIRE_BOX_CONFIG[b.boxType || "standard"];
+        return {
+          id: String(b._id),
+          orderNumber: b.orderNumber,
+          gameSlug: b.boxType === "vip" ? "free-fire-vip-lucky-box" : "free-fire-lucky-box",
+          gameName: boxCfg.name,
+          packageName: b.reward?.label || "Lucky Box",
+          supplier: "webbuilder",
+          supplierProductCode: b.reward?.supplierProductCode || "",
+          playerId: b.playerId,
+          serverId: null,
+          playerName: b.playerName || null,
+          amount: b.amount,
+          buyingPrice: 0,
+          profit: 0,
+          currency: b.currency || "USD",
+          paymentMethod: "aba_payway_v2",
+          paymentStatus: b.paymentStatus,
+          fulfillmentStatus: mapBoxFulfillment(b.paymentStatus, linked?.deliveryStatus),
+          transactionId: b.transactionId || null,
+          paidAt: b.paidAt || null,
+          fulfilledAt: linked?.deliveredAt || null,
+          supplierOrderId: linked?.providerOrderId || null,
+          customerContact: null,
+          adminNotes: "",
+          errorLog: linked?.deliveryError || "",
+          createdAt: b.createdAt,
+          updatedAt: b.paidAt || b.createdAt,
+        };
+      }),
+      ...rawMlbbBoxes.map((b) => {
+        const linked = b.entryId ? mlbbEntryMap.get(String(b.entryId)) : undefined;
+        return {
+          id: String(b._id),
+          orderNumber: b.orderNumber,
+          gameSlug: "mlbb-lucky-box",
+          gameName: "Mobile Legends Lucky Box",
+          packageName: b.reward?.label || "Lucky Box",
+          supplier: "vngzz2",
+          supplierProductCode: b.reward?.supplierProductCode || "",
+          playerId: b.userId,
+          serverId: b.zoneId || null,
+          playerName: b.playerName || null,
+          amount: b.amount,
+          buyingPrice: 0,
+          profit: 0,
+          currency: b.currency || "USD",
+          paymentMethod: "aba_payway_v2",
+          paymentStatus: b.paymentStatus,
+          fulfillmentStatus: mapBoxFulfillment(b.paymentStatus, linked?.deliveryStatus),
+          transactionId: b.transactionId || null,
+          paidAt: b.paidAt || null,
+          fulfilledAt: linked?.deliveredAt || null,
+          supplierOrderId: linked?.providerOrderId || null,
+          customerContact: null,
+          adminNotes: "",
+          errorLog: linked?.deliveryError || "",
+          createdAt: b.createdAt,
+          updatedAt: b.paidAt || b.createdAt,
+        };
+      }),
+    ].filter((row) => {
+      const f = row.fulfillmentStatus.toLowerCase();
+      const p = row.paymentStatus.toLowerCase();
+      if (status === "completed" && !["completed", "delivered"].includes(f)) return false;
+      if (status === "pending" && !(["not_started", "pending", "processing"].includes(f) || p === "pending")) return false;
+      if (status === "failed" && !(f === "failed" || p === "failed")) return false;
+      if (search) {
+        const q = search.toLowerCase();
+        const hay = [row.orderNumber, row.playerId, row.gameName, row.packageName, row.playerName || ""]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const combined = [...rawOrders.map(normalizeOrder), ...boxRows].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const total = combined.length;
+    const paginatedOrders = combined.slice((page - 1) * limit, page * limit);
+
+    const kpiItems = [
+      ...allOrdersForKpi.map((o) => ({
+        paymentStatus: String(o.paymentStatus || "").toUpperCase(),
+        fulfillmentStatus: String(o.fulfillmentStatus || "").toLowerCase(),
+        amount: Number(o.amount || 0),
+      })),
+      ...allFfForKpi.map((b) => {
+        const linked = b.entryId ? ffEntryMap.get(String(b.entryId)) : undefined;
+        return {
+          paymentStatus: String(b.paymentStatus || "").toUpperCase(),
+          fulfillmentStatus: mapBoxFulfillment(b.paymentStatus, linked?.deliveryStatus).toLowerCase(),
+          amount: Number(b.amount || 0),
+        };
+      }),
+      ...allMlbbForKpi.map((b) => {
+        const linked = b.entryId ? mlbbEntryMap.get(String(b.entryId)) : undefined;
+        return {
+          paymentStatus: String(b.paymentStatus || "").toUpperCase(),
+          fulfillmentStatus: mapBoxFulfillment(b.paymentStatus, linked?.deliveryStatus).toLowerCase(),
+          amount: Number(b.amount || 0),
+        };
+      }),
+    ];
+
+    const totalOrders = kpiItems.length;
+    const completedCount = kpiItems.filter((i) => ["completed", "delivered"].includes(i.fulfillmentStatus)).length;
+    const pendingCount = kpiItems.filter((i) => ["not_started", "pending", "processing"].includes(i.fulfillmentStatus) || i.paymentStatus === "PENDING").length;
+    const failedCount = kpiItems.filter((i) => i.fulfillmentStatus === "failed" || i.paymentStatus === "FAILED").length;
+    const totalRevenue = kpiItems
+      .filter((i) => ["completed", "delivered"].includes(i.fulfillmentStatus))
+      .reduce((sum, i) => sum + i.amount, 0);
 
     return NextResponse.json({
       success: true,
-      orders: orders.map((o) => ({
-        id: String(o._id),
-        orderNumber: o.orderNumber,
-        gameSlug: o.gameSlug,
-        gameName: o.gameName,
-        packageName: o.packageName,
-        supplier: o.supplier,
-        supplierProductCode: o.supplierProductCode,
-        playerId: o.playerId,
-        serverId: o.serverId || null,
-        playerName: o.playerName || null,
-        amount: o.amount,
-        buyingPrice: o.buyingPrice || 0,
-        profit: o.profit || 0,
-        currency: o.currency || "USD",
-        paymentMethod: o.paymentMethod,
-        paymentStatus: o.paymentStatus,
-        fulfillmentStatus: o.fulfillmentStatus,
-        transactionId: o.transactionId || null,
-        paidAt: o.paidAt || null,
-        fulfilledAt: o.fulfilledAt || null,
-        supplierOrderId: o.supplierOrderId || null,
-        customerContact: o.customerContact || null,
-        adminNotes: o.adminNotes || "",
-        errorLog: o.errorLog || "",
-        createdAt: o.createdAt,
-        updatedAt: o.updatedAt,
-      })),
+      orders: paginatedOrders,
       pagination: {
         page,
         limit,
