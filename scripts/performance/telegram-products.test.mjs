@@ -210,7 +210,7 @@ test("failed payment creation retains deduplication and directs persisted orders
   assert.equal(bot.orders[0].status, "payment_creation_failed");
   const recovery = bot.calls.find(c => c.method === "sendMessage" && c.payload.text.includes("payment could not be confirmed"));
   assert.ok(recovery);
-  assert.equal(recovery.payload.reply_markup.inline_keyboard[0][0].url, "https://t.me/Asuratopupstore");
+  assert.equal(recovery.payload.reply_markup.inline_keyboard[0][0].url, "https://t.me/sok_koemsak");
   assert.equal(recovery.payload.reply_markup.inline_keyboard[0][0].callback_data, undefined);
 });
 
