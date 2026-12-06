@@ -198,28 +198,36 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
         const saved = localStorage.getItem(checkoutSessionKey);
         if (!saved) return;
         const purchase = JSON.parse(saved) as { token?: string; playerId?: string; zoneId?: string };
-        if (!purchase.token || !/^[a-f0-9]{64}$/.test(purchase.token) || !purchase.playerId) return;
-        setCheckoutToken(purchase.token);
-        setPlayerId(purchase.playerId);
-        if (isMlbb) setZoneId(purchase.zoneId || "");
+        if (!purchase.token || !/^[a-f0-9]{64}$/.test(purchase.token) || !purchase.playerId) {
+          localStorage.removeItem(checkoutSessionKey);
+          return;
+        }
         const { response, data } = await requestDraw("/api/free-fire-draw/checkout/check", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ checkoutToken: purchase.token }),
         });
         if (!active) return;
         if (!response.ok || !data.success) {
-          setVerificationMessage(data.error || "Retry to resume this purchase.");
+          localStorage.removeItem(checkoutSessionKey);
           return;
         }
-        if ((data.boxType || "standard") !== boxType) throw new Error("This saved purchase belongs to a different box.");
+        if ((data.boxType || "standard") !== boxType) {
+          localStorage.removeItem(checkoutSessionKey);
+          return;
+        }
+        if (data.entry || (!data.isPaid && ["FAILED", "EXPIRED"].includes(data.paymentStatus))) {
+          localStorage.removeItem(checkoutSessionKey);
+          return;
+        }
+        setCheckoutToken(purchase.token);
+        setPlayerId(data.playerId || purchase.playerId);
+        if (isMlbb) setZoneId(data.zoneId || purchase.zoneId || "");
         if (typeof data.price === "number") setBoxPrice(data.price);
         setVerifiedPlayer({ id: data.playerId, name: data.playerName });
-        if (isMlbb) setZoneId(data.zoneId);
         setPaymentReady(data.isPaid === true);
         setPaymentData(data.payment);
         setPaidRewards(data.rewards);
-        setCheckoutEnded(["FAILED", "EXPIRED"].includes(data.paymentStatus));
+        setCheckoutEnded(false);
         setVerificationMessage(data.notice || (data.isPaid ? "Payment confirmed. Your box is ready." : "Resume your existing payment below."));
-        if (data.entry) { setEntry(data.entry); setHighlightedKey(data.entry.rewardKey); }
       } catch {
         if (active) setVerificationMessage("Unable to resume payment. Retry this purchase below.");
       } finally { if (active) setCheckoutBusy(false); }
@@ -330,6 +338,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           throw new Error(data.error || "Unable to open this box. Retry to recover your paid reward.");
         }
         const wonEntry = data.entry;
+        localStorage.removeItem(checkoutSessionKey);
         // Final slow-down ticks before landing on winning card
         for (let tail = 0; tail < 4; tail += 1) {
           if (!animationRef.current) break;
