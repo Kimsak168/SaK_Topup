@@ -6,6 +6,7 @@ import { MlbbDrawCampaign, type IMlbbDrawCampaign, type IMlbbDrawReward, type Ml
 import { MlbbDrawEntry, type IMlbbDrawEntry, type MlbbDrawDeliveryStatus } from "@/models/MlbbDrawEntry";
 import { checkVngzzPlayer, checkVngzzOrder, createVngzzOrder, isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
 import { getNormalizedPackages } from "@/lib/services/gameService";
+import { GamePackage } from "@/models/GamePackage";
 
 export const MLBB_CAMPAIGN_KEY = "mobile-legends" as const;
 
@@ -38,9 +39,30 @@ async function ensureIndexes() {
 }
 
 export async function getMlbbPackages() {
-  const packages = await getNormalizedPackages("vngzz2", "mlbb");
-  const skus = new Set(MLBB_REWARD_DEFINITIONS.map((reward) => reward.productSku));
-  return packages.filter((product) => skus.has(product.supplierProductCode));
+  const skus = Array.from(new Set(MLBB_REWARD_DEFINITIONS.map((reward) => reward.productSku)));
+  const skuSet = new Set(skus);
+  const packages = await getNormalizedPackages("vngzz2", "mlbb").catch(() => []);
+  const filtered = packages.filter((product) => skuSet.has(product.supplierProductCode));
+  if (filtered.length >= skus.length) return filtered;
+
+  await connectDB();
+  const dbPackages = await GamePackage.find({
+    supplier: "vngzz2",
+    supplierProductCode: { $in: skus },
+    $or: [{ gameCode: "mlbb" }, { gameSlug: "mlbb" }, { gameSlug: "mobile-legends" }],
+  })
+    .select("supplierProductCode name sellingPrice isActive supplierAvailable supplierStock")
+    .lean();
+
+  return dbPackages.map((pkg) => ({
+    supplierProductCode: pkg.supplierProductCode,
+    name: pkg.name,
+    sellingPrice: pkg.sellingPrice,
+    isAvailable: pkg.isActive !== false && pkg.supplierAvailable !== false && pkg.supplierStock !== 0,
+    isActive: pkg.isActive,
+    supplierAvailable: pkg.supplierAvailable,
+    supplierStock: pkg.supplierStock,
+  }));
 }
 
 export async function ensureMlbbDrawCampaign(): Promise<IMlbbDrawCampaign> {
