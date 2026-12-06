@@ -16,6 +16,12 @@ import { GamePackage } from "@/models/GamePackage";
 import { isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
 import { sendTelegramNotification } from "./telegramNotificationService";
 
+async function calculateBoxProfit(amount: number, supplierProductCode: string): Promise<number | undefined> {
+  const pkg = await GamePackage.findOne({ supplierProductCode }).select("buyingPrice").lean().catch(() => null);
+  if (typeof pkg?.buyingPrice !== "number" || !Number.isFinite(pkg.buyingPrice)) return undefined;
+  return Math.round((amount - pkg.buyingPrice) * 100) / 100;
+}
+
 export const MLBB_BOX_PRICE = 1.29;
 async function getPaidMlbbPackages(session?: mongoose.ClientSession) {
   return GamePackage.find({ supplier: "vngzz2", $or: [{ gameCode: "mlbb" }, { gameSlug: "mobile-legends" }] }).session(session || null).lean();
@@ -218,6 +224,7 @@ export async function checkMlbbBox(token: string) {
   } finally { await session.endSession(); }
   const saved = await findMlbbBox(token);
   if (newlyPaid && saved.paymentStatus === "PAID") {
+    const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
     void sendTelegramNotification({
       kind: "PAYMENT",
       status: "SUCCESS",
@@ -230,6 +237,7 @@ export async function checkMlbbBox(token: string) {
         serverId: saved.zoneId,
         amount: saved.amount,
         currency: saved.currency,
+        profit,
         paymentMethod: "aba_payway_v2",
         paymentGateway: "aba_payway_v2",
         supplier: "vngzz2",
@@ -247,6 +255,7 @@ export async function boxCheckoutResponse(checkout: IMlbbBoxCheckout) {
     const prevStatus = entry.deliveryStatus;
     entry = entry.providerOrderId ? await refreshMlbbDrawDelivery(entry) : (await submitMlbbDrawDelivery(String(entry._id))).entry || entry;
     if (entry && entry.deliveryStatus !== prevStatus && ["delivered", "failed", "manual_review"].includes(entry.deliveryStatus)) {
+      const profit = await calculateBoxProfit(checkout.amount, entry.productSku);
       void sendTelegramNotification({
         kind: "ORDER",
         status: entry.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
@@ -259,6 +268,7 @@ export async function boxCheckoutResponse(checkout: IMlbbBoxCheckout) {
           serverId: checkout.zoneId,
           amount: checkout.amount,
           currency: checkout.currency,
+          profit,
           paymentMethod: "aba_payway_v2",
           paymentGateway: "aba_payway_v2",
           supplier: "vngzz2",
@@ -301,6 +311,7 @@ export async function redeemMlbbBox(token: string) {
   const finalEntry = delivery.entry || entry;
   const tgStatus = finalEntry.deliveryStatus === "delivered" ? "SUCCESS"
     : finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review" ? "FAILED" : "PENDING";
+  const profit = await calculateBoxProfit(checkout.amount, finalEntry.productSku);
   void sendTelegramNotification({
     kind: "ORDER",
     status: tgStatus,
@@ -313,6 +324,7 @@ export async function redeemMlbbBox(token: string) {
       serverId: checkout.zoneId,
       amount: checkout.amount,
       currency: checkout.currency,
+      profit,
       paymentMethod: "aba_payway_v2",
       paymentGateway: "aba_payway_v2",
       supplier: "vngzz2",

@@ -14,6 +14,13 @@ import {
 import { checkVngZz2Transaction, generateVngZz2Qr, isVngZz2Configured, type CheckTransactionResult } from "./vngzzPayWayService";
 import { FREE_FIRE_BOX_CONFIG, type FreeFireBoxType } from "@/lib/freeFireBoxConfig";
 import { sendTelegramNotification } from "./telegramNotificationService";
+import { GamePackage } from "@/models/GamePackage";
+
+async function calculateBoxProfit(amount: number, supplierProductCode: string): Promise<number | undefined> {
+  const pkg = await GamePackage.findOne({ supplierProductCode }).select("buyingPrice").lean().catch(() => null);
+  if (typeof pkg?.buyingPrice !== "number" || !Number.isFinite(pkg.buyingPrice)) return undefined;
+  return Math.round((amount - pkg.buyingPrice) * 100) / 100;
+}
 
 export const FREE_FIRE_BOX_PRICE = 0.69;
 const RESERVATION_MS = 10 * 60_000;
@@ -214,6 +221,7 @@ export async function checkFreeFireBox(token: string) {
   } finally { await session.endSession(); }
   const saved = await findFreeFireBox(token);
   if (newlyPaid && saved.paymentStatus === "PAID") {
+    const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
     void sendTelegramNotification({
       kind: "PAYMENT",
       status: "SUCCESS",
@@ -225,6 +233,7 @@ export async function checkFreeFireBox(token: string) {
         playerId: saved.playerId,
         amount: saved.amount,
         currency: saved.currency,
+        profit,
         paymentMethod: "aba_payway_v2",
         paymentGateway: "aba_payway_v2",
         supplier: "webbuilder",
@@ -242,6 +251,7 @@ export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
   if (entry && entry.deliveryStatus === "processing" && entry.providerOrderId) {
     const refreshed = await refreshFreeFireDrawDelivery(entry);
     if (refreshed.deliveryStatus !== prevStatus && ["delivered", "failed", "manual_review"].includes(refreshed.deliveryStatus)) {
+      const profit = await calculateBoxProfit(checkout.amount, refreshed.supplierProductCode);
       void sendTelegramNotification({
         kind: "ORDER",
         status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
@@ -253,6 +263,7 @@ export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
           playerId: checkout.playerId,
           amount: checkout.amount,
           currency: checkout.currency,
+          profit,
           paymentMethod: "aba_payway_v2",
           paymentGateway: "aba_payway_v2",
           supplier: "webbuilder",
@@ -300,6 +311,7 @@ export async function redeemFreeFireBox(token: string) {
   const finalEntry = delivery.entry || entry;
   const tgStatus = finalEntry.deliveryStatus === "delivered" ? "SUCCESS"
     : finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review" ? "FAILED" : "PENDING";
+  const profit = await calculateBoxProfit(checkout.amount, finalEntry.supplierProductCode);
   void sendTelegramNotification({
     kind: "ORDER",
     status: tgStatus,
@@ -311,6 +323,7 @@ export async function redeemFreeFireBox(token: string) {
       playerId: checkout.playerId,
       amount: checkout.amount,
       currency: checkout.currency,
+      profit,
       paymentMethod: "aba_payway_v2",
       paymentGateway: "aba_payway_v2",
       supplier: "webbuilder",

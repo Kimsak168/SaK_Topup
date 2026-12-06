@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { FreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
+import { GamePackage } from "@/models/GamePackage";
 import { verifyWebBuilderWebhookSignature } from "@/lib/suppliers/webbuilder";
 import { sendTelegramManualFulfillmentAlert, sendTelegramNotification } from "@/lib/services/telegramNotificationService";
 import { cleanFulfillmentErrorReason } from "@/lib/notifications/telegramFormat";
@@ -113,6 +114,11 @@ export async function POST(req: NextRequest) {
         { returnDocument: "after" },
       );
       if (updatedDraw) {
+        const boxAmount = drawEntry.providerReference.startsWith("VIPBOX-") ? 2 : 0.69;
+        const pkg = await GamePackage.findOne({ supplierProductCode: drawEntry.supplierProductCode }).select("buyingPrice").lean().catch(() => null);
+        const profit = typeof pkg?.buyingPrice === "number" && Number.isFinite(pkg.buyingPrice)
+          ? Math.round((boxAmount - pkg.buyingPrice) * 100) / 100
+          : undefined;
         void sendTelegramNotification({
           kind: "ORDER",
           status: deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
@@ -122,8 +128,9 @@ export async function POST(req: NextRequest) {
             gameName: drawEntry.providerReference.startsWith("VIPBOX-") ? "Free Fire VIP Lucky Box" : "Free Fire Lucky Box",
             packageName: drawEntry.rewardLabel,
             playerId: drawEntry.playerId,
-            amount: drawEntry.providerReference.startsWith("VIPBOX-") ? 2 : 0.69,
+            amount: boxAmount,
             currency: "USD",
+            profit,
             paymentMethod: "aba_payway_v2",
             paymentGateway: "aba_payway_v2",
             supplier: "webbuilder",
