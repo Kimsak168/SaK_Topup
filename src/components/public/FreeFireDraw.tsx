@@ -63,11 +63,11 @@ const FALLBACK_ART: Record<string, string> = {
 function deliveryLabel(status?: string) {
   switch (status) {
     case "simulated": return "Simulated only · no prize delivery";
-    case "delivered": return "Delivered";
-    case "processing": return "Delivery processing";
-    case "failed": return "Delivery failed · support will review";
-    case "manual_review": return "Delivery under review";
-    default: return "Delivery status pending";
+    case "delivered": return "បានដឹកជញ្ជូនរួចរាល់";
+    case "processing": return "កំពុងដំណើរការដឹកជញ្ជូន";
+    case "failed": return "ការដឹកជញ្ជូនបរាជ័យ · ក្រុមការងារនឹងពិនិត្យ";
+    case "manual_review": return "កំពុងពិនិត្យការដឹកជញ្ជូន";
+    default: return "កំពុងរង់ចាំស្ថានភាពដឹកជញ្ជូន";
   }
 }
 
@@ -589,7 +589,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           </button>
         )}
 
-        {paidCheckout && displayEntry && !entering && <button type="button" className={styles.secondaryButton} onClick={startAnotherBox}>Buy another box</button>}
+        {paidCheckout && displayEntry && !entering && <button type="button" className={styles.secondaryButton} onClick={startAnotherBox}>ទិញប្រអប់មួយទៀត</button>}
         {!modalMode && <LuckyDrawHelp game={game} paidCheckout={paidCheckout} price={boxPrice} />}
         {!modalMode && <Link href="/" className={styles.backLink}>Back to Riel Topup</Link>}
       </div>
