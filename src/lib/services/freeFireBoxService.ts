@@ -222,7 +222,7 @@ export async function checkFreeFireBox(token: string) {
   const saved = await findFreeFireBox(token);
   if (newlyPaid && saved.paymentStatus === "PAID") {
     const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
-    void sendTelegramNotification({
+    await sendTelegramNotification({
       kind: "PAYMENT",
       status: "SUCCESS",
       payload: {
@@ -252,7 +252,7 @@ export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
     const refreshed = await refreshFreeFireDrawDelivery(entry);
     if (refreshed.deliveryStatus !== prevStatus && ["delivered", "failed", "manual_review"].includes(refreshed.deliveryStatus)) {
       const profit = await calculateBoxProfit(checkout.amount, refreshed.supplierProductCode);
-      void sendTelegramNotification({
+      await sendTelegramNotification({
         kind: "ORDER",
         status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
         payload: {
@@ -312,7 +312,7 @@ export async function redeemFreeFireBox(token: string) {
   const tgStatus = finalEntry.deliveryStatus === "delivered" ? "SUCCESS"
     : finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review" ? "FAILED" : "PENDING";
   const profit = await calculateBoxProfit(checkout.amount, finalEntry.supplierProductCode);
-  void sendTelegramNotification({
+  await sendTelegramNotification({
     kind: "ORDER",
     status: tgStatus,
     payload: {

@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
         const profit = typeof pkg?.buyingPrice === "number" && Number.isFinite(pkg.buyingPrice)
           ? Math.round((boxAmount - pkg.buyingPrice) * 100) / 100
           : undefined;
-        void sendTelegramNotification({
+        await sendTelegramNotification({
           kind: "ORDER",
           status: deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
           payload: {

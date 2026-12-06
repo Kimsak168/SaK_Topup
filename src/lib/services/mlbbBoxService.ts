@@ -225,7 +225,7 @@ export async function checkMlbbBox(token: string) {
   const saved = await findMlbbBox(token);
   if (newlyPaid && saved.paymentStatus === "PAID") {
     const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
-    void sendTelegramNotification({
+    await sendTelegramNotification({
       kind: "PAYMENT",
       status: "SUCCESS",
       payload: {
@@ -256,7 +256,7 @@ export async function boxCheckoutResponse(checkout: IMlbbBoxCheckout) {
     entry = entry.providerOrderId ? await refreshMlbbDrawDelivery(entry) : (await submitMlbbDrawDelivery(String(entry._id))).entry || entry;
     if (entry && entry.deliveryStatus !== prevStatus && ["delivered", "failed", "manual_review"].includes(entry.deliveryStatus)) {
       const profit = await calculateBoxProfit(checkout.amount, entry.productSku);
-      void sendTelegramNotification({
+      await sendTelegramNotification({
         kind: "ORDER",
         status: entry.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
         payload: {
@@ -312,7 +312,7 @@ export async function redeemMlbbBox(token: string) {
   const tgStatus = finalEntry.deliveryStatus === "delivered" ? "SUCCESS"
     : finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review" ? "FAILED" : "PENDING";
   const profit = await calculateBoxProfit(checkout.amount, finalEntry.productSku);
-  void sendTelegramNotification({
+  await sendTelegramNotification({
     kind: "ORDER",
     status: tgStatus,
     payload: {
