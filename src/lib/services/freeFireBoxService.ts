@@ -165,6 +165,28 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
     }
     if (qr.transactionId.startsWith("SANDBOX-") || qr.transactionId.startsWith("TXN-SANDBOX-") || Math.round(qr.amount * 100) !== Math.round(checkout.amount * 100) || qr.currency !== "USD") throw new FreeFireBoxError("Payment provider returned invalid checkout details.", 503);
     checkout = await FreeFireBoxCheckout.findOneAndUpdate({ _id: checkout._id, transactionId: { $exists: false } }, { $set: { transactionId: qr.transactionId, qr, qrCreationStatus: "ready" } }, { returnDocument: "after" }) || await findFreeFireBox(token);
+    if (checkout?.transactionId) {
+      const profit = await calculateBoxProfit(checkout.amount, checkout.reward.supplierProductCode);
+      await sendTelegramNotification({
+        kind: "PAYMENT",
+        status: "PENDING",
+        payload: {
+          orderNumber: checkout.orderNumber,
+          customerName: checkout.playerName,
+          gameName: FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].name,
+          packageName: checkout.reward.label,
+          playerId: checkout.playerId,
+          amount: checkout.amount,
+          currency: checkout.currency,
+          profit,
+          paymentMethod: "aba_payway_v2",
+          paymentGateway: "aba_payway_v2",
+          supplier: "webbuilder",
+          transactionId: checkout.transactionId,
+          occurredAt: new Date(),
+        },
+      }).catch(() => {});
+    }
   }
   return { checkout, created };
 }
