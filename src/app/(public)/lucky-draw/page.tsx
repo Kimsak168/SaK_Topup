@@ -1,135 +1,25 @@
-"use client";
+import type { Metadata } from "next";
+import { FreeFireDraw } from "@/components/public/FreeFireDraw";
 
-import { useState } from "react";
-import Link from "next/link";
-import { Trophy, Gift, Sparkles, Search, Ticket, ArrowRight } from "lucide-react";
-import { LuckyDrawWheel } from "@/components/public/LuckyDrawWheel";
-import { LuckyDrawHeroBanner } from "@/components/public/LuckyDrawHeroBanner";
-import { LUCKY_PRIZES } from "@/types/luckyDraw";
+export const dynamic = "force-dynamic";
 
-export default function LuckyDrawPage() {
-  const [orderQuery, setOrderQuery] = useState("");
-  const [activeOrder, setActiveOrder] = useState<string | null>(null);
+export const metadata: Metadata = {
+  title: "Lucky Draw | Riel Topup",
+  description: "Choose a Lucky Box, verify your game account, pay with ABA KHQR and reveal your reward.",
+};
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = orderQuery.trim();
-    if (clean) {
-      setActiveOrder(clean);
-    }
-  };
+type DrawCategory = "free-fire" | "mobile-legends" | "vip";
 
-  return (
-    <div className="min-h-screen py-8 sm:py-12 px-4 sm:px-6 max-w-5xl mx-auto space-y-10">
-      {/* 1. Hero Showcase Banner */}
-      <LuckyDrawHeroBanner />
+export default async function LuckyDrawPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string | string[] }>;
+}) {
+  const query = await searchParams;
+  const rawCategory = Array.isArray(query.category) ? query.category[0] : query.category;
+  const category: DrawCategory = rawCategory === "mobile-legends" || rawCategory === "vip" ? rawCategory : "free-fire";
 
-      {/* 2. Interactive Wheel - Buyer Exclusive */}
-      <div id="wheel-section" className="pt-2 scroll-mt-28">
-        <LuckyDrawWheel
-          orderNumber={activeOrder || undefined}
-          isOpen={true}
-          title={activeOrder ? `Order Spin: ${activeOrder}` : "Buyer Lucky Draw"}
-        />
-      </div>
-
-      {/* Order Number Claim Form */}
-      <div className="lucky-draw-order-form max-w-md mx-auto rounded-3xl border border-[#F0C6DA] bg-white p-5 sm:p-6 shadow-md">
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <label htmlFor="orderInput" className="block text-xs font-bold text-[#332733]">
-            Have a Paid Order? Enter Order Number to Unlock Spin:
-          </label>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-[#705B68]" />
-              <input
-                id="orderInput"
-                type="text"
-                placeholder="e.g. ASURA-..."
-                value={orderQuery}
-                onChange={(e) => setOrderQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#E4C6D4] bg-[#FFF9FC] text-[#332733] placeholder-[#705B68]/70 text-xs font-mono focus:outline-none focus:border-[#BE185D]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#DB2777] to-[#BE185D] hover:from-[#BE185D] hover:to-[#9D174D] text-white font-bold text-xs transition-all shadow-md shadow-pink-500/20 cursor-pointer shrink-0"
-            >
-              Verify &amp; Spin
-            </button>
-          </div>
-          <p className="text-[11px] text-[#705B68]">
-            Every paid Free Fire &amp; MLBB top-up unlocks 1 guaranteed spin!
-          </p>
-        </form>
-      </div>
-
-      {/* Prize Showcase Grid */}
-      <div className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-xl p-6 sm:p-8 space-y-5">
-        <div className="flex items-center gap-2">
-          <Trophy className="size-5 text-amber-400" />
-          <h2 className="text-lg sm:text-xl font-black text-white">
-            Available Wheel Rewards
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {LUCKY_PRIZES.map((prize) => (
-            <div
-              key={prize.id}
-              className="rounded-2xl border border-white/10 bg-black/40 p-3.5 text-center space-y-1 hover:border-amber-400/50 transition-colors"
-            >
-              <div className="text-2xl">{prize.icon}</div>
-              <div className="text-xs font-black text-white">{prize.label}</div>
-              <div className="text-[10px] text-slate-400">{prize.description}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* How It Works Steps */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-pink-400 font-bold text-xs">
-            <Ticket className="size-4" />
-            <span>Step 1: Top Up</span>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Order your Free Fire or MLBB top-up via KHQR / ABA PayWay.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-amber-400 font-bold text-xs">
-            <Gift className="size-4" />
-            <span>Step 2: Spin the Wheel</span>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Every paid order unlocks 1 guaranteed spin on the Lucky Draw Wheel right after payment.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
-            <Sparkles className="size-4" />
-            <span>Step 3: Redeem Vouchers</span>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Redeem your Free Fire Weekly Membership, MLBB Weekly Pass, or diamond vouchers!
-          </p>
-        </div>
-      </div>
-
-      {/* Back to store CTA */}
-      <div className="text-center pt-2">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition-colors"
-        >
-          <span>Return to Storefront</span>
-          <ArrowRight className="size-4" />
-        </Link>
-      </div>
-    </div>
-  );
+  if (category === "free-fire") return <FreeFireDraw key="standard" paidCheckout />;
+  if (category === "mobile-legends") return <FreeFireDraw key="mlbb" paidCheckout game="mobile-legends" />;
+  return <FreeFireDraw key="vip" boxType="vip" paidCheckout />;
 }

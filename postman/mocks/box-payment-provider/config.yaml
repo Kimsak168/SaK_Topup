@@ -1,0 +1,10 @@
+version: 1
+id: cb142286-5e6d-4e7b-a788-32aef9ed1a20
+name: Box payment provider
+slug: box-payment-provider
+protocol: http
+port: 4500
+scenarios:
+  - name: default
+    path: ./serve.js
+    default: true

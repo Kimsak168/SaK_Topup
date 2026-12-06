@@ -1,17 +1,26 @@
-export default function GameLoading() {
+export default function GameTopUpLoading() {
   return (
-    <div role="status" aria-label="Loading game" className="max-w-7xl mx-auto px-2 min-[360px]:px-3 sm:px-6 lg:px-8 py-2 min-[360px]:py-3 sm:py-8 space-y-4 sm:space-y-6">
-      <span className="sr-only">Loading game packages...</span>
-      <div aria-hidden="true" className="h-24 rounded-[14px] bg-[#F0FDF4] border border-[#DCFCE7] animate-pulse motion-reduce:animate-none" />
-      <div aria-hidden="true" className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-6">
-          <div className="h-48 rounded-2xl bg-[#F0FDF4] border border-[#DCFCE7] animate-pulse motion-reduce:animate-none" />
-          <div className="topup-package-grid">
-            {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-[54px] sm:h-[58px] rounded-xl bg-[#F0FDF4] dark:bg-[#0D0914] border border-[#DCFCE7] dark:border-[#2E1F45] animate-pulse motion-reduce:animate-none" />)}
+    <main className="relative min-h-screen w-full overflow-x-clip py-3 sm:py-8">
+      <div className="mx-auto max-w-7xl px-2 sm:px-6 lg:px-8">
+        <div role="status" aria-label="Loading game packages" className="space-y-4 sm:space-y-5">
+          <div aria-hidden="true" className="h-20 animate-pulse rounded-2xl border border-white/10 bg-slate-900" />
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+            <section aria-hidden="true" className="space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4">
+              <div className="h-5 w-40 animate-pulse rounded bg-white/10" />
+              <div className="h-12 animate-pulse rounded-xl bg-white/10" />
+              <div className="h-12 animate-pulse rounded-xl bg-white/10" />
+            </section>
+            <section aria-hidden="true" className="space-y-3 rounded-2xl border border-white/10 bg-slate-900 p-4">
+              <div className="h-5 w-44 animate-pulse rounded bg-white/10" />
+              <div className="grid grid-cols-2 gap-3">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <div key={index} className="h-24 animate-pulse rounded-xl border border-white/10 bg-white/5" />
+                ))}
+              </div>
+            </section>
           </div>
         </div>
-        <div className="h-80 rounded-2xl bg-[#F0FDF4] border border-[#DCFCE7] animate-pulse motion-reduce:animate-none" />
       </div>
-    </div>
+    </main>
   );
 }

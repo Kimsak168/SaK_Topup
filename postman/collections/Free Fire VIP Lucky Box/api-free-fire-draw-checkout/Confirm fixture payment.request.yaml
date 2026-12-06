@@ -1,0 +1,15 @@
+$kind: http-request
+name: Confirm local fixture payment
+description: Local test-server control only; never a production API.
+order: 3000
+method: POST
+url: '{{baseUrl}}/__fixture/pay'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"checkoutToken":"{{checkoutToken}}"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: pm.test('Fixture confirms VIP payment', () => pm.response.to.have.status(200));

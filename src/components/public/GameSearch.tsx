@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useCallback, useDeferredValue } from "react";
+import type { ReactNode } from "react";
 import { Search, X, RotateCcw, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ClientGame } from "@/types/game";
@@ -12,6 +13,7 @@ interface GameSearchProps {
   initialGames: ClientGame[];
   initialError?: string | null;
   heading?: string;
+  featuredContent?: ReactNode;
   onGameSelect?: (game: ClientGame) => void;
   selectedGameId?: string;
 }
@@ -49,7 +51,7 @@ function matchesSearch(game: ClientGame, query: string): boolean {
   return terms.some((term) => name.includes(term) || slug.includes(term) || publisher.includes(term));
 }
 
-export function GameSearch({ initialGames, initialError, heading = "ហ្គេមពេញនិយម", onGameSelect, selectedGameId }: GameSearchProps) {
+export function GameSearch({ initialGames, initialError, heading = "ហ្គេមពេញនិយម", featuredContent, onGameSelect, selectedGameId }: GameSearchProps) {
   const [games, setGames] = useState<ClientGame[]>(() => initialGames || []);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(initialError || null);
@@ -156,6 +158,8 @@ export function GameSearch({ initialGames, initialError, heading = "ហ្គេ
       <div className="storefront-ticker">
         <ActiveGamesTicker games={games} />
       </div>
+
+      {featuredContent}
 
       <div className="storefront-catalogue-heading">
         <div>

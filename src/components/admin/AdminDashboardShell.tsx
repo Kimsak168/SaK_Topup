@@ -12,7 +12,6 @@ import {
   Tag,
   ShoppingCart,
   CreditCard,
-  CircleDollarSign,
   Image as ImageIcon,
   Sparkles,
   Server,
@@ -119,16 +118,6 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
         },
       },
       {
-        href: "/admin/finance",
-        label: "Finance & Reconciliation",
-        icon: CircleDollarSign,
-        badge: {
-          inactive: "bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/25",
-          active: "bg-amber-600 text-white shadow-xs shadow-amber-600/30",
-          indicator: "bg-amber-500",
-        },
-      },
-      {
         href: "/admin/banners",
         label: "Promo Banners",
         icon: ImageIcon,
@@ -139,13 +128,23 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
         },
       },
       {
-        href: "/admin/events",
-        label: "Game Events",
+        href: "/admin/free-fire-draw",
+        label: "Free Fire Draw",
         icon: Sparkles,
         badge: {
-          inactive: "bg-cyan-50 dark:bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-200/70 dark:border-cyan-500/25",
-          active: "bg-cyan-600 text-white shadow-xs shadow-cyan-600/30",
-          indicator: "bg-cyan-500",
+          inactive: "bg-lime-50 dark:bg-lime-500/15 text-lime-700 dark:text-lime-400 border border-lime-200/70 dark:border-lime-500/25",
+          active: "bg-lime-600 text-white shadow-xs shadow-lime-600/30",
+          indicator: "bg-lime-500",
+        },
+      },
+      {
+        href: "/admin/mlbb-draw",
+        label: "Mobile Legends Draw",
+        icon: Sparkles,
+        badge: {
+          inactive: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-400 border border-sky-200/70 dark:border-sky-500/25",
+          active: "bg-sky-600 text-white shadow-xs shadow-sky-600/30",
+          indicator: "bg-sky-500",
         },
       },
     ],

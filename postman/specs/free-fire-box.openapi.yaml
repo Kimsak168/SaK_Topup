@@ -1,0 +1,115 @@
+openapi: 3.0.3
+info:
+  title: Free Fire paid Lucky Box
+  version: 1.2.0
+  description: Server-priced checkouts cost USD 0.69 for standard or USD 2 for VIP. Settlement is verified before redemption; a token cannot switch box types. VIP has its own campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1. Authenticated Free Fire campaign administration accepts boxType (standard by default) as a GET query parameter and PATCH body field, with independent odds, inventory and paidBoxEnabled settings. Omitted paidBoxEnabled preserves its value. Free promotion settings are independent of paid checkout.
+servers:
+  - url: http://localhost:3000
+paths:
+  /api/free-fire-draw/checkout:
+    get:
+      operationId: getFreeFireBoxAvailability
+      parameters:
+        - in: query
+          name: boxType
+          schema:
+            type: string
+            enum: [standard, vip]
+            default: standard
+          description: Standard costs 0.69 USD; VIP costs 2 USD and has a separate campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1 rewards.
+      summary: Check paid Lucky Box availability independently of the free promotion
+      description: All four rewards must be configured and deliverable. Zero-weight rewards are allowed and can never win. At least one reward must have positive weight. A single reward weighted 100 with the others 0 guarantees that reward for new purchases. Existing reserved or paid purchases retain their original saved reward. Free promotion and paid availability switches are independent.
+      responses:
+        '200':
+          description: success, boxType, isOpen, server price (0.69 standard or 2 VIP), currency (USD), four rewards, entriesRemaining, and notice or null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: Availability could not be loaded; no payment is created
+    post:
+      operationId: createFreeFireBoxCheckout
+      summary: Create or resume one checkout using a private client-generated token
+      description: Reuse the same random 64-character hexadecimal checkoutToken on retries. Price and reward are chosen by the server. A new token creates a new purchase. Unpaid reservations expire after ten minutes. Requires paidBoxEnabled and all four rewards configured and available, independently of the free-promotion switch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CheckoutToken'
+                - type: object
+                  required: [playerId]
+                  properties:
+                    playerId:
+                      type: string
+                      pattern: '^[0-9]{6,20}$'
+                    boxType:
+                      type: string
+                      enum: [standard, vip]
+                      default: standard
+                      description: Persisted with the purchase. The server enforces its price and separate campaign. Reusing a token with another box type returns 409. Client amount and reward fields are ignored.
+      responses:
+        '200':
+          description: Checkout resumed; contains orderNumber, paymentStatus, and payment dialog data when a QR exists
+        '201':
+          description: Checkout created; amount is 0.69 USD for standard or 2 USD for VIP. Response includes boxType and price. Existing purchases retain their original amount and reward.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Checkout belongs to another player or reservation expired
+        '503':
+          description: Campaign, reward inventory, verification, or payment generation unavailable; retry the same token
+  /api/free-fire-draw/checkout/check:
+    post:
+      operationId: checkFreeFireBoxPayment
+      summary: Verify settlement or resume a purchase after reloading
+      description: The private token is required. Only exact provider-confirmed transaction, amount and currency establish PAID. Network errors never mark a payment paid. A late payment whose reservation cannot be recovered returns REVIEW and retains its receipt for support.
+      requestBody:
+        $ref: '#/components/requestBodies/Token'
+      responses:
+        '200':
+          description: success, orderNumber, playerId, playerName, paymentStatus, isPaid, payment (QR data or null), entry (redeemed result or null), and notice
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Unknown private checkout token
+        '503':
+          description: Provider status unavailable; retry without purchasing again
+  /api/free-fire-draw/checkout/draw:
+    post:
+      operationId: redeemFreeFireBox
+      summary: Redeem exactly one paid draw
+      description: Re-verifies unpaid checkouts with the provider. A settled purchase creates exactly one durable result and submits membership delivery using the same supplier reference on retries. Repeated calls return that result. Redemption works when the campaign closes after payment.
+      requestBody:
+        $ref: '#/components/requestBodies/Token'
+      responses:
+        '200':
+          description: success and entry with immutable reward, player, and deliveryStatus (selected, processing, delivered, failed or manual_review). A saved reward does not imply delivery; supplier acceptance errors remain processing with the same receipt and idempotency reference for safe recovery.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '402':
+          description: Payment not confirmed or needs review; no draw or delivery occurs
+        '404':
+          description: Unknown private checkout token
+        '503':
+          description: Temporary payment or delivery error; retry the same token
+components:
+  schemas:
+    CheckoutToken:
+      type: object
+      required: [checkoutToken]
+      properties:
+        checkoutToken:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Private purchase credential generated with 32 cryptographically random bytes; store locally and never include in URLs or logs
+  requestBodies:
+    Token:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CheckoutToken'
+  responses:
+    BadRequest:
+      description: Invalid request; success false and error message

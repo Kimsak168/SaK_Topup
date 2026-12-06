@@ -1,0 +1,21 @@
+$kind: http-request
+name: Check paid Lucky Box availability independently of the free promotion
+description: Requires the paid box to be enabled, all four rewards to be deliverable, payment and delivery configuration, and remaining capacity. The free-promotion isEnabled switch never gates paid checkout. Paid boxes are enabled by default unless explicitly paused with paidBoxEnabled.
+url: "{{baseUrl}}/api/free-fire-draw/checkout?boxType=vip"
+method: GET
+queryParams:
+  - key: boxType
+    value: vip
+    disabled: false
+    description: Standard costs 0.69 USD; VIP costs 2 USD and has a separate campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1 rewards.
+settings: {}
+examples: ./.resources/Check paid Lucky Box availability independently of the free prom.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('VIP availability succeeds', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('VIP costs USD 2', () => { pm.expect(data.price).to.eql(2); pm.expect(data.boxType).to.eql('vip'); pm.expect(data.isOpen).to.eql(true); });
+      pm.test('VIP has the four approved prizes', () => pm.expect(data.rewards.map(r => r.key)).to.eql(['weekly', 'diamonds-11500', 'monthly', '3-in-1']));

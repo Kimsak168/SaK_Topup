@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/free-fire-draw/checkout"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+        "checkoutToken": "a80ecead3152e7f1df7c72c2706274c81714e5951b88d1d3d475d5444fcd0281",
+        "playerId": "10989073003157526044",
+        "boxType": "standard"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 3000

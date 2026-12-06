@@ -191,22 +191,25 @@ test("partially successful admin changes invalidate public SMM data even when a 
   assert.equal(invalidations, 1);
 });
 
-test("homepage streams games and banners before slow social and featured package queries finish", async () => {
+test("homepage streams games and the Free Fire shop links before slow social platforms finish", async () => {
   const React = require("react");
   const { renderToPipeableStream } = require("react-dom/server");
   let finishPlatforms;
   const platforms = new Promise(resolve => { finishPlatforms = resolve; });
-  let finishPackages;
-  const packages = new Promise(resolve => { finishPackages = resolve; });
   const textComponent = text => function FixtureText() { return React.createElement("div", null, text); };
+  const HomeCatalogueFixture = ({ featuredContent }) => React.createElement(
+    React.Fragment,
+    null,
+    React.createElement("div", null, "GAMES_READY"),
+    featuredContent,
+  );
   const HomePage = loader({
     "@/lib/services/gameService": {
       getClientGames: async () => [{ supplier: "webbuilder", code: "hok", name: "Honor of Kings", slug: "hok" }],
-      getNormalizedPackages: async () => { await packages; return []; },
     },
     "@/lib/services/bannerService": { getPublicBanners: async () => [] },
     "@/components/public/PromotionalBanner": { PromotionalBanner: textComponent("PROMOTIONS_READY") },
-    "@/components/public/HomeCatalogue": { HomeCatalogue: textComponent("GAMES_READY") },
+    "@/components/public/HomeCatalogue": { HomeCatalogue: HomeCatalogueFixture },
     "@/components/public/HomeFeaturedPackages": { HomeFeaturedPackages: textComponent("FEATURED_READY") },
     "@/components/public/HomePlatforms": { HomePlatforms: async () => { await platforms; return "PLATFORMS_READY"; } },
     "@/components/public/HomeGameEvents": { HomeGameEvents: textComponent("EVENTS_READY") },
@@ -218,19 +221,17 @@ test("homepage streams games and banners before slow social and featured package
   const complete = new Promise(resolve => output.on("end", resolve));
   const stream = renderToPipeableStream(React.createElement(HomePage), {
     onShellReady() { stream.pipe(output); },
-    onError(error) { finishPlatforms(); finishPackages(); output.destroy(error); },
+    onError(error) { finishPlatforms(); output.destroy(error); },
   });
   try {
     await new Promise(resolve => setImmediate(resolve));
     assert.match(html, /PROMOTIONS_READY/);
     assert.match(html, /GAMES_READY/);
-    assert.match(html, /Loading featured packages/);
-    assert.doesNotMatch(html, /FEATURED_READY/);
+    assert.match(html, /FEATURED_READY/);
     assert.match(html, /PLATFORMS_LOADING/);
     assert.doesNotMatch(html, /PLATFORMS_READY/);
   } finally {
     finishPlatforms();
-    finishPackages();
     await complete;
   }
   assert.match(html, /PLATFORMS_READY/);

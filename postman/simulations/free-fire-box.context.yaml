@@ -1,0 +1,94 @@
+purpose:
+  stands_in_for: VngZz2 QR creation and transaction checks, fallback KHQR creation failure, WebBuilder membership verification and delivery, and VNGZZ2 Mobile Legends account verification and game orders.
+  unblocks: Testing real standard Free Fire, VIP and Mobile Legends paid Lucky Box route handlers with isolated MongoDB replica sets without creating provider payments or delivering prizes.
+assumptions:
+  - id: paid-availability-independent-of-free-promotion
+    status: supported
+    claim: The paid checkout reads its own availability and paidBoxEnabled setting; a disabled free promotion cannot block a verified customer from paying for a ready box.
+    reason: The previous frontend and server checked the free-promotion isEnabled flag. The paid GET and reservation transaction now use paidBoxEnabled, which defaults to enabled for existing documents, while still checking payment configuration, delivery, all four rewards, and remaining capacity.
+    verification: Eleven integration tests and 19 Postman assertions passed, including free-promotion-disabled checkout, explicit paid pause, missing rewards, admin settings and backward compatibility, and expired-reservation cleanup on availability. Browser payment, four-reward draw, mobile layouts, and saved purchase recovery passed with the free promotion disabled. A read of the running app's availability endpoint returned isOpen true, USD 0.69, and all four available rewards; no real QR or payment was created.
+    source: src/lib/services/freeFireBoxService.ts; src/app/api/free-fire-draw/checkout/route.ts; scripts/performance/free-fire-box.test.mjs; scripts/verify-free-fire-box-ui.mjs
+    updated_at: 2026-12-06
+  - id: settlement-before-draw
+    status: supported
+    claim: The application unlocks a draw only for a provider-confirmed matching transaction, USD currency, and 69-cent amount.
+    reason: The real payment adapter and route handlers ran over HTTP against this simulation and a MongoDB replica set.
+    verification: Eight local integration tests passed, including unpaid requests, wrong amount/currency/reference, provider HTTP and HTML failures, concurrent redemption, expired reservations, late payment review, fallback creation uncertainty, and purchase recovery. The saved collection passed 16 assertions across seven HTTP requests.
+    source: scripts/performance/free-fire-box.test.mjs; postman/collections/Free Fire paid Lucky Box; src/lib/services/freeFireBoxService.ts
+    updated_at: 2026-12-06
+  - id: provider-idempotency
+    status: unknown
+    claim: The primary provider returns the same payment for retries of the same idempotency key.
+    reason: The checked-in contract and existing adapter send an idempotency key. The fixture deduplicates by that key, which does not establish live provider retention or timeout behavior. The fallback provider has no documented idempotency support and is limited to one creation attempt per purchase.
+    verification: Concurrent checkout requests reused one stored purchase reference and reserved inventory once. An uncertain fallback creation was not repeated. No live provider transaction was initiated.
+    source: docs/providers/vngzz2.openapi.json; src/lib/services/vngzzPayWayService.ts; src/lib/services/khqrPayService.ts
+    updated_at: 2026-12-06
+  - id: live-provider-acceptance
+    status: unknown
+    claim: A live ABA banking app accepts the generated QR and live WebBuilder delivery completes.
+    reason: Orbit and the public provider page were unreachable. Authenticated Postman owner and consumer searches were skipped because the CLI is signed out. Local evidence covers the checked-in provider contract and existing adapters only. Paid availability is controlled separately from the free-promotion switch.
+    verification: No real payment, external order, or membership delivery was performed. The campaign must be enabled with all four deliverable rewards; payment and supplier credentials and a transaction-capable MongoDB deployment are required.
+    source: postman/specs/free-fire-box.openapi.yaml; postman/mocks/box-payment-provider/default.js
+    updated_at: 2026-12-06
+  - id: browser-paid-flow
+    status: supported
+    claim: Confirmed payment reveals four memberships and the Khmer open-box action, and reopening the modal recovers the saved purchase.
+    reason: The real Next.js UI was exercised in headless Chrome with every browser API request intercepted by a local contract fixture. Backend payment behavior is covered separately above.
+    verification: scripts/verify-free-fire-box-ui.mjs passed unpaid locking, Khmer button text, payment overlay, four visible rewards after settlement, hidden account form, 320px and 390px layouts, the delivered result, and modal reopen recovery. Screenshots were saved under .local-backups/free-fire-box.
+    source: scripts/verify-free-fire-box-ui.mjs; src/components/public/FreeFireDraw.tsx
+    updated_at: 2026-12-06
+  - id: vip-payment-and-purchase-isolation
+    status: supported
+    claim: In the local simulation, VIP checkout charges the server-controlled USD 2 amount, refuses unpaid redemption, and keeps its purchase and saved reward separate from standard checkout.
+    reason: Real route handlers and MongoDB transactions ran against local payment and supplier stand-ins. Browser fixtures exercised both box types and separate stored purchase tokens. This does not establish live provider acceptance.
+    verification: On 2026-12-06 the expanded integration suite passed 14 tests, including tampered VIP amount, confirmed settlement, 11500 Diamonds delivery once, and standard/VIP isolation. The saved collection passed 19 assertions across eight requests with zero failures. The browser suite passed standard and VIP unpaid locks, confirmed reveals, receipts and reopen recovery, plus Mobile Legends preview verification and retry. All test credentials and provider URLs were isolated; no real payment or delivery occurred.
+    source: scripts/performance/free-fire-box.test.mjs; scripts/verify-free-fire-box-ui.mjs; postman/collections/Free Fire paid Lucky Box; .local-backups/lucky-draw-readiness/integration.log; .local-backups/lucky-draw-readiness/browser.log
+    updated_at: 2026-12-06
+  - id: failed-and-uncertain-delivery
+    status: supported
+    claim: In the modeled failed, manual-review and lost-response supplier scenarios, the paid reward remains stable and the caller does not report delivery or submit a second order.
+    reason: Failure cases exercised actual route handlers and database state while the provider stand-in stored one order per reference. Live supplier idempotency remains unknown.
+    verification: The two added integration tests passed for failed and manual_review states and a supplier order accepted before an HTML 502 response. The latter stayed processing and recovered the same order after the stand-in became readable. Simulation request events showed players/check, generate_qr, check_transaction, orders and delivery-control calls, confirming dependency traffic reached the stand-in.
+    source: scripts/performance/free-fire-box.test.mjs; postman/mocks/box-payment-provider/default.js; src/lib/services/freeFireDrawService.ts; .local-backups/lucky-draw-readiness/integration.log
+    updated_at: 2026-12-06
+  - id: current-manual-live-test-configuration
+    status: supported
+    claim: The earlier read-only configuration audit found standard Free Fire ready for a controlled manual payment test; at that time VIP had all catalogue products but no saved campaign, and Mobile Legends was preview-only. The later all-lucky-boxes-live-configuration claim supersedes this readiness snapshot.
+    reason: Database and credential presence checks establish configuration prerequisites only. VIP auto-initializes on first open; its settings have not been changed or approved by this test run. Banking QR acceptance and actual supplier fulfillment still require the user's live test.
+    verification: On 2026-12-06 a native MongoDB read with autoCreate and autoIndex disabled found a transaction-capable deployment, payment and delivery credentials present, and four ready standard rewards. All four VIP catalogue matches were usable but the VIP campaign document was absent. No checkout or supplier API was called in this audit. Production build, lint and type checking passed; 120 project tests and 15 isolated Telegram tests also passed.
+    source: .local-backups/lucky-draw-readiness/live-config.json; .local-backups/lucky-draw-readiness/read-live-config.mjs; src/lib/services/freeFireDrawService.ts; src/components/public/LuckyDrawModal.tsx
+    updated_at: 2026-12-06
+  - id: mlbb-paid-settlement-and-delivery
+    status: supported
+    claim: Under the local provider model, Mobile Legends charges server-controlled USD 1.29, binds each token to User ID and Zone ID, requires exact confirmed settlement, and records one reward and supplier submission per paid purchase.
+    reason: Real MLBB route handlers, payment and game adapters and MongoDB transactions ran against the Postman stand-in. The mock follows checked-in provider contracts and existing adapters. Orbit and the public vendor document were unreachable, and signed-in owner/consumer discovery was unavailable; these tests do not establish live supplier behavior.
+    verification: Twelve integration tests passed, including invalid format and explicitly rejected supplier account in an HTTP-success envelope; missing stock, paused checkout and invalid odds; wrong amount/currency/reference and HTTP/HTML failures; concurrent checkout and redemption; campaign closure after payment; one-time expiry release and late settlement review; delivery failure and accepted order with lost response; every exact odds boundary; and optional admin paid switch preservation. The saved MLBB collection ran eight requests with 19 assertions and zero failures. Simulation logs recorded check_id, generate_qr, check_transaction, create_order and check_order traffic. The standard/VIP suite separately passed 14 tests and 19 collection assertions.
+    source: scripts/performance/mlbb-box.test.mjs; src/lib/services/mlbbBoxService.ts; src/lib/suppliers/vngzz2.ts; postman/collections/Mobile Legends paid Lucky Box; postman/specs/mlbb-box.openapi.yaml; .local-backups/lucky-draw-readiness/mlbb-integration.log; .local-backups/lucky-draw-readiness/final-simulation.ndjson
+    updated_at: 2026-12-06
+  - id: all-lucky-boxes-live-configuration
+    status: supported
+    claim: The local app now uses real checkout for all three Lucky Draw boxes and all three live availability endpoints report open, with MLBB winning chances approved by the user and saved in the configured database.
+    reason: The user requested all lucky draws and approved Weekly Pass 0.34%, 55 Diamonds 99%, 343 Diamonds 0.33% and 2987 Diamonds 0.33%. The guarded configuration script backed up the campaign, preserved existing inventory and the free-promotion switch, then enabled paid checkout. No payment or external supplier order was created during configuration or availability checks.
+    verification: Live availability GETs returned isOpen true and null notice for standard USD 0.69, VIP USD 2 and MLBB USD 1.29, with all four products available for each. MLBB returned the approved probabilities exactly. Headless Chrome with intercepted API traffic passed account validation, displayed odds, unpaid locks, paid reveal, delivery receipts, responsive layout and separate saved purchases for all three. Production build, lint, TypeScript and 120 project regression tests passed. Real banking QR acceptance and actual provider fulfillment remain unverified and are reserved for the user's manual payment test. This supersedes the earlier preview-only MLBB and absent VIP campaign snapshot.
+    source: scripts/configure-mlbb-box.mjs; src/components/public/FreeFireDraw.tsx; src/components/public/LuckyDrawModal.tsx; src/app/(public)/lucky-draw/page.tsx; .local-backups/lucky-draw-readiness/mlbb-live-configuration.json; .local-backups/lucky-draw-readiness/live-availability.json; .local-backups/lucky-draw-readiness/live-browser.log
+    updated_at: 2026-12-06
+  - id: standard-weekly-lite-only
+    status: supported
+    claim: New standard purchases configured with Weekly Lite 100 and the other three rewards 0 always reserve Weekly Lite; existing purchases keep their original reward.
+    reason: The user explicitly requested Weekly Lite only. Zero-weight configured rewards are accepted in the availability and checkout checks, while selection skips them and requires positive total weight. Paid and reserved results are never rerolled.
+    verification: Fifteen local integration tests passed, including random boundaries 0, 500000 and 999999 with a guaranteed Weekly Lite pool, plus preservation of an existing purchase. The saved collection passed 19 assertions across eight requests. The backed-up configuration update saved standard odds 100/0/0/0 and live availability returned isOpen true with Weekly Lite 100%. No real payment or supplier delivery was created by the agent.
+    source: scripts/performance/free-fire-box.test.mjs; src/lib/services/freeFireBoxService.ts; scripts/configure-vip-box.mjs; .local-backups/lucky-draw-readiness/standard-odds-configuration.json; .local-backups/lucky-draw-readiness/weekly-only-integration.log
+    updated_at: 2026-12-06
+fingerprints:
+  - id: free-fire-paid-box
+    date: 2026-12-06
+    commit: null
+    cli: 1.73.0
+  - id: lucky-draw-simulation-readiness
+    date: 2026-12-06
+    commit: c732fb06f4ba76ee3b5147ff7f932a3b4818acb4
+    cli: 1.73.0
+  - id: all-lucky-draw-live-checkout
+    date: 2026-12-06
+    commit: c732fb06f4ba76ee3b5147ff7f932a3b4818acb4
+    cli: 1.73.0

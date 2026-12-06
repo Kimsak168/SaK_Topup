@@ -1,0 +1,19 @@
+$kind: http-example
+name: success, boxType, isOpen, server price (0.69 standard or 2 VIP), currency (USD), four rewards, entriesRemaining, and notice or null
+request:
+  url: "{{baseUrl}}/api/free-fire-draw/checkout?boxType=standard"
+  method: GET
+  queryParams:
+    boxType: standard
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

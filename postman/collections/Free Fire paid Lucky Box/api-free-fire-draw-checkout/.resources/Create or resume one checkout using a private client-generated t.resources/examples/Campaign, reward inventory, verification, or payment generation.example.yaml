@@ -1,0 +1,21 @@
+$kind: http-example
+name: Campaign, reward inventory, verification, or payment generation unavailable; retry the same token
+request:
+  url: "{{baseUrl}}/api/free-fire-draw/checkout"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+        "checkoutToken": "1a1900535ad6c22874d6703bc3945b9a4288ba8777a4f0c8125e6c762fec5ad3",
+        "playerId": "1024803522"
+      }
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 5000

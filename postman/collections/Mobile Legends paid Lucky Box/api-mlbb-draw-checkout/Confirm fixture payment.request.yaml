@@ -1,0 +1,16 @@
+$kind: http-request
+name: Confirm local fixture payment
+description: Test harness only. This route does not exist in production and never sends money.
+order: 2200
+method: POST
+url: '{{baseUrl}}/__fixture/pay'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"checkoutToken":"{{checkoutToken}}"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Local provider confirms settlement', () => pm.response.to.have.status(200));

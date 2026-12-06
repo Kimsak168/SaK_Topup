@@ -298,7 +298,7 @@ export async function checkVngzzPlayer(
 
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     const payload = (data.data || data) as Record<string, unknown>;
-    const isValid = Boolean(payload.valid || payload.status === "APPROVED" || data.success === true);
+    const isValid = data.success !== false && payload.valid !== false && Boolean(payload.valid || payload.status === "APPROVED" || data.success === true);
     const username = String(payload.username || payload.name || payload.nickname || "").trim();
 
     return {

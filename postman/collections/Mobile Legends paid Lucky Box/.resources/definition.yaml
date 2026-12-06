@@ -1,0 +1,5 @@
+$kind: collection
+description: A server-priced USD 1.29 checkout reserves one reward. Settlement is verified with the payment provider before a draw can be redeemed. No reward is disclosed before redemption.
+variables:
+  baseUrl: http://localhost:3000
+  checkoutToken: '1111111111111111111111111111111111111111111111111111111111111111'

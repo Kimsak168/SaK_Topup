@@ -1,0 +1,17 @@
+$kind: http-request
+name: Confirmed payment unlocks draw
+order: 2400
+method: POST
+url: '{{baseUrl}}/api/free-fire-draw/checkout/check'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"checkoutToken":"{{checkoutToken}}"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Payment checked', () => pm.response.to.have.status(200));
+      pm.test('Confirmed purchase is ready', () => pm.expect(pm.response.json().isPaid).to.eql(true));
+      pm.test('Reward is private until opened', () => pm.expect(pm.response.json().entry).to.eql(null));

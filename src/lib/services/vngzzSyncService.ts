@@ -18,8 +18,25 @@ export async function syncVngzzCatalogue(options: {
 } = {}) {
   const games = emptyVngzzStats();
   const packages = emptyVngzzStats();
-  const categories = options.source?.games ?? await getVngzzGames();
-  const selected = options.gameCode ? categories.filter(game => game.game_code === options.gameCode || `vngzz2-${game.game_code.replace(/_/g, "-")}` === options.gameCode) : categories;
+  let savedCategories: VngzzGame[] | undefined;
+  if (!options.source && options.packages && (options.gameCode || options.onlyActiveGames)) {
+    await connectDB();
+    const saved = await Game.find({ supplier: "vngzz2", ...(options.gameCode
+      ? { $or: [{ supplierGameCode: options.gameCode }, { slug: options.gameCode }] }
+      : { isActive: true }) }).lean();
+    if (saved.length || !options.gameCode) {
+      savedCategories = saved.filter(game => {
+        const manual = ["roblox", "free-fire-likes", "freefire-likes"];
+        return game.supplierGameCode && !manual.includes(game.slug) && !manual.includes(game.supplierGameCode);
+      }).map(game => ({ game_code: game.supplierGameCode, name: game.name,
+        description: game.description, image_url: game.image,
+        game_fields: game.gameFields ?? (game.requiresServer ? ["userid", "serverid"] : ["userid"]),
+      }));
+      if (!savedCategories.length) { packages.skipped = saved.length; return { games, packages }; }
+    }
+  }
+  const categories = options.source?.games ?? savedCategories ?? await getVngzzGames();
+  const selected = savedCategories ?? (options.gameCode ? categories.filter(game => game.game_code === options.gameCode || `vngzz2-${game.game_code.replace(/_/g, "-")}` === options.gameCode) : categories);
   if (options.gameCode && !selected.length) throw new Error("VNGZZ2 game not found in the provider catalogue.");
   if (!categories.length) throw new Error("VNGZZ2 returned no games; the existing catalogue was preserved.");
   await connectDB();
@@ -84,7 +101,7 @@ export async function syncVngzzCatalogue(options: {
   }));
   // A category can itself disappear or be renamed. Per-game cleanup cannot
   // visit it, so reconcile retired game codes against the complete category list.
-  if (!options.gameCode) {
+  if (!options.gameCode && !savedCategories) {
     const retired = { supplier: "vngzz2" as const, supplierGameCode: { $nin: categories.map(game => game.game_code) } };
     await Game.updateMany(retired, { $set: { checkoutSupported: false } });
     if (options.packages) {

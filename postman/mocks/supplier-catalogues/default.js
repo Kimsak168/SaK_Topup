@@ -34,6 +34,8 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname.startsWith("/vngzz2/api/v1/game/")) {
     if (req.headers["x-api-key"] !== "catalogue-simulation-key") return reply(401, { success: false });
+    if (url.pathname.endsWith("/categories") && mode === "broken-categories") return reply(200, { success: true, total: 205,
+      categories: [{ game_code: "PUBG _SUBSCRIPTION", name: "PUBG SUBSCRIPTION", game_fields: ["userid"] }] });
     if (url.pathname.endsWith("/categories")) return reply(200, { success: true, total: 2,
       categories: ["mlbb", "freefire_sgmy"].map(game_code => ({ game_code, name: game_code, game_fields: ["userid", "serverid"] })) });
     if (url.pathname.endsWith("/products")) {

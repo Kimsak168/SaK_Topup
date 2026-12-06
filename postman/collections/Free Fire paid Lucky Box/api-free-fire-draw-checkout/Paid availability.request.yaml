@@ -1,0 +1,13 @@
+$kind: http-request
+name: Paid checkout availability
+order: 500
+method: GET
+url: '{{baseUrl}}/api/free-fire-draw/checkout'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Paid availability returned', () => pm.response.to.have.status(200));
+      const state = pm.response.json();
+      pm.test('Paid checkout is open with free promotion closed', () => pm.expect(state.isOpen).to.eql(true));
+      pm.test('All four memberships and price available', () => { pm.expect(state.rewards.length).to.eql(4); pm.expect(state.price).to.eql(0.69); pm.expect(state.notice).to.eql(null); });

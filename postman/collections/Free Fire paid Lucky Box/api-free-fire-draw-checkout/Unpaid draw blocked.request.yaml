@@ -1,0 +1,16 @@
+$kind: http-request
+name: Unpaid draw blocked
+order: 1500
+method: POST
+url: '{{baseUrl}}/api/free-fire-draw/checkout/draw'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"checkoutToken":"{{checkoutToken}}"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Unpaid redemption refused', () => pm.response.to.have.status(402));
+      pm.test('No reward returned', () => pm.expect(pm.response.json().entry).to.eql(undefined));

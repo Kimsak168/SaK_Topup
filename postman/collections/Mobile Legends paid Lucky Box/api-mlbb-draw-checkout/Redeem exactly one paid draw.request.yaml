@@ -1,0 +1,23 @@
+$kind: http-request
+description: Re-verifies unpaid checkouts with the provider. A settled purchase creates exactly one durable result and submits reward delivery using the same supplier reference on retries. Repeated calls return that result. Redemption works when the campaign closes after payment.
+url: "{{baseUrl}}/api/mlbb-draw/checkout/draw"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "{{checkoutToken}}"
+    }
+settings: {}
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Paid draw succeeds', () => pm.response.to.have.status(200));
+      const entry = pm.response.json().entry;
+      pm.test('Reward is delivered', () => pm.expect(entry.deliveryStatus).to.eql('delivered'));
+      pm.test('Only configured rewards can win', () => pm.expect(['weekly-diamond-pass','55-diamonds','343-diamonds','2987-diamonds']).to.include(entry.rewardId));
+      pm.collectionVariables.set('entryId', entry.id);
+    language: text/javascript

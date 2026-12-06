@@ -1,0 +1,17 @@
+$kind: http-example
+name: success and entry with immutable reward, player, and delivery status
+request:
+  url: "{{baseUrl}}/api/free-fire-draw/checkout/draw"
+  method: POST
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

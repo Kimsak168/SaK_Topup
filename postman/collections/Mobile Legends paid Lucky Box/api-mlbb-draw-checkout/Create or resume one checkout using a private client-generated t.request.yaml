@@ -1,0 +1,25 @@
+$kind: http-request
+name: Create or resume one checkout using a private client-generated token
+description: Reuse the same random 64-character hexadecimal checkoutToken on retries. Price and reward are chosen by the server. A new token creates a new purchase. Unpaid reservations expire after ten minutes. Requires the paid box to be enabled and all four rewards configured and available; the free-promotion switch is independent.
+url: "{{baseUrl}}/api/mlbb-draw/checkout"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "{{checkoutToken}}",
+      "userId": "12345678",
+      "zoneId": "1234"
+    }
+settings: {}
+order: 1000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Checkout created', () => pm.response.to.have.status(201));
+      const data = pm.response.json();
+      pm.test('Server price is USD 1.29', () => { pm.expect(data.payment.amount).to.eql(1.29); pm.expect(data.payment.currency).to.eql('USD'); });
+      pm.test('Reward remains private', () => { pm.expect(data.entry).to.eql(null); pm.expect(data.reward).to.eql(undefined); });
+    language: text/javascript

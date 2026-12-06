@@ -1,0 +1,6 @@
+simulation: free-fire-box
+routing: path
+mocks:
+  - name: box-payment-provider
+    routeKey: providers
+    path: postman/mocks/box-payment-provider/config.yaml

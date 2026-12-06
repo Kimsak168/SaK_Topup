@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
+import { FreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
 import { verifyWebBuilderWebhookSignature } from "@/lib/suppliers/webbuilder";
-import { sendTelegramManualFulfillmentAlert } from "@/lib/services/telegramNotificationService";
+import { sendTelegramManualFulfillmentAlert, sendTelegramNotification } from "@/lib/services/telegramNotificationService";
 import { cleanFulfillmentErrorReason } from "@/lib/notifications/telegramFormat";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,64 @@ export async function POST(req: NextRequest) {
     }
 
     await connectDB();
+
+    const drawEntry = await FreeFireDrawEntry.findOne({
+      $or: [
+        ...(wbOrderId ? [{ providerOrderId: wbOrderId }] : []),
+        ...(reference ? [{ providerReference: reference }] : []),
+      ],
+    });
+    if (drawEntry) {
+      if ((data.product_id && String(data.product_id) !== drawEntry.supplierProductCode) ||
+          (data.player_id && String(data.player_id) !== drawEntry.playerId)) {
+        return NextResponse.json({ success: false, error: "Provider order does not match the draw entry." }, { status: 409 });
+      }
+      if ((drawEntry.webhookEvents || []).includes(effectiveEventId)) {
+        return NextResponse.json({ success: true, message: "Duplicate draw delivery event acknowledged." });
+      }
+      const providerStatus = String(data.status || eventType.replace(/^order\./, "")).toLowerCase();
+      const deliveryStatus = eventType === "order.succeeded"
+        ? "delivered"
+        : eventType === "order.failed"
+          ? "failed"
+          : eventType === "order.manual_review"
+            ? "manual_review"
+            : null;
+      if (!deliveryStatus) return NextResponse.json({ success: true, message: "Draw delivery event acknowledged." });
+      const updatedDraw = await FreeFireDrawEntry.findOneAndUpdate(
+        { _id: drawEntry._id, webhookEvents: { $ne: effectiveEventId }, deliveryStatus: { $ne: "delivered" } },
+        { $addToSet: { webhookEvents: effectiveEventId }, $set: {
+          providerOrderId: wbOrderId || drawEntry.providerOrderId,
+          providerStatus,
+          deliveryStatus,
+          deliveryError: deliveryStatus === "failed" || deliveryStatus === "manual_review" ? failureReason.slice(0, 500) || providerStatus : undefined,
+          ...(deliveryStatus === "delivered" ? { deliveredAt: new Date() } : {}),
+        } },
+        { returnDocument: "after" },
+      );
+      if (updatedDraw) {
+        void sendTelegramNotification({
+          kind: "ORDER",
+          status: deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
+          payload: {
+            orderNumber: drawEntry.providerReference,
+            customerName: drawEntry.playerName,
+            gameName: drawEntry.providerReference.startsWith("VIPBOX-") ? "Free Fire VIP Lucky Box" : "Free Fire Lucky Box",
+            packageName: drawEntry.rewardLabel,
+            playerId: drawEntry.playerId,
+            amount: drawEntry.providerReference.startsWith("VIPBOX-") ? 2 : 0.69,
+            currency: "USD",
+            paymentMethod: "aba_payway_v2",
+            paymentGateway: "aba_payway_v2",
+            supplier: "webbuilder",
+            supplierOrderId: wbOrderId || drawEntry.providerOrderId,
+            errorReason: updatedDraw.deliveryError,
+            occurredAt: new Date(),
+          },
+        }).catch(() => {});
+      }
+      return NextResponse.json({ success: true, message: "Draw delivery status recorded." });
+    }
 
     // 4. Locate order in database
     const order = await Order.findOne({

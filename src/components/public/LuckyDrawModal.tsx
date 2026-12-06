@@ -1,148 +1,135 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import dynamic from "next/dynamic";
-import Link from "next/link";
-import { Trophy, ArrowRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Gift, X } from "lucide-react";
+import { FreeFireDraw } from "./FreeFireDraw";
+import styles from "./LuckyDrawModal.module.css";
 
-const LuckyDrawWheel = dynamic(
-  () => import("./LuckyDrawWheel").then((module) => module.LuckyDrawWheel),
-  { loading: () => <p role="status" className="p-8 text-center text-sm text-white">Loading lucky draw...</p> },
-);
+type DrawCategory = "free-fire" | "mobile-legends" | "vip";
+interface OpenLuckyDrawDetail { category?: DrawCategory }
 
-interface OpenLuckyDrawDetail {
-  orderNumber?: string;
+function isDrawCategory(value: unknown): value is DrawCategory {
+  return value === "free-fire" || value === "mobile-legends" || value === "vip";
 }
 
 export function LuckyDrawModal() {
   const [isOpen, setIsOpen] = useState(false);
-  const [activeOrder, setActiveOrder] = useState<string | undefined>(undefined);
-  const [inputOrder, setInputOrder] = useState("");
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [isClosing, setIsClosing] = useState(false);
+  const [category, setCategory] = useState<DrawCategory>("free-fire");
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const closingRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
 
-  // Listen for global custom event "open-lucky-draw"
-  useEffect(() => {
-    const handleOpen = (e: Event) => {
-      const customEvent = e as CustomEvent<OpenLuckyDrawDetail>;
-      if (customEvent.detail?.orderNumber) {
-        setActiveOrder(customEvent.detail.orderNumber);
-        setInputOrder(customEvent.detail.orderNumber);
-      }
-      setIsOpen(true);
-    };
-
-    window.addEventListener("open-lucky-draw", handleOpen as EventListener);
-    return () => window.removeEventListener("open-lucky-draw", handleOpen as EventListener);
+  const closeModal = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      closingRef.current = false;
+      setIsOpen(false);
+      setIsClosing(false);
+    }, 170);
   }, []);
 
-  // Handle ESC key to close
+  useEffect(() => {
+    const handleOpen = (event: Event) => {
+      const detail = (event as CustomEvent<OpenLuckyDrawDetail>).detail;
+      if (!dialogRef.current) {
+        previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+      closingRef.current = false;
+      setIsClosing(false);
+      setCategory(isDrawCategory(detail?.category) ? detail.category : "free-fire");
+      setIsOpen(true);
+    };
+    window.addEventListener("open-lucky-draw", handleOpen as EventListener);
+    return () => {
+      window.removeEventListener("open-lucky-draw", handleOpen as EventListener);
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsOpen(false);
+    const previousOverflow = document.body.style.overflow;
+    const previousDocumentOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    closeRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-box-payment="true"]')) return;
+      if (event.key === "Escape") {
+        if (document.querySelector('[data-draw-result="true"]')) return;
+        closeModal();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => element.offsetParent !== null);
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
-
-  const handleOrderSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = inputOrder.trim();
-    if (clean) {
-      setActiveOrder(clean);
-    }
-  };
-
-  const handleResetOrder = () => {
-    setActiveOrder(undefined);
-    setInputOrder("");
-    setTimeout(() => {
-      inputRef.current?.focus();
-    }, 100);
-  };
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.documentElement.style.overflow = previousDocumentOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      previousFocus.current?.focus();
+    };
+  }, [isOpen, closeModal]);
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal((
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Buyer Lucky Draw Wheel Modal"
-      className="lucky-draw-modal fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#2D1A26]/65 backdrop-blur-md animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setIsOpen(false);
-      }}
+      className={styles.backdrop + (isClosing ? " " + styles.backdropClosing : "")}
+      role="presentation"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}
     >
-      <div className="relative w-full max-w-[360px] animate-in zoom-in-95 duration-200">
-        {/* Embedded Compact Wheel */}
-        <LuckyDrawWheel
-          orderNumber={activeOrder}
-          wheelSize={256}
-          isCompact={true}
-          onClose={() => setIsOpen(false)}
-          title={activeOrder ? `Order: ${activeOrder}` : "Buyer Lucky Draw"}
-          onRequestOrderInput={() => inputRef.current?.focus()}
-        />
+      <section
+        ref={dialogRef}
+        className={styles.dialog + " " + styles.blackGoldDialog + (isClosing ? " " + styles.dialogClosing : "")}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lucky-draw-modal-title"
+      >
+        <header className={styles.header}>
+          <span className={styles.headerIcon} aria-hidden="true"><Gift size={21} /></span>
+          <div className={styles.headerCopy}>
+              <h1 id="lucky-draw-modal-title" lang="km">ប្រអប់សំណាង{category === "vip" ? " VIP" : ""}</h1>
+          </div>
+          <button ref={closeRef} type="button" className={styles.close} aria-label="Close Lucky Draw" onClick={closeModal}>
+            <X size={19} />
+          </button>
+        </header>
 
-        {/* Order Verification Section (Buyer Exclusive) */}
-        <div className="mt-2.5">
-          {activeOrder ? (
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={handleResetOrder}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#F0C6DA] bg-white/95 px-3.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-[#FCF0F5] shadow-xs cursor-pointer transition-colors"
-              >
-                <span>Change Order Number</span>
-              </button>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-[#F0C6DA] bg-white/95 backdrop-blur-md p-3 shadow-md space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black text-amber-800 flex items-center gap-1">
-                  <Trophy className="size-3.5 text-amber-700" />
-                  <span>Enter Paid Order Number</span>
-                </span>
-                <span className="text-[10px] text-[#705B68] font-bold uppercase tracking-wider">
-                  Buyer Spin
-                </span>
-              </div>
-
-              <form onSubmit={handleOrderSubmit} className="flex gap-1.5">
-                <input
-                  ref={inputRef}
-                  type="text"
-                  placeholder="Order # (e.g. ASURA-...)"
-                  value={inputOrder}
-                  onChange={(e) => setInputOrder(e.target.value)}
-                  className="flex-1 px-2.5 py-1.5 rounded-xl border border-[#E4C6D4] bg-[#FFF9FC] text-[#332733] placeholder-[#705B68]/70 text-[11px] font-mono focus:outline-none focus:border-[#BE185D]"
-                />
-                <button
-                  type="submit"
-                  disabled={!inputOrder.trim()}
-                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#DB2777] to-[#BE185D] hover:from-[#BE185D] hover:to-[#9D174D] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-[11px] cursor-pointer shadow-xs shadow-pink-500/20 shrink-0"
-                >
-                  Verify
-                </button>
-              </form>
-
-              <div className="pt-0.5 flex items-center justify-between text-[10px]">
-                <span className="text-[#705B68]">Exclusive for top-up clients</span>
-                <Link
-                  href="/"
-                  onClick={() => setIsOpen(false)}
-                  className="text-amber-800 font-bold hover:underline inline-flex items-center gap-0.5"
-                >
-                  <span>Top Up Games</span>
-                  <ArrowRight className="size-3" />
-                </Link>
-              </div>
-            </div>
-          )}
+        <div
+          id="lucky-draw-modal-panel"
+          role="region"
+          aria-labelledby="lucky-draw-modal-title"
+          className={styles.content}
+        >
+          {category === "free-fire" ? <FreeFireDraw modalMode paidCheckout /> : null}
+          {category === "mobile-legends" ? <FreeFireDraw key="mlbb" modalMode paidCheckout game="mobile-legends" /> : null}
+          {category === "vip" ? <FreeFireDraw key="vip" modalMode paidCheckout boxType="vip" /> : null}
         </div>
-      </div>
+      </section>
     </div>
-  );
+  ), document.body);
 }

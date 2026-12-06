@@ -11,7 +11,7 @@ const DEFAULT_SETTINGS = {
   siteName: "Riel Topup",
   siteTagline: "Official Direct Game Recharge & 24/7 Fast Delivery",
   logoUrl: "",
-  telegramSupport: "https://t.me/Asuratopupstore",
+  telegramSupport: "https://t.me/sok_koemsak",
   whatsappSupport: "",
   defaultMarginPercent: 10,
   currencyRateKHR: 4100,

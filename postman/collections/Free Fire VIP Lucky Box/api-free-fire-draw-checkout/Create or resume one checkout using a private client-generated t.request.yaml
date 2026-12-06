@@ -1,0 +1,28 @@
+$kind: http-request
+name: Create or resume one checkout using a private client-generated token
+description: Reuse the same random 64-character hexadecimal checkoutToken on retries. Price and reward are chosen by the server. A new token creates a new purchase. Unpaid reservations expire after ten minutes. Requires paidBoxEnabled and all four rewards configured and available, independently of the free-promotion switch.
+url: "{{baseUrl}}/api/free-fire-draw/checkout"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "{{checkoutToken}}",
+      "playerId": "12345678",
+      "boxType": "vip",
+      "amount": 0.69,
+      "rewardKey": "weekly-lite"
+    }
+settings: {}
+examples: ./.resources/Create or resume one checkout using a private client-generated t.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('VIP purchase created', () => pm.response.to.have.status(201));
+      const data = pm.response.json();
+      pm.test('Server enforces VIP price', () => { pm.expect(data.boxType).to.eql('vip'); pm.expect(data.payment.amount).to.eql(2); pm.expect(data.payment.currency).to.eql('USD'); });
+      pm.test('Prize stays private before opening', () => { pm.expect(data.entry).to.eql(null); pm.expect(data.reward).to.eql(undefined); });

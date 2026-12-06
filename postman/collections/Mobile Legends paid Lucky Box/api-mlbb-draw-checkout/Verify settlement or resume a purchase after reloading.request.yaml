@@ -1,0 +1,20 @@
+$kind: http-request
+description: The private token is required. Only exact provider-confirmed transaction, amount and currency establish PAID. Network errors never mark a payment paid. A late payment whose reservation cannot be recovered returns REVIEW and retains its receipt for support.
+url: "{{baseUrl}}/api/mlbb-draw/checkout/check"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "{{checkoutToken}}"
+    }
+settings: {}
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Pending status returned', () => pm.response.to.have.status(200));
+      pm.test('Unpaid purchase stays locked', () => { pm.expect(pm.response.json().isPaid).to.eql(false); pm.expect(pm.response.json().entry).to.eql(null); });
+    language: text/javascript

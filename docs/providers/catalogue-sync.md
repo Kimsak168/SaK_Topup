@@ -13,6 +13,12 @@ Only positive USD prices with orderable supplier stock become available.
 Malformed, duplicate or incomplete responses fail before availability cleanup.
 An entirely empty WebBuilder catalogue is treated as a failed refresh.
 
+Package refreshes for saved VNGZZ2 games (one selected game, or active games
+only) use their saved metadata and fetch each game's products directly. An
+unrelated broken category response must not block these refreshes. Manual
+Robux Send and Free Fire Likes listings are skipped. Only a validated full
+catalogue import may retire game codes; a partial refresh never does.
+
 Sync updates supplier cost, currency, availability and game links. Existing
 selling prices, names, images, badges and activation settings are preserved.
 Removed products are retained with `supplierAvailable: false`. Packages from

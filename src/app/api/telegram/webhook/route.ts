@@ -32,7 +32,7 @@ const STORE_URL =
     : "https://www.rieltopup.store";
 
 const SUPPORT_URL =
-  process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT || "https://t.me/Asuratopupstore";
+  process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT || "https://t.me/sok_koemsak";
 const CHANNEL_URL = "https://t.me/asura_botstore";
 const ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || "";
 const TELEGRAM_API_BASE_URL = (process.env.TELEGRAM_API_BASE_URL?.trim() || "https://api.telegram.org")
@@ -1096,7 +1096,7 @@ export async function POST(req: NextRequest) {
         chatId,
         [
           `💬 <b>ផ្នែកជំនួយ 24/7</b>`,
-          `• Admin: @Asuratopupstore`,
+          `• Admin: @sok_koemsak`,
           `• Channel: @asura_botstore`,
         ].join("\n"),
         {

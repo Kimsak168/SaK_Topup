@@ -1,0 +1,23 @@
+$kind: http-request
+description: Re-verifies unpaid checkouts with the provider. A settled purchase creates exactly one durable result and submits membership delivery using the same supplier reference on retries. Repeated calls return that result. Redemption works when the campaign closes after payment.
+url: "{{baseUrl}}/api/free-fire-draw/checkout/draw"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "{{checkoutToken}}"
+    }
+settings: {}
+examples: ./.resources/Redeem exactly one paid draw.resources/examples
+order: 4000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Paid VIP draw succeeds', () => pm.response.to.have.status(200));
+      const entry = pm.response.json().entry;
+      pm.test('VIP result is delivered from its reward pool', () => { pm.expect(entry.deliveryStatus).to.eql('delivered'); pm.expect(['weekly', 'diamonds-11500', 'monthly', '3-in-1']).to.include(entry.rewardKey); });
+      pm.collectionVariables.set('entryId', entry.id);

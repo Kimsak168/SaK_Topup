@@ -1,0 +1,22 @@
+$kind: http-example
+name: Checkout created; amount is 0.69 USD for standard or 2 USD for VIP. Response includes boxType and price. Existing purchases retain their original amount and reward.
+request:
+  url: "{{baseUrl}}/api/free-fire-draw/checkout"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+        "checkoutToken": "a80ecead3152e7f1df7c72c2706274c81714e5951b88d1d3d475d5444fcd0281",
+        "playerId": "10989073003157526044",
+        "boxType": "standard"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 2000

@@ -1,0 +1,14 @@
+$kind: http-request
+name: Unpaid VIP draw is blocked
+order: 2300
+method: POST
+url: '{{baseUrl}}/api/free-fire-draw/checkout/draw'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"checkoutToken":"{{checkoutToken}}"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: pm.test('Unpaid VIP box cannot open', () => pm.response.to.have.status(402));

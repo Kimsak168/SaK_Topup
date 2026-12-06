@@ -31,6 +31,9 @@ interface AbaPayWayV2ModalProps {
   onClose: () => void;
   onSuccess: (result: { orderNumber: string; transactionId: string }) => void;
   onRetry?: () => void;
+  paymentCheckUrl?: string;
+  checkoutToken?: string;
+  successDescription?: string;
 }
 
 export default function AbaPayWayV2Modal(props: AbaPayWayV2ModalProps) {
@@ -43,6 +46,9 @@ function KhqrPaymentDialog({
   onClose,
   onSuccess,
   onRetry,
+  paymentCheckUrl = "/api/payment/vngzz2/check",
+  checkoutToken,
+  successDescription = "Your order is now being processed.",
 }: Omit<AbaPayWayV2ModalProps, "data"> & { data: AbaPayWayV2ModalData }) {
   const initialSeconds = data.expireInSec && data.expireInSec > 0 ? data.expireInSec : 180;
   const [deadline] = useState(() => Date.now() + initialSeconds * 1000);
@@ -67,10 +73,10 @@ function KhqrPaymentDialog({
     if (isCheckingPayment || !data.orderNumber) return;
     setIsCheckingPayment(true);
     try {
-      const response = await fetch("/api/payment/vngzz2/check", {
+      const response = await fetch(paymentCheckUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber: data.orderNumber, transactionId: data.transactionId }),
+        body: JSON.stringify({ orderNumber: data.orderNumber, transactionId: data.transactionId, ...(checkoutToken ? { checkoutToken } : {}) }),
       });
       const result = response.ok ? await response.json() : null;
       if (result?.success) {
@@ -78,7 +84,7 @@ function KhqrPaymentDialog({
         setPaymentStatus(status);
         if (status === "PAID") {
           setIsSuccess(true);
-          toast.success("Payment received", { description: "Your order is now being processed." });
+          toast.success("Payment received", { description: successDescription });
           return;
         }
         if (status === "EXPIRED") {
@@ -219,10 +225,10 @@ function KhqrPaymentDialog({
       // Allow checking up to 7 minutes after deadline in case customer switched apps to pay
       if (Date.now() >= deadline + 420_000) return;
       try {
-        const response = await fetch("/api/payment/vngzz2/check", {
+        const response = await fetch(paymentCheckUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orderNumber: data.orderNumber, transactionId: data.transactionId }),
+          body: JSON.stringify({ orderNumber: data.orderNumber, transactionId: data.transactionId, ...(checkoutToken ? { checkoutToken } : {}) }),
           signal: controller.signal,
         });
         const result = response.ok ? await response.json() : null;
@@ -232,7 +238,7 @@ function KhqrPaymentDialog({
           setPaymentStatus(status);
           if (status === "PAID") {
             setIsSuccess(true);
-            toast.success("Payment received", { description: "Your order is now being processed." });
+            toast.success("Payment received", { description: successDescription });
             return;
           }
           if (status === "FAILED") return;
@@ -262,7 +268,7 @@ function KhqrPaymentDialog({
       window.removeEventListener("focus", handleVisibilityChange);
       controller.abort();
     };
-  }, [data.orderNumber, data.transactionId, data.isLoading, deadline, pollingFinished]);
+  }, [data.orderNumber, data.transactionId, data.isLoading, deadline, pollingFinished, paymentCheckUrl, checkoutToken, successDescription]);
 
   useEffect(() => {
     if (!isSuccess) return;

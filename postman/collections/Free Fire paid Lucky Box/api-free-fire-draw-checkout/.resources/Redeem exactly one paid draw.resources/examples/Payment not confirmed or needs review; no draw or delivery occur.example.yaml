@@ -1,0 +1,17 @@
+$kind: http-example
+name: Payment not confirmed or needs review; no draw or delivery occurs
+request:
+  url: "{{baseUrl}}/api/free-fire-draw/checkout/draw"
+  method: POST
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 402
+  statusText: Payment Required
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 3000

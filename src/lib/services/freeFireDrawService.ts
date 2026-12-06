@@ -1,0 +1,314 @@
+import "server-only";
+import crypto from "crypto";
+import mongoose from "mongoose";
+import { connectDB } from "@/lib/mongodb";
+import { FreeFireDrawCampaign, type IFreeFireDrawCampaign, type IFreeFireDrawReward } from "@/models/FreeFireDrawCampaign";
+import { FreeFireDrawEntry, type IFreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
+import { GamePackage } from "@/models/GamePackage";
+import { checkWebBuilderPlayer, createWebBuilderOrder, getWebBuilderOrder } from "@/lib/suppliers/webbuilder";
+import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, type FreeFireBoxType, type FreeFireRewardKey } from "@/lib/freeFireBoxConfig";
+
+export const FREE_FIRE_CAMPAIGN_KEY = "free-fire";
+export const FREE_FIRE_REWARD_KEYS = ["weekly", "weekly-lite", "monthly", "3-in-1"] as const;
+export const FREE_FIRE_REWARD_LABELS: Record<(typeof FREE_FIRE_REWARD_KEYS)[number], string> = {
+  weekly: "Weekly",
+  "weekly-lite": "Weekly Lite",
+  monthly: "Monthly",
+  "3-in-1": "3 in 1",
+};
+
+let drawIndexesPromise: Promise<void> | null = null;
+async function ensureDrawIndexes() {
+  if (!drawIndexesPromise) {
+    drawIndexesPromise = Promise.all([
+      FreeFireDrawEntry.collection.createIndex({ campaignId: 1, playerId: 1 }, { unique: true }),
+      FreeFireDrawEntry.collection.createIndex({ providerReference: 1 }, { unique: true }),
+    ]).then(() => undefined).catch((error) => {
+      drawIndexesPromise = null;
+      throw error;
+    });
+  }
+  await drawIndexesPromise;
+}
+
+export function rewardKeyForName(name: string, boxType: FreeFireBoxType = "standard"): FreeFireRewardKey | null {
+  const normalized = name.trim().toLowerCase();
+  if (boxType === "vip" && /^11[,.]?500\s*diamonds?$/.test(normalized)) return "diamonds-11500";
+  if (/^weekly\s*lite$/.test(normalized)) return "weekly-lite";
+  if (/^weekly(?:\s+membership)?$/.test(normalized)) return "weekly";
+  if (/^monthly(?:\s+membership)?$/.test(normalized)) return "monthly";
+  if (/^3\s*in\s*1$/.test(normalized)) return "3-in-1";
+  return null;
+}
+
+export async function getFreeFirePackages(session?: mongoose.ClientSession) {
+  return GamePackage.find({
+    supplier: "webbuilder",
+    $or: [{ gameCode: "freefire_khsgmy" }, { gameSlug: "free-fire-khsgmy" }],
+  }).select("supplierProductCode name sellingPrice isActive supplierAvailable supplierStock customImage").session(session || null).lean();
+}
+
+export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "standard"): Promise<IFreeFireDrawCampaign> {
+  await connectDB();
+  await ensureDrawIndexes();
+  const config = FREE_FIRE_BOX_CONFIG[boxType];
+  let campaign = await FreeFireDrawCampaign.findOne({ key: config.campaignKey });
+  if (campaign) return campaign;
+
+  const packages = await getFreeFirePackages();
+  const rewards = config.rewardKeys.flatMap((key) => {
+    const pkg = packages.find((candidate) => rewardKeyForName(candidate.name, boxType) === key);
+    if (!pkg) return [];
+    return [{
+      key,
+      label: FREE_FIRE_BOX_REWARD_LABELS[key],
+      supplierProductCode: pkg.supplierProductCode,
+      image: pkg.customImage || undefined,
+      probability: 25,
+      inventoryLimit: 0,
+      awardedCount: 0,
+      isEnabled: true,
+    }];
+  });
+
+  try {
+    campaign = await FreeFireDrawCampaign.create({
+      key: config.campaignKey,
+      campaignId: boxType === "vip" ? "free-fire-vip-launch" : "free-fire-launch",
+      isEnabled: false,
+      maxEntries: 1000,
+      entriesIssued: 0,
+      rewards,
+    });
+    return campaign;
+  } catch (error) {
+    if ((error as { code?: number })?.code === 11000) {
+      const existing = await FreeFireDrawCampaign.findOne({ key: config.campaignKey });
+      if (existing) return existing;
+    }
+    throw error;
+  }
+}
+
+export function usablePackage(pkg: { sellingPrice?: number | null; isActive?: boolean; supplierAvailable?: boolean; supplierStock?: number | null } | undefined) {
+  return Boolean(pkg && typeof pkg.sellingPrice === "number" && pkg.sellingPrice > 0 && pkg.isActive !== false && pkg.supplierAvailable !== false && pkg.supplierStock !== 0);
+}
+
+export function availableInventory(reward: IFreeFireDrawReward) {
+  return reward.inventoryLimit === 0 || reward.awardedCount < reward.inventoryLimit;
+}
+
+export async function getFreeFireDrawPublicState(boxType: FreeFireBoxType = "standard") {
+  const campaign = await ensureFreeFireDrawCampaign(boxType);
+  const packages = await getFreeFirePackages();
+  const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
+  const eligible = campaign.rewards.filter((reward) => reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode)));
+  const totalWeight = eligible.reduce((sum, reward) => sum + reward.probability, 0);
+  let roundedTotal = 0;
+  const rewards = campaign.rewards.map((reward) => {
+    const pkg = packageByCode.get(reward.supplierProductCode);
+    const isAvailable = reward.isEnabled && availableInventory(reward) && usablePackage(pkg);
+    let probability = isAvailable && totalWeight > 0 ? Math.round((reward.probability / totalWeight) * 10000) / 100 : 0;
+    if (isAvailable && reward.key === eligible.at(-1)?.key) {
+      probability = Math.max(0, Math.round((100 - roundedTotal) * 100) / 100);
+    }
+    roundedTotal += probability;
+    return {
+      key: reward.key,
+      label: reward.label,
+      image: reward.image || pkg?.customImage || null,
+      probability,
+      available: isAvailable,
+      inventoryRemaining: reward.inventoryLimit === 0 ? null : Math.max(0, reward.inventoryLimit - reward.awardedCount),
+    };
+  });
+  const providerConfigured = Boolean(process.env.WEBBUILDER_API_KEY?.trim());
+  const entriesRemaining = Math.max(0, campaign.maxEntries - campaign.entriesIssued);
+  const isOpen = campaign.isEnabled && eligible.length > 0 && providerConfigured && entriesRemaining > 0 && totalWeight > 0;
+  const notice = isOpen
+    ? null
+    : !campaign.isEnabled
+      ? "The free draw is not open yet."
+      : entriesRemaining === 0
+        ? "This campaign has reached its entry limit."
+        : !providerConfigured
+          ? "Prize delivery is temporarily unavailable."
+          : "The reward pool is temporarily unavailable.";
+
+  return {
+    campaignId: campaign.campaignId,
+    isOpen,
+    maxEntries: campaign.maxEntries,
+    entriesRemaining,
+    rewards,
+    notice,
+  };
+}
+
+export function chooseFreeFireDrawReward(rewards: IFreeFireDrawReward[]) {
+  const positive = rewards.filter((reward) => reward.probability > 0);
+  const total = positive.reduce((sum, reward) => sum + reward.probability, 0);
+  if (!total) return null;
+  const roll = (crypto.randomInt(0, 1_000_000) / 1_000_000) * total;
+  let cursor = 0;
+  for (const reward of positive) {
+    cursor += reward.probability;
+    if (roll < cursor) return reward;
+  }
+  return positive.at(-1) || null;
+}
+
+export async function verifyFreeFirePlayer(playerId: string) {
+  const campaign = await ensureFreeFireDrawCampaign();
+  const packages = await getFreeFirePackages();
+  const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
+  const firstReward = campaign.rewards.find((reward) =>
+    reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode))
+  );
+  const productId = firstReward?.supplierProductCode;
+  if (!productId || !process.env.WEBBUILDER_API_KEY?.trim()) {
+    return { success: false as const, unavailable: true, message: "Account verification is temporarily unavailable." };
+  }
+  const result = await checkWebBuilderPlayer(productId, playerId);
+  return result.success
+    ? { success: true as const, playerName: result.username || "Verified Player" }
+    : { success: false as const, unavailable: Boolean(result.isUnavailable), message: result.message || "Could not verify this Free Fire Player ID." };
+}
+
+export async function createFreeFireDrawEntry(playerId: string, playerName: string) {
+  await connectDB();
+  const playerKey = playerId.trim();
+  const existing = await FreeFireDrawEntry.findOne({ campaignId: (await ensureFreeFireDrawCampaign()).campaignId, playerId: playerKey }).lean();
+  if (existing) return { entry: existing, created: false };
+
+  const session = await mongoose.startSession();
+  let result: { entry: IFreeFireDrawEntry | null; created: boolean; error?: string } = { entry: null, created: false };
+  try {
+    await session.withTransaction(async () => {
+      const campaign = await FreeFireDrawCampaign.findOne({ key: FREE_FIRE_CAMPAIGN_KEY }).session(session);
+      if (!campaign || !campaign.isEnabled) {
+        result = { entry: null, created: false, error: "The free draw is closed." };
+        return;
+      }
+      if (campaign.entriesIssued >= campaign.maxEntries) {
+        result = { entry: null, created: false, error: "The free draw has reached its entry limit." };
+        return;
+      }
+
+      const packages = await getFreeFirePackages(session);
+      const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
+      const eligible = campaign.rewards.filter((reward) => reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode)));
+      const selected = chooseFreeFireDrawReward(eligible);
+      const totalWeight = eligible.reduce((sum, reward) => sum + reward.probability, 0);
+      const pkg = selected ? packageByCode.get(selected.supplierProductCode) : undefined;
+      if (!selected || !pkg || !usablePackage(pkg) || !process.env.WEBBUILDER_API_KEY?.trim()) {
+        result = { entry: null, created: false, error: "The free draw is unavailable until all configured rewards and delivery are ready." };
+        return;
+      }
+
+      const rewardState = campaign.rewards.find((reward) => reward.key === selected.key);
+      if (!rewardState || !availableInventory(rewardState)) {
+        result = { entry: null, created: false, error: "Reward inventory changed. Please try again." };
+        return;
+      }
+
+      const probability = Math.round((selected.probability / totalWeight) * 10000) / 100;
+      campaign.entriesIssued += 1;
+      rewardState.awardedCount += 1;
+      await campaign.save({ session });
+      const [entry] = await FreeFireDrawEntry.create([{
+        campaignId: campaign.campaignId,
+        playerId: playerKey,
+        playerName,
+        rewardKey: selected.key,
+        rewardLabel: selected.label,
+        supplierProductCode: selected.supplierProductCode,
+        probability,
+        deliveryStatus: "selected",
+        providerReference: `FFDRAW-${crypto.randomUUID()}`,
+      }], { session });
+      result = { entry, created: true };
+    });
+  } catch (error) {
+    if ((error as { code?: number })?.code === 11000) {
+      const campaign = await FreeFireDrawCampaign.findOne({ key: FREE_FIRE_CAMPAIGN_KEY }).lean();
+      const existing = campaign && await FreeFireDrawEntry.findOne({ campaignId: campaign.campaignId, playerId: playerKey }).lean();
+      if (existing) return { entry: existing, created: false };
+    }
+    throw error;
+  } finally {
+    await session.endSession();
+  }
+
+  return result;
+}
+
+function statusFromProvider(status: string): IFreeFireDrawEntry["deliveryStatus"] {
+  if (status === "succeeded") return "delivered";
+  if (status === "failed") return "failed";
+  if (status === "manual_review") return "manual_review";
+  return "processing";
+}
+
+export async function submitFreeFireDrawDelivery(entryId: string) {
+  await connectDB();
+  const entry = await FreeFireDrawEntry.findById(entryId);
+  if (!entry) return { success: false, error: "Draw entry not found." };
+  if (entry.deliveryStatus === "delivered") return { success: true, entry };
+  if (!process.env.WEBBUILDER_API_KEY?.trim()) return { success: false, error: "WebBuilder delivery is not configured." };
+
+  try {
+    const providerOrder = await createWebBuilderOrder({
+      localOrderId: entry.providerReference,
+      productId: entry.supplierProductCode,
+      playerId: entry.playerId,
+      reference: entry.providerReference,
+    });
+    const deliveryStatus = statusFromProvider(providerOrder.status);
+    const updated = await FreeFireDrawEntry.findOneAndUpdate(
+      { _id: entry._id, deliveryStatus: { $in: ["selected", "processing"] } },
+      { $set: {
+        providerOrderId: providerOrder.id,
+        providerStatus: providerOrder.status,
+        deliveryStatus,
+        deliveryError: providerOrder.failure_reason || undefined,
+        ...(deliveryStatus === "delivered" ? { deliveredAt: new Date() } : {}),
+      } },
+      { returnDocument: "after" },
+    );
+    const current = updated || await FreeFireDrawEntry.findById(entry._id) || entry;
+    return { success: current.deliveryStatus !== "failed", entry: current };
+  } catch {
+    // A timed-out create request may already have been accepted. Keep the stable
+    // idempotency reference and mark it pending for safe status reconciliation.
+    const deliveryError = "Supplier acceptance is not confirmed yet. Reconciliation will reuse the same idempotency key.";
+    const updated = await FreeFireDrawEntry.findOneAndUpdate(
+      { _id: entry._id, deliveryStatus: { $in: ["selected", "processing"] } },
+      { $set: { deliveryStatus: "processing", providerStatus: "pending_confirmation", deliveryError } },
+      { returnDocument: "after" },
+    );
+    const current = updated || await FreeFireDrawEntry.findById(entry._id) || entry;
+    return { success: false, entry: current, error: current.deliveryError || deliveryError };
+  }
+}
+
+export async function refreshFreeFireDrawDelivery(entry: IFreeFireDrawEntry) {
+  if (!entry.providerOrderId || entry.deliveryStatus === "delivered") return entry;
+  try {
+    const providerOrder = await getWebBuilderOrder(entry.providerOrderId);
+    entry.providerStatus = providerOrder.status;
+    entry.deliveryStatus = statusFromProvider(providerOrder.status);
+    entry.deliveryError = providerOrder.failure_reason || undefined;
+    if (entry.deliveryStatus === "delivered") entry.deliveredAt = new Date();
+    await entry.save();
+  } catch {
+    // Keep the last verified provider state if status lookup is temporarily unavailable.
+  }
+  return entry;
+}
+
+export function normalizeFreeFirePlayerId(value: unknown) {
+  if (typeof value !== "string") return null;
+  const playerId = value.trim();
+  return /^\d{6,20}$/.test(playerId) ? playerId : null;
+}

@@ -1,0 +1,445 @@
+.page {
+  --neon: #edcc87;
+  --neon-bright: #ffe2a0;
+  box-sizing: border-box;
+  min-height: calc(100dvh - 132px);
+  padding: 36px 20px;
+  background: radial-gradient(ellipse at 50% 0, #242033, transparent 50rem), #090d15;
+  color: #f5f6fa;
+}
+.page * { box-sizing: border-box; }
+.shell { width: min(100%, 880px); margin-inline: auto; }
+.rewardSection { padding: 24px; border: 1px solid #2a2e3a; border-radius: 20px; background: rgb(15 20 31 / 90%); }
+.sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.step { color: #bda877; font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.sectionHeading h1, .sectionHeading h2 { margin: 6px 0 0; color: #f8f6f1; font-size: clamp(22px, 3vw, 30px); font-weight: 800; letter-spacing: -.035em; line-height: 1.2; }
+.freePill { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid rgb(224 193 122 / 24%); border-radius: 999px; background: rgb(224 193 122 / 6%); color: #e7cc91; font-size: 11px; font-weight: 650; }
+.rewardGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rewardCard { position: relative; display: grid; min-width: 0; grid-template-rows: 128px auto; overflow: hidden; border: 1px solid #343d50; border-radius: 16px; background: radial-gradient(ellipse at 50% 15%, #29374d, transparent 85%), #111722; transition: border-color 180ms ease, box-shadow 180ms ease; }
+.rewardCard[data-reward="monthly"], .rewardCard[data-reward="343-diamonds"] { background: radial-gradient(ellipse at 50% 15%, #342b48, transparent 85%), #161520; border-color: #44394e; }
+.rewardCard[data-reward="3-in-1"], .rewardCard[data-reward="2987-diamonds"] { background: radial-gradient(ellipse at 50% 15%, #44382a, transparent 85%), #1c1919; border-color: #625034; }
+.rewardCard[data-available="false"] { border-style: dashed; }
+.rewardArt { position: relative; min-width: 0; overflow: hidden; }
+.rewardArt > img { object-fit: contain; padding: 12px 14px 0; filter: drop-shadow(0 6px 10px rgb(0 0 0 / 30%)); }
+.rewardArtwork { object-fit: contain; }
+.rewardInfo { display: grid; align-content: start; justify-items: center; gap: 6px; padding: 8px 10px 14px; text-align: center; }
+.rewardInfo h2 { margin: 0; color: #f7f7fa; font-size: 14px; font-weight: 750; line-height: 1.35; overflow-wrap: anywhere; }
+.probability { color: #e4ce9e; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.probability small { color: #a3adbd; font-size: 10px; font-weight: 500; }
+.inventory, .unavailable { color: #a7afbe; font-size: 11px; line-height: 1.4; }
+.unavailable { color: #e2b687; }
+.highlighted { border-color: var(--neon-bright); box-shadow: 0 0 0 1px var(--neon), 0 0 24px rgb(237 204 135 / 24%), inset 0 0 24px rgb(237 204 135 / 8%); }
+.winner { border-style: solid; border-color: var(--neon-bright); box-shadow: 0 0 20px rgb(237 204 135 / 20%); }
+.winnerCheck { position: absolute; top: 8px; right: 8px; display: grid; width: 25px; height: 25px; place-items: center; border: 1px solid #ffe7ac; border-radius: 50%; background: #e3c37e; color: #271d0a; animation: checkPop 220ms ease both; }
+.entrySection { margin-top: 16px; padding: 22px 24px; border: 1px solid #2a2e3a; border-radius: 18px; background: #10151f; }
+.entryForm { min-width: 0; }
+.entryForm > label { display: block; margin-bottom: 10px; color: #e0e5ee; font-size: 13px; font-weight: 700; }
+.inputRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.inputRow:has(input + input) { grid-template-columns: minmax(0, 1fr) minmax(80px, .45fr) auto; }
+.inputRow input { width: 100%; min-width: 0; height: 46px; padding: 0 12px; border: 1px solid #364050; border-radius: 10px; background: #090e17; color: #fff; font: inherit; font-size: 16px; outline: none; }
+.inputRow input::placeholder { color: #7f8b9f; font-size: 13px; }
+.inputRow input:focus-visible { border-color: var(--neon); box-shadow: 0 0 0 3px rgb(237 204 135 / 10%); }
+.inputRow input:disabled { opacity: .65; }
+.verifyButton, .secondaryButton { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 7px; padding: 10px 14px; border: 1px solid #4c4a40; border-radius: 10px; background: #22252d; color: #eddfbd; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background 150ms ease; white-space: nowrap; }
+.verifyButton:hover:not(:disabled), .secondaryButton:hover { background: #34332e; }
+.verifyButton:disabled { cursor: default; opacity: .55; }
+.verifyStatus { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: #a6afbe; font-size: 12px; line-height: 1.5; }
+.verifyError { color: #dca67e; }
+.verifyStatus svg { flex-shrink: 0; }
+.verifySuccess { color: #b8dea2; }
+.entryActions { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+.enterButton, .primaryLink { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; border: 1px solid #f2d99d; border-radius: 11px; background: linear-gradient(110deg, #edcf8c, #d8af64); color: #2a200e; font: inherit; font-size: 13px; font-weight: 800; text-decoration: none; cursor: pointer; transition: filter 150ms ease, box-shadow 150ms ease; }
+.enterButton:hover:not(:disabled), .primaryLink:hover { filter: brightness(1.08); box-shadow: 0 4px 18px rgb(224 187 112 / 15%); }
+.enterButton:disabled { border-color: #343b49; background: #242b37; color: #929daf; cursor: not-allowed; }
+.noCost { color: #a8b1bf; font-size: 12px; line-height: 1.5; }
+.noCost strong { color: #eed092; font-size: 13px; }
+.closedNotice, .limitNotice { margin: 12px 0 0; color: #a6afbe; font-size: 11px; line-height: 1.65; }
+.limitNotice { color: #b1d198; }
+.entryReceipt { display: flex; width: 100%; align-items: center; gap: 10px; margin-top: 14px; padding: 14px; border: 1px solid #4d4939; border-radius: 12px; background: #1c2029; color: #b7c2d3; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.entryReceipt svg { flex-shrink: 0; color: var(--neon); }
+.entryReceipt strong { color: #f5f6fa; }
+.backLink { display: inline-flex; margin-top: 20px; color: #cab789; font-size: 13px; text-underline-offset: 4px; }
+.backLink:focus-visible, .primaryLink:focus-visible, .closeButton:focus-visible, .verifyButton:focus-visible, .enterButton:focus-visible, .secondaryButton:focus-visible, .entryReceipt:focus-visible { outline: 2px solid var(--neon); outline-offset: 3px; }
+.modalBackdrop { --neon: #edcc87; --neon-bright: #ffe2a0; position: fixed; z-index: 2100; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 20px; background: rgb(3 6 12 / 85%); backdrop-filter: blur(8px); animation: fadeIn 180ms ease both; }
+.resultModal { position: relative; width: min(100%, 430px); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 28px; border: 1px solid #75613b; border-radius: 22px; background: radial-gradient(ellipse at 50% 0, #373021, transparent 65%), #10151f; box-shadow: 0 24px 80px rgb(0 0 0 / 55%); text-align: center; animation: modalIn 220ms ease both; }
+.closeButton { position: absolute; top: 12px; right: 12px; display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #43454b; border-radius: 12px; background: #20252e; color: #e2e5ed; cursor: pointer; }
+.resultArtwork { display: block; width: 160px; height: 112px; margin: 0 auto 12px; object-fit: contain; filter: drop-shadow(0 8px 18px rgb(237 204 135 / 15%)); }
+.resultIcon { display: none; }
+.resultEyebrow { margin: 0; color: #d4bd85; font-size: 10px; font-weight: 750; letter-spacing: .1em; line-height: 1.5; }
+.resultModal h2 { margin: 8px 0 0; color: #fff4dc; font-size: 28px; font-weight: 850; letter-spacing: -.04em; }
+.wonLine { margin: 10px 0 0; color: #aab5c6; font-size: 14px; }
+.wonLine strong { color: var(--neon-bright); }
+.resultRows { display: grid; margin-top: 22px; border: 1px solid #353943; border-radius: 12px; background: #0a0f18; text-align: left; }
+.resultRows > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border-bottom: 1px solid #272d37; font-size: 12px; line-height: 1.5; }
+.resultRows > div:last-child { border-bottom: 0; }
+.resultRows span { color: #9da8ba; }
+.resultRows strong { min-width: 0; color: #e7ecf3; text-align: right; overflow-wrap: anywhere; }
+.resultRows strong[data-status="delivered"] { color: #b7e393; }
+.deliveryNotice { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #2b251b; color: #e1c995; font-size: 12px; line-height: 1.6; }
+.resultNote { margin: 12px 0 0; color: #a2adbe; font-size: 12px; line-height: 1.6; }
+.resultActions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.spinIcon { animation: spin .9s linear infinite; }
+.noCost small { display: block; margin-top: 3px; font-size: 10px; font-weight: 500; }
+@keyframes checkPop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 600px) {
+  .page { padding: 20px 12px; }
+  .rewardSection { padding: 16px; }
+  .sectionHeading { flex-wrap: wrap; }
+  .rewardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .rewardCard { grid-template-rows: 108px auto; }
+  .entrySection { padding: 16px; }
+  .inputRow:has(input + input) { grid-template-columns: minmax(0, 1fr) minmax(0, .65fr); }
+  .inputRow:has(input + input) .verifyButton { grid-column: 1 / -1; }
+  .entryActions { align-items: stretch; flex-direction: column; gap: 10px; }
+  .noCost { text-align: center; }
+  .resultModal { padding: 25px 18px 20px; }
+}
+@media (max-width: 360px) {
+  .inputRow { grid-template-columns: minmax(0, 1fr); }
+  .verifyButton { width: 100%; }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .winnerCheck, .modalBackdrop, .resultModal { animation: none; }
+  .rewardCard, .verifyButton, .enterButton, .primaryLink { transition: none; }
+}
+
+/* Lucky Box checkout, shared by Free Fire and Mobile Legends. */
+.modalPage { --neon: #3387d8; --neon-bright: #155c9d; min-height: 0; padding: 0; background: transparent; color: #24364e; }
+.modalPage .shell { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 18px; }
+.showcase { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) 120px minmax(0, .8fr); align-items: center; gap: 20px; padding: 16px 20px; overflow: hidden; border: 1px solid #28324e; border-radius: 18px; background: radial-gradient(ellipse at 50% 60%, #292651, transparent 78%), linear-gradient(150deg, #141c31, #0b1020); color: #fff; text-align: left; }
+.showcaseCopy { min-width: 0; }
+.showcaseEyebrow { display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: #97a7c6; font-size: 8px; font-weight: 700; letter-spacing: .09em; }
+.showcaseEyebrow svg { color: #d8bd7e; flex-shrink: 0; }
+.showcaseCopy h2 { margin: 9px 0 0; color: #f5f7ff; font-size: 20px; font-weight: 750; letter-spacing: -.04em; line-height: 1.2; }
+.showcaseCopy p { margin: 5px 0 0; color: #96a5bd; font-size: 11px; line-height: 1.5; }
+.showcaseArtwork { width: 120px; aspect-ratio: 4 / 5; flex-shrink: 0; filter: drop-shadow(0 12px 20px rgb(0 0 0 / 25%)); }
+.showcaseArtwork > div { min-height: 0; }
+.showcaseTags { display: flex; flex-direction: column; align-items: flex-start; justify-self: end; gap: 6px; }
+.showcaseTags span { padding: 5px 9px; border: 1px solid #333e58; border-radius: 7px; background: rgb(255 255 255 / 3%); color: #bcc7db; font-size: 9px; font-weight: 600; }
+.modalPage .rewardSection { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.modalPage .rewardSection[hidden] { display: none; }
+.modalPage .sectionHeading { margin-bottom: 14px; }
+.modalPage .sectionHeading h1, .modalPage .sectionHeading h2 { color: #24364e; font-size: 17px; }
+.modalPage .step { font-size: 9px; }
+.modalPage .rewardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.modalPage .rewardCard { grid-template-rows: 80px auto; border-radius: 12px; }
+.modalPage .rewardInfo { gap: 4px; padding: 5px 6px 10px; }
+.modalPage .rewardInfo h2 { font-size: 12px; }
+.modalPage .entrySection { display: flex; min-width: 0; flex-direction: column; justify-content: center; margin: 0; padding: 4px 0; border: 0; border-radius: 0; background: transparent; }
+.accountHeading { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.accountStep { display: grid; width: 32px; height: 32px; flex-shrink: 0; place-items: center; border: 1px solid #dbe8f7; border-radius: 10px; background: #f0f6fe; color: #4f86bd; font-size: 11px; font-weight: 750; }
+.accountHeading h2 { margin: 0; color: #20344f; font-size: 18px; font-weight: 750; letter-spacing: -.03em; line-height: 1.3; }
+.accountHeading p { margin: 4px 0 0; color: #8793a5; font-size: 11px; line-height: 1.5; }
+.modalPage .entryForm > label { margin-bottom: 8px; color: #56677e; font-size: 11px; font-weight: 650; }
+.modalPage .inputRow { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.modalPage .inputRow:has(input + input) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto; }
+.modalPage .inputRow input { height: 48px; border-color: #dce3ed; border-radius: 10px; background: #f8fafc; color: #253a55; }
+.modalPage .inputRow input::placeholder { color: #9aa7b7; font-size: 13px; }
+.modalPage .inputRow input:focus-visible { border-color: #71a6df; background: #fff; box-shadow: 0 0 0 3px #eef5fd; }
+.modalPage .verifyButton { grid-column: auto; width: auto; min-width: 0; min-height: 44px; padding: 10px 14px; border-color: #243c5b; border-radius: 10px; background: #213550; color: #f4f7fc; font-size: 12px; font-weight: 650; }
+.modalPage .verifyButton:hover:not(:disabled) { border-color: #365575; background: #2e4766; }
+.modalPage .verifyStatus { min-height: 17px; justify-content: flex-start; margin-top: 8px; color: #8a96a8; font-size: 10px; line-height: 1.5; }
+.modalPage .verifyError { color: #ba5b48; }
+.modalPage .verifySuccess { color: #2f8665; }
+.paymentNotice { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px; border: 1px solid #e5eaf1; border-radius: 11px; background: #f7f9fc; color: #465973; }
+.paymentNotice img { width: 32px; height: 32px; flex-shrink: 0; border-radius: 7px; object-fit: contain; }
+.paymentNotice > div { display: grid; gap: 3px; }
+.paymentNotice strong { font-size: 11px; font-weight: 700; }
+.paymentNotice span { color: #94a0b1; font-size: 10px; line-height: 1.4; }
+.paymentNotice .previewBadge { margin-left: auto; padding: 4px 6px; border-radius: 5px; background: #edf1f6; color: #9aa5b4; font-size: 8px; font-weight: 650; white-space: nowrap; }
+.modalPage .closedNotice { margin: 12px 0 0; color: #8d99aa; font-size: 10px; line-height: 1.6; text-align: left; }
+.modalPage .entryActions { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #e8edf4; }
+.modalPage .noCost { display: flex; order: -1; flex-direction: column; gap: 3px; color: #8d99aa; font-size: 10px; line-height: 1.3; text-align: left; }
+.modalPage .noCost strong { color: #213854; font-size: 27px; font-weight: 800; letter-spacing: -.04em; }
+.modalPage .enterButton { width: auto; min-width: 160px; min-height: 46px; padding: 12px 16px; border-color: #3388d8; border-radius: 10px; background: linear-gradient(110deg, #2078cd, #4099e9); color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgb(44 127 205 / 14%); }
+.modalPage .enterButton:disabled { border-color: #e2e8f0; background: #edf1f7; color: #a4afbf; box-shadow: none; }
+.modalPage .entryReceipt { grid-column: 1 / -1; margin: 0; border-color: #dce6f1; background: #f3f7fc; color: #75869c; font-size: 11px; }
+.modalPage .entryReceipt strong { color: #2d537b; }
+.modalPage .backLink { display: none; }
+@media (max-width: 600px) {
+  .modalPage .shell { display: block; }
+  .showcase { position: relative; display: flex; flex-direction: column; min-height: 130px; align-items: flex-start; justify-content: center; gap: 12px; padding: 16px 14px 16px 116px; border-radius: 14px; text-align: left; }
+  .showcaseEyebrow { justify-content: flex-start; font-size: 6px; letter-spacing: .03em; }
+  .showcaseEyebrow svg { width: 10px; height: 10px; }
+  .showcaseCopy h2 { margin-top: 7px; font-size: 18px; }
+  .showcaseCopy p { margin-top: 4px; font-size: 10px; }
+  .showcaseArtwork { position: absolute; top: 12px; left: 12px; width: 82px; height: 103px; }
+  .showcaseTags { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px; }
+  .showcaseTags span { padding: 4px 6px; font-size: 8px; }
+  .modalPage .entrySection { margin-top: 18px; padding: 0; }
+  .accountHeading { gap: 8px; margin-bottom: 14px; }
+  .accountStep { width: 28px; height: 28px; border-radius: 8px; font-size: 10px; }
+  .accountHeading h2 { font-size: 16px; }
+  .accountHeading p { margin-top: 2px; font-size: 10px; }
+  .modalPage .entryForm > label { margin-bottom: 6px; font-size: 10px; }
+  .modalPage .inputRow { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+  .modalPage .inputRow:has(input + input) { grid-template-columns: minmax(0, 1fr) minmax(56px, .6fr) auto; }
+  .modalPage .inputRow input { height: 44px; padding-inline: 10px; font-size: 16px; }
+  .modalPage .inputRow input::placeholder { font-size: 12px; }
+  .modalPage .verifyButton, .modalPage .inputRow:has(input + input) .verifyButton { grid-column: auto; width: auto; min-height: 44px; gap: 5px; padding: 8px 10px; font-size: 11px; }
+  .modalPage .verifyStatus { min-height: 15px; margin-top: 6px; font-size: 10px; }
+  .paymentNotice { gap: 9px; margin-top: 14px; padding: 10px; }
+  .paymentNotice .previewBadge { display: none; }
+  .modalPage .closedNotice { margin-top: 10px; font-size: 9px; line-height: 1.5; }
+  .modalPage .entryActions { margin-top: 16px; padding-top: 14px; padding-bottom: 4px; }
+  .modalPage .noCost strong { font-size: 25px; }
+  .modalPage .enterButton { min-width: 150px; min-height: 44px; font-size: 11px; }
+}
+@media (max-width: 600px) and (max-height: 600px) {
+  .showcase { min-height: 108px; padding: 12px 12px 12px 100px; gap: 8px; }
+  .showcaseArtwork { top: 9px; left: 10px; width: 70px; height: 88px; }
+  .showcaseEyebrow { display: none; }
+  .showcaseCopy h2 { margin-top: 0; font-size: 16px; }
+  .showcaseCopy p { font-size: 9px; }
+  .modalPage .entrySection { margin-top: 12px; }
+  .accountHeading { margin-bottom: 10px; }
+  .accountHeading p { display: none; }
+  .paymentNotice { margin-top: 10px; padding: 8px 10px; }
+  .modalPage .closedNotice { margin-top: 8px; }
+  .modalPage .entryActions { margin-top: 12px; padding-top: 10px; }
+}
+@media (min-width: 601px) and (max-height: 600px) {
+  .modalPage .shell { gap: 14px; }
+  .showcase { grid-template-columns: minmax(0, 1fr) 84px minmax(0, .8fr); gap: 12px; padding: 12px 16px; }
+  .showcaseArtwork { width: 84px; }
+  .showcaseCopy h2 { font-size: 17px; }
+  .showcaseTags span { padding: 4px 7px; font-size: 8px; }
+  .accountHeading { margin-bottom: 12px; }
+  .accountHeading h2 { font-size: 16px; }
+  .accountHeading p { font-size: 10px; }
+  .modalPage .inputRow { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .modalPage .inputRow:has(input + input) { grid-template-columns: minmax(0, 1fr) minmax(60px, .65fr) auto; }
+  .modalPage .inputRow input { height: 44px; }
+  .modalPage .verifyButton, .modalPage .inputRow:has(input + input) .verifyButton { grid-column: auto; width: auto; gap: 5px; padding-inline: 10px; font-size: 11px; }
+  .paymentNotice { margin-top: 12px; padding: 8px 10px; }
+  .modalPage .entryActions { margin-top: 14px; padding-top: 12px; }
+}
+@media (min-width: 601px) and (max-height: 450px) {
+  .modalPage .shell { gap: 10px; }
+  .showcase { grid-template-columns: minmax(0, 1fr) 48px; padding: 6px 12px; gap: 8px; }
+  .showcaseCopy p, .showcaseEyebrow, .showcaseTags { display: none; }
+  .showcaseArtwork { width: 48px; }
+  .showcaseCopy h2 { margin: 0; font-size: 15px; }
+  .accountHeading { display: none; }
+  .accountHeading p { display: none; }
+  .accountHeading h2 { font-size: 15px; }
+  .modalPage .entryForm > label { margin-bottom: 4px; }
+  .modalPage .verifyStatus { margin-top: 4px; font-size: 9px; }
+  .paymentNotice { margin-top: 8px; padding: 6px 8px; }
+  .paymentNotice img { width: 26px; height: 26px; }
+  .paymentNotice .previewBadge { display: none; }
+  .modalPage .closedNotice { margin-top: 6px; font-size: 9px; }
+  .modalPage .entryActions { margin-top: 10px; padding-top: 8px; }
+}
+
+.showcase.showcaseArtworkOnly { display: flex; width: min(100%, 300px); min-height: 0; aspect-ratio: 5 / 6; align-items: center; justify-content: center; justify-self: center; margin-inline: auto; padding: 24px 20px; border-color: #28282f; background: #000; }
+.showcaseArtworkOnly .showcaseArtwork { position: static; width: 100%; max-width: 252px; height: auto; aspect-ratio: 1207 / 1303; }
+
+.compactPage .shell { gap: 10px; }
+.compactPage .entrySection { margin-top: 0; padding: 0; }
+.compactPage .entryForm > label { margin-bottom: 5px; }
+.compactPage .inputRow { gap: 8px; }
+.compactPage .inputRow input { height: 44px; }
+.compactPage .verifyButton { min-height: 44px; padding-block: 8px; }
+.compactPage .verifyStatus { min-height: 15px; margin-top: 5px; }
+.compactPage .paymentNotice { gap: 8px; margin-top: 8px; padding: 7px 10px; }
+.compactPage .paymentNotice > div { gap: 2px; }
+.compactPage .closedNotice { margin-top: 6px; }
+.compactPage .entryActions { gap: 12px; margin-top: 8px; padding-top: 8px; padding-bottom: 0; }
+.compactPage .noCost { gap: 1px; }
+.compactPage .enterButton { min-height: 44px; padding-block: 10px; }
+.page .entrySection[hidden] { display: none; }
+.paidDrawActions { display: grid; justify-items: center; gap: 10px; padding-block: 4px; text-align: center; }
+.paidDrawActions p { margin: 0; color: #8793a5; font-size: 12px; line-height: 1.5; }
+.paidDrawActions .enterButton { width: min(100%, 260px); font-family: var(--font-khmer), sans-serif; }
+.modalPage .freePill { border-color: #d6e9df; background: #f0f9f4; color: #32765b; }
+
+@media (max-width: 600px) {
+  .compactPage .entrySection { margin-top: 10px; }
+  .showcase.showcaseArtworkOnly { padding: 18px 16px; }
+}
+
+@media (max-height: 600px) {
+  .showcase.showcaseArtworkOnly { min-height: 0; padding: 8px 12px; }
+}
+
+@media (max-height: 450px) {
+  .showcase.showcaseArtworkOnly { padding-block: 6px; }
+}
+
+/* Shared Lucky Box theme, including portalled result dialogs. */
+.compactPage, .blackGoldResult { --box-gold: #f4d58b; --box-muted: #baa677; --box-line: #3a2e17; --neon: #edc977; --neon-bright: #ffdfa0; color: var(--box-gold); }
+.compactPage .entryForm > label { color: var(--box-gold); }
+.compactPage .inputRow input { border-color: #493b20; background: #0b0b0b; color: var(--box-gold); caret-color: var(--box-gold); }
+.compactPage .inputRow input::placeholder { color: #b49a63; }
+.compactPage .inputRow input:focus-visible { border-color: #d7ae55; background: #100e08; box-shadow: 0 0 0 3px rgb(215 174 85 / 14%); }
+.compactPage .verifyButton { border-color: #79602c; background: #1a1409; color: var(--box-gold); }
+.compactPage .verifyButton:hover:not(:disabled) { border-color: #cba14a; background: #2a200c; }
+.compactPage .verifyStatus, .compactPage .closedNotice, .compactPage .noCost { color: var(--box-muted); }
+.compactPage .verifySuccess, .compactPage .noCost strong { color: var(--box-gold); }
+.compactPage .verifyError { color: #ffb56b; }
+.compactPage .paymentNotice { border-color: var(--box-line); background: #0b0b08; color: var(--box-gold); }
+.compactPage .paymentNotice span { color: var(--box-muted); }
+.compactPage .paymentNotice .previewBadge { background: #241c0b; color: #d8b971; }
+.compactPage .entryActions { border-color: var(--box-line); }
+.compactPage .enterButton { border-color: #b38b3d; background: linear-gradient(110deg, #2c2009, #171208); color: #ffdf92; box-shadow: 0 4px 16px rgb(213 170 74 / 12%); }
+.compactPage .enterButton:disabled { border-color: #352b18; background: #11100c; color: #8c784a; box-shadow: none; }
+.compactPage .entryReceipt { border-color: var(--box-line); background: #0c0b08; color: var(--box-muted); }
+.compactPage .entryReceipt strong { color: var(--box-gold); }
+.compactPage .secondaryButton { border-color: #79602c; background: #171208; color: var(--box-gold); }
+.compactPage .secondaryButton:hover { background: #2a200c; }
+.compactPage .sectionHeading h2, .compactPage .rewardInfo h2 { color: var(--box-gold); }
+.compactPage .step, .compactPage .probability small, .compactPage .inventory, .compactPage .unavailable, .compactPage .paidDrawActions p { color: var(--box-muted); }
+.compactPage .freePill { border-color: #5b4620; background: #171208; color: var(--box-gold); }
+.compactPage .rewardCard { border-color: var(--box-line); background: #0b0b0b; }
+.compactPage .rewardCard.highlighted, .compactPage .rewardCard.winner { border-color: var(--neon-bright); }
+.compactPage .rewardCard { grid-template-rows: 112px auto; }
+.compactPage .sectionHeading { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+.compactPage .rewardInfo h2 { font-size: .875rem; }
+.membershipArtwork { position: absolute; inset: 0; }
+.membershipArtwork > img { object-fit: contain; padding: 6px; filter: drop-shadow(0 6px 10px rgb(0 0 0 / 30%)); }
+.membershipArtwork > .liteArtwork, .membershipBundle > .bundleLite { filter: hue-rotate(-75deg) saturate(1.2) drop-shadow(0 5px 8px #0006); }
+.liteTag { position: absolute; left: 27%; top: 61%; padding: 1px 4px; border-radius: 3px; background: #186bd0; color: white; font-size: 8px; font-weight: 850; }
+.membershipBundle > .bundleMonthly { width: 76% !important; height: 76% !important; left: 12% !important; top: 0 !important; }
+.membershipBundle > .bundleLite { width: 65% !important; height: 65% !important; left: 0 !important; top: 34% !important; }
+.membershipBundle > .bundleWeekly { width: 65% !important; height: 65% !important; left: 34% !important; top: 34% !important; }
+.resultMembershipArtwork { position: relative; width: 180px; height: 130px; margin: 0 auto 16px; }
+.diamondPrizeArtwork { position: absolute; inset: 0; padding-bottom: 25px; }
+.diamondPrizeArtwork img { object-fit: contain; padding: 4px 10px 28px; }
+.diamondPrizeArtwork strong { position: absolute; bottom: 0; left: 0; right: 0; color: white; text-align: center; font-size: clamp(24px, 5vw, 34px); font-weight: 900; line-height: 1; text-shadow: 0 2px 6px #000; }
+.rewardArt:has(.cardBack) .diamondPrizeArtwork { visibility: hidden; }
+.compactPage .rewardCard { grid-template-rows: 140px auto; }
+.cardBack { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #342813, #0a0804 75%); border: 1px solid #5c4824; border-radius: inherit; }
+.cardBack::after { position: absolute; inset: 7px; border: 1px solid #c8a65444; border-radius: 8px; content: ""; pointer-events: none; }
+.rewardArt:has(.cardBack) .membershipArtwork { visibility: hidden; }
+.cardBack > img { width: 76px; height: 76px; object-fit: contain; }
+.cardBack > span { color: #efd18b; font-size: 10px; font-weight: 750; letter-spacing: .16em; }
+.revealPage .sectionHeading[hidden], .revealPage .rewardInfo[hidden] { display: none; }
+.revealPage .rewardSection { margin: 0; }
+.revealPage .rewardGrid { gap: 12px; }
+.revealPage .rewardCard { grid-template-rows: 164px; border-radius: 14px; }
+.revealPage .rewardArt { height: 100%; }
+.revealPage .highlighted .cardBack { background: radial-gradient(ellipse at 50% 40%, #705022, #1f1607 80%); }
+.revealPage .winner { animation: rewardReveal 450ms ease both; }
+.revealPage .paidDrawActions { display: flex; flex-direction: column; align-items: stretch; }
+.revealPage .paidDrawActions .enterButton { width: 100%; min-height: 50px; margin-top: 8px; font-size: 16px; }
+@keyframes rewardReveal { from { transform: rotateY(90deg) scale(.9); } to { transform: rotateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .revealPage .winner { animation: none; } }
+@media (max-width: 420px), (max-height: 600px) {
+  .compactPage .rewardCard { grid-template-rows: 105px auto; }
+  .revealPage .rewardCard { grid-template-rows: 132px; }
+}
+.blackGoldResult { border-color: #79602c; background: #000; }
+.blackGoldResult h2, .blackGoldResult .resultRows strong { color: var(--box-gold); }
+.blackGoldResult .closeButton { border-color: var(--box-line); background: #17130b; color: var(--box-gold); }
+.blackGoldResult .resultRows { border-color: var(--box-line); background: #0b0b08; }
+.blackGoldResult .resultRows > div { border-color: var(--box-line); }
+.blackGoldResult .resultRows span, .blackGoldResult .resultNote, .blackGoldResult .wonLine { color: var(--box-muted); }
+.blackGoldResult .primaryLink, .blackGoldResult .secondaryButton { border-color: #79602c; background: #1a1409; color: var(--box-gold); }
+
+.campaignAlert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 16px; border: 1px solid #80603e; border-radius: 12px; background: #241d16; color: #f0d2a7; }
+.campaignAlert p { flex: 1 1 220px; margin: 0; font-size: .875rem; line-height: 1.6; }
+.campaignAlert button { min-height: 44px; padding: 8px 14px; border: 1px solid #ac884a; border-radius: 8px; background: #30261a; color: #ffe2a0; font: inherit; font-size: .875rem; cursor: pointer; }
+.campaignAlert button:disabled { opacity: .6; cursor: wait; }
+.campaignAlert button:focus-visible { outline: 2px solid #edcc87; outline-offset: 3px; }
+.resultRows .fullReference { min-width: 0; max-width: 65%; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: .8125rem; user-select: all; }
+.page:not(.modalPage) .step { font-size: .75rem; }
+.page:not(.modalPage) .freePill,
+.page:not(.modalPage) .entryForm > label,
+.page:not(.modalPage) .verifyButton,
+.page:not(.modalPage) .enterButton,
+.page:not(.modalPage) .verifyStatus,
+.page:not(.modalPage) .entryReceipt { font-size: .875rem; }
+.page:not(.modalPage) .closedNotice,
+.page:not(.modalPage) .limitNotice,
+.page:not(.modalPage) .noCost,
+.page:not(.modalPage) .inventory,
+.page:not(.modalPage) .unavailable { font-size: .8125rem; }
+.page:not(.modalPage) .probability small { display: block; margin-top: 3px; font-size: .75rem; }
+.vipNotice { padding: 30px 24px; border: 1px solid #625034; border-radius: 20px; background: radial-gradient(ellipse at 100% 0, #36291a, transparent 80%), #10151f; }
+.vipNotice > svg { margin-bottom: 16px; color: #edcc87; }
+.vipNotice h1 { margin: 8px 0 12px; color: #f8f6f1; font-size: clamp(1.6rem, 4vw, 2rem); font-weight: 800; letter-spacing: -.03em; }
+.vipNotice p { max-width: 560px; color: #b9c2d0; font-size: 1rem; line-height: 1.7; }
+.vipActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+/* Keep the reward collection above checkout while fitting smaller viewports. */
+.compactPage .shell { grid-template-columns: minmax(0, 1fr); }
+.compactPage:not(.revealPage) .sectionHeading { align-items: center; margin-bottom: 12px; }
+.compactPage:not(.revealPage) .rewardCard { grid-template-rows: clamp(64px, 13dvh, 112px) auto; }
+.compactPage:not(.revealPage) .rewardInfo { gap: 4px; padding: 6px 8px 10px; }
+.compactPage:not(.revealPage) .rewardInfo h2 { font-size: .8125rem; }
+.compactPage:not(.revealPage) .rewardArt { min-height: 0; }
+@media (min-width: 601px) {
+  .compactPage:not(.revealPage) .rewardGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .compactPage:not(.revealPage) .probability { font-size: 11px; }
+  .compactPage:not(.revealPage) .probability small { display: block; font-size: 9px; }
+  .compactPage:not(.revealPage) .entrySection { margin-top: 4px; }
+}
+@media (max-width: 600px) {
+  .compactPage:not(.revealPage) .rewardGrid { gap: 8px; }
+  .compactPage:not(.revealPage) .rewardCard { grid-template-rows: clamp(56px, 11dvh, 92px) auto; }
+  .compactPage:not(.revealPage) .sectionHeading h2 { font-size: 15px; }
+  .compactPage:not(.revealPage) .rewardInfo { gap: 3px; padding: 4px 6px 8px; }
+}
+@media (max-width: 600px) and (max-height: 700px) {
+  .compactPage:not(.revealPage) .rewardCard { grid-template-rows: 56px auto; }
+  .compactPage:not(.revealPage) .sectionHeading { gap: 6px; margin-bottom: 8px; }
+  .compactPage:not(.revealPage) .sectionHeading h2 { margin-top: 3px; font-size: 14px; }
+  .compactPage:not(.revealPage) .step { font-size: 8px; }
+  .compactPage:not(.revealPage) .freePill { gap: 4px; padding: 5px 7px; font-size: 9px; }
+  .compactPage:not(.revealPage) .rewardInfo h2 { font-size: 12px; }
+  .compactPage:not(.revealPage) .probability { font-size: 10px; }
+  .compactPage:not(.revealPage) .probability small { font-size: 8px; }
+  .compactPage:not(.revealPage) .entrySection { margin-top: 6px; }
+  .compactPage:not(.revealPage) .freePill { display: none; }
+}
+@media (min-width: 601px) and (max-height: 450px) {
+  .compactPage:not(.revealPage) .sectionHeading { display: none; }
+  .compactPage:not(.revealPage) .rewardCard { grid-template-rows: 42px auto; }
+  .compactPage:not(.revealPage) .rewardInfo { gap: 2px; padding: 4px 5px 6px; }
+  .compactPage:not(.revealPage) .rewardInfo h2 { font-size: 11px; }
+  .compactPage:not(.revealPage) .probability { font-size: 9px; }
+  .compactPage:not(.revealPage) .probability small { font-size: 8px; }
+  .compactPage:not(.revealPage) .paymentNotice > div > span { display: none; }
+  .compactPage:not(.revealPage) .paymentNotice img { width: 24px; height: 24px; }
+  .compactPage:not(.revealPage) .closedNotice { margin-top: 4px; font-size: 9px; }
+  .compactPage:not(.revealPage) .paymentNotice { margin-top: 4px; padding-block: 4px; }
+  .compactPage:not(.revealPage) .entryActions { margin-top: 6px; padding-top: 6px; }
+}
+@media (max-width: 600px) and (max-height: 600px) {
+  .compactPage:not(.revealPage) .step { display: none; }
+  .compactPage:not(.revealPage) .sectionHeading { margin-bottom: 4px; }
+  .compactPage:not(.revealPage) .sectionHeading h2 { margin-top: 0; font-size: 13px; line-height: 1.2; }
+  .compactPage:not(.revealPage) .rewardCard { grid-template-rows: 42px auto; }
+  .compactPage:not(.revealPage) .entryActions { margin-top: 6px; }
+}
+@media (max-width: 640px) {
+  .page:not(.modalPage) .sectionHeading { align-items: flex-start; flex-direction: column; }
+}
+.giftStage { display: grid; justify-items: center; gap: 8px; }
+.giftPoster { width: min(100%, 340px, 38dvh); aspect-ratio: 5 / 6; overflow: hidden; border: 1px solid #303034; border-radius: 22px; background: #000; }
+@media (min-width: 701px) { .revealPage .rewardGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-height: 600px) { .giftPoster { width: min(100%, 23dvh); border-radius: 12px; } .giftStage { gap: 2px; } }
+.singleDraw { display: grid; justify-items: center; gap: 12px; padding: 18px 0 12px; text-align: center; }
+.singleDraw h2 { margin: 0; color: #f4d58b; font-size: clamp(20px, 4vw, 25px); }
+.singleDraw > p { margin: 0; color: #baa677; font-size: 12px; }
+.drawBadge { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid #59451f; border-radius: 30px; color: #f4d58b; font-size: 11px; }
+.drawWindow { position: relative; display: flex; width: 100%; min-height: min(400px, 43dvh); flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; overflow: hidden; border: 1px solid #715521; border-radius: 22px; background: radial-gradient(ellipse at center, #33240c, #080704 75%); }
+.drawWindowArt { position: relative; width: min(100%, 280px); height: min(280px, 30dvh); animation: drawArrive 150ms ease-out; }
+.drawWindow > strong { color: #ffe3a0; font-size: 19px; }
+.drawStatus { display: inline-flex; align-items: center; gap: 8px; color: #baa677; font-size: 12px; }
+.drawWindow[data-highlighted="true"] { box-shadow: inset 0 0 40px #d6a83b22, 0 0 16px #d6a83b20; }
+@keyframes drawArrive { from { opacity: .4; transform: translateY(-16px) scale(.94); } to { opacity: 1; transform: none; } }
+@media (max-height: 600px) { .singleDraw { gap: 6px; padding-top: 0; } .drawWindow { min-height: 25dvh; padding: 10px; gap: 6px; } .drawWindowArt { height: 19dvh; } .singleDraw h2 { font-size: 18px; } }
+@media (prefers-reduced-motion: reduce) { .drawWindowArt { animation: none; } }
+.artDrawGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 10px; }
+.artDrawCard { position: relative; height: min(220px, 26dvh); border: 1px solid #59451f; border-radius: 14px; background: #090805; overflow: hidden; transition: border-color 100ms, box-shadow 100ms; }
+.artDrawCard:has(.cardBack) .diamondPrizeArtwork,
+.artDrawCard:has(.cardBack) .membershipArtwork { visibility: hidden; }
+.artDrawCard[data-highlighted="true"] .cardBack { background: radial-gradient(ellipse at 50% 40%, #705022, #1f1607 80%); }
+.artDrawCard[data-highlighted="true"] { border-color: #ffe3a0; box-shadow: inset 0 0 30px #e7bb5044, 0 0 16px #d6a83b60; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

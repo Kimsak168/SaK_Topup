@@ -1,0 +1,5 @@
+$kind: collection
+description: A server-priced USD 0.69 checkout reserves one membership. Settlement is verified with the payment provider before a draw can be redeemed. No reward is disclosed before redemption. Existing authenticated Free Fire campaign administration now returns paidBoxEnabled and accepts it as an optional boolean in PATCH; omitted values preserve the saved setting. It is independent of the free-promotion isEnabled switch.
+variables:
+  baseUrl: http://localhost:3000
+  checkoutToken: '2222222222222222222222222222222222222222222222222222222222222222'

@@ -402,6 +402,7 @@ test("WebBuilder webhook deduplicates replayed X-WebBuilder-Event and durably re
   const { POST } = loader({
     "next/server": { NextResponse: Response },
     "@/lib/mongodb": { connectDB: async () => {} },
+    "@/models/FreeFireDrawEntry": { FreeFireDrawEntry: { findOne: async () => null } },
     "@/models/Order": {
       Order: {
         findOne: async () => existingOrder,
@@ -460,6 +461,59 @@ test("WebBuilder webhook deduplicates replayed X-WebBuilder-Event and durably re
   assert.equal(writes.length, 3);
   assert.equal(writes[2].$set.fulfillmentStatus, "processing");
   assert.match(writes[2].$set.adminNotes, /manual review/);
+});
+
+test("WebBuilder webhook records Free Fire Draw delivery and ignores event replays", async () => {
+  const secret = "test-webhook-secret-long-enough-32";
+  const now = Math.floor(Date.now() / 1000);
+  const entry = {
+    _id: "draw-entry-1",
+    providerReference: "FFDRAW-entry-1",
+    supplierProductCode: "web_product_ff_weekly",
+    playerId: "12345678",
+    deliveryStatus: "processing",
+    webhookEvents: [],
+  };
+  const writes = [];
+  const { POST } = loader({
+    "next/server": { NextResponse: Response },
+    "@/lib/mongodb": { connectDB: async () => {} },
+    "@/models/FreeFireDrawEntry": {
+      FreeFireDrawEntry: {
+        findOne: async () => entry,
+        findOneAndUpdate: async (filter, update) => {
+          writes.push(update);
+          entry.webhookEvents.push(update.$addToSet.webhookEvents);
+          Object.assign(entry, update.$set);
+          return entry;
+        },
+      },
+    },
+    "@/models/Order": { Order: { findOne: async () => assert.fail("Draw delivery must not use paid orders") } },
+  }, { process: { env: { WEBBUILDER_WEBHOOK_SECRET: secret } } })("src/app/api/webhooks/webbuilder/route.ts");
+
+  const send = async () => {
+    const payload = JSON.stringify({ event: "order.succeeded", data: {
+      order_id: "wb-draw-1", reference: entry.providerReference,
+      product_id: entry.supplierProductCode, player_id: entry.playerId, status: "succeeded",
+    } });
+    const timestamp = String(now);
+    const signature = crypto.createHmac("sha256", secret).update(Buffer.from(`${timestamp}.${payload}`, "utf8")).digest("hex");
+    return POST(new Request("http://localhost/api/webhooks/webbuilder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-WebBuilder-Signature": signature, "X-WebBuilder-Timestamp": timestamp, "X-WebBuilder-Event": "evt-draw-1" },
+      body: payload,
+    }));
+  };
+
+  const result = await send();
+  assert.equal(result.status, 200);
+  assert.equal(entry.deliveryStatus, "delivered");
+  assert.equal(entry.providerOrderId, "wb-draw-1");
+  assert.equal(writes.length, 1);
+  const replay = await send();
+  assert.equal(replay.status, 200);
+  assert.equal(writes.length, 1);
 });
 
 // ========================================================

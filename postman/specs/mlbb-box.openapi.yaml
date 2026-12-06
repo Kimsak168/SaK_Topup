@@ -1,0 +1,94 @@
+openapi: 3.0.3
+info:
+  title: Mobile Legends paid Lucky Box
+  version: 1.0.0
+  description: Server-priced USD 1.29 checkout. Each private purchase token reserves one reward and verifies the exact provider transaction, amount and USD currency before redemption. Paid checkout has a separate paidBoxEnabled switch from the free promotion. Existing odds and inventory are preserved; incomplete odds or any unavailable configured reward block payment. No preview result can be redeemed.
+servers:
+  - url: http://localhost:3000
+paths:
+  /api/admin/mlbb-draw:
+    get:
+      operationId: getMlbbDrawAdmin
+      summary: Read authenticated campaign settings
+      responses:
+        '200': { description: 'Campaign including separate isEnabled (free promotion) and paidBoxEnabled switches, reward settings and recent entries.' }
+        '401': { description: 'Admin authentication required.' }
+    patch:
+      operationId: configureMlbbDrawAdmin
+      summary: Configure authenticated campaign settings
+      description: Optional boolean paidBoxEnabled preserves its saved value when omitted. Enabling either flow requires configured delivery and active rewards with valid odds totaling 100% and available stock. Paid checkout requires all four rewards active. Existing isEnabled continues to control only the free promotion.
+      responses:
+        '200': { description: 'Settings saved with campaign switches.' }
+        '400': { description: 'Invalid settings or odds.' }
+        '401': { description: 'Admin authentication required.' }
+        '409': { description: 'Unavailable rewards or concurrent campaign change.' }
+        '503': { description: 'Settings could not be saved.' }
+  /api/mlbb-draw/checkout:
+    get:
+      operationId: getMlbbBoxAvailability
+      summary: Read live paid box readiness without creating a payment
+      responses:
+        '200':
+          description: success, isOpen, price (1.29), currency (USD), campaignId, oddsConfigured, entriesRemaining, four rewards and notice. Opening requires paidBoxEnabled, valid probabilities totaling 100%, all four configured reward products and remaining inventory, payment and delivery configuration and campaign capacity.
+        '503':
+          description: Availability unavailable; no payment created
+    post:
+      operationId: createMlbbBoxCheckout
+      summary: Create or resume one server-priced purchase
+      description: Reuse the same token for retries. Account is reverified by the server before reserving inventory. Client amount and reward fields are ignored. User ID and Zone ID are bound to the purchase. Reservations expire after ten minutes. Uncertain provider creation is never retried with a new reference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Token'
+                - type: object
+                  required: [userId, zoneId]
+                  properties:
+                    userId: { type: string, pattern: '^[0-9]{6,20}$' }
+                    zoneId: { type: string, pattern: '^[0-9]{4,5}$' }
+      responses:
+        '200': { description: 'Existing checkout with original price and account' }
+        '201': { description: 'New checkout with orderNumber, userId, zoneId, playerName, price, paymentStatus, isPaid, payment QR data, rewards and null entry. Selected reward is private until redemption.' }
+        '400': { description: 'Invalid account or token' }
+        '409': { description: 'Account mismatch or expired reservation' }
+        '503': { description: 'Payment, campaign, odds, inventory, account verification or supplier unavailable. Retry the same token.' }
+  /api/mlbb-draw/checkout/check:
+    post:
+      operationId: checkMlbbBoxPayment
+      summary: Verify provider settlement and recover the saved purchase
+      requestBody: { $ref: '#/components/requestBodies/Token' }
+      responses:
+        '200': { description: 'Checkout with paymentStatus, isPaid, original account, price, payment data, reward pool and saved entry if redeemed. Late payment returns REVIEW if its reservation cannot be restored, retaining the receipt. A redeemed entry is reconciled using the existing supplier reference.' }
+        '400': { description: 'Invalid private token' }
+        '404': { description: 'Unknown purchase' }
+        '503': { description: 'Provider unavailable or settlement details do not match. Never assume paid or create another payment.' }
+  /api/mlbb-draw/checkout/draw:
+    post:
+      operationId: redeemMlbbBox
+      summary: Open exactly one provider-confirmed paid box
+      description: A settled purchase records one durable result and claims supplier submission once. Retries return the same reward and reconcile the original supplier reference. Campaign closure after payment cannot discard an already reserved paid reward. Supplier failures are never reported as delivery success.
+      requestBody: { $ref: '#/components/requestBodies/Token' }
+      responses:
+        '200': { description: 'success and entry including id, userId, zoneId, playerName, rewardId, rewardName, probability, deliveryStatus, providerStatus and deliveryNotice. Delivery status is selected, processing, delivered, failed or manual_review.' }
+        '400': { description: 'Invalid private token' }
+        '402': { description: 'Payment not confirmed or needs review. No reward or supplier order created.' }
+        '404': { description: 'Unknown purchase' }
+        '503': { description: 'Temporary failure. Retry the same token to recover the same reward.' }
+components:
+  schemas:
+    Token:
+      type: object
+      required: [checkoutToken]
+      properties:
+        checkoutToken:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Private purchase credential generated with 32 random bytes. Store locally and never include in URLs or logs.
+  requestBodies:
+    Token:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Token' }

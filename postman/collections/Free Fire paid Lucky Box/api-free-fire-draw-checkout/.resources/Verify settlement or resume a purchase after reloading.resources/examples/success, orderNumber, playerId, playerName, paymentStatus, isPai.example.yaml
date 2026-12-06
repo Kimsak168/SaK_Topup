@@ -1,0 +1,17 @@
+$kind: http-example
+name: success, orderNumber, playerId, playerName, paymentStatus, isPaid, payment (QR data or null), entry (redeemed result or null), and notice
+request:
+  url: "{{baseUrl}}/api/free-fire-draw/checkout/check"
+  method: POST
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

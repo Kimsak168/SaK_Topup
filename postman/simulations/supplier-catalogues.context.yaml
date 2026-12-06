@@ -38,6 +38,10 @@ assumptions:
     source: scripts/repair-supplier-catalogues.mjs; docs/providers/catalogue-sync.md; .local-backups/supplier-repair-1793467241086/repair-result.json
     updated_at: "2026-11-01"
 fingerprints:
+  - id: saved-game-package-refresh-2026-12-06
+    date: "2026-12-06"
+    verification: scripts/verify-vngzz-package-refresh.mjs passed against the local Postman HTTP simulation and isolated MongoDB. Selected saved games and active games refreshed without requesting malformed categories; manual and inactive games were skipped, unrelated games were not retired, and prices/artwork/activation settings were preserved. Incomplete product responses left packages unchanged. A subsequent backed-up live refresh updated 103 packages across two saved active games with zero failures; no orders or payments were created.
+    limitation: Full catalogue discovery still rejects the provider's invalid game code and inconsistent category total. The broader scripts/verify-supplier-catalogues.mjs currently fails its earlier WebBuilder Free Fire TW fixture assertion; that failure is outside this VNGZZ2 change. Postman skills status returned EACCES and postman status was unavailable in the installed CLI; connected workspace discovery was not used.
   - id: catalogue-repair-2026-11-01
     date: "2026-11-01"
     commit: null

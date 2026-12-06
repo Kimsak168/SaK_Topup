@@ -36,7 +36,7 @@ const SettingSchema = new Schema<ISetting>(
     },
     telegramSupport: {
       type: String,
-      default: "https://t.me/Asuratopupstore",
+      default: "https://t.me/sok_koemsak",
     },
     whatsappSupport: {
       type: String,

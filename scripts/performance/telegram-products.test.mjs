@@ -103,7 +103,7 @@ test("product commands stay in chat and the Products menu opens the Mini App", a
   await bot.message("/start");
   const productsButton = bot.calls.at(-1).payload.reply_markup.keyboard[0][1];
   assert.equal(productsButton.text, "🛍️ Products");
-  assert.deepEqual(productsButton.web_app, { url: "https://www.asuratopup.store/telegram/products" });
+  assert.deepEqual(productsButton.web_app, { url: "https://www.rieltopup.store/telegram/products" });
 });
 
 test("buying from a photo edits the caption and keeps the confirmation buttons", async () => {
