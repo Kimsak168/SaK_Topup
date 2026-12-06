@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { RewardWallet } from "@/models/RewardWallet";
 import { LUCKY_PRIZES, LuckyPrize } from "@/types/luckyDraw";
+import { sendTelegramNotification } from "@/lib/services/telegramNotificationService";
 
 export { LUCKY_PRIZES };
 export type { LuckyPrize };
@@ -162,6 +163,25 @@ export async function spinOrderLuckyDraw(orderNumber: string) {
   }
 
   await wallet.save();
+
+  await sendTelegramNotification({
+    kind: "ORDER",
+    status: "SUCCESS",
+    payload: {
+      orderNumber: order.orderNumber,
+      customerName: order.customerName,
+      gameName: `${order.gameName || "Order"} — Lucky Draw Spin`,
+      packageName: code ? `${wonPrize.label} (${code})` : wonPrize.label,
+      playerId: order.playerId || order.customerContact || "-",
+      serverId: order.serverId || undefined,
+      amount: order.amount || 0,
+      currency: order.currency || "USD",
+      paymentMethod: order.paymentMethod,
+      paymentGateway: order.paymentGateway,
+      supplier: "lucky-draw",
+      occurredAt: new Date(),
+    },
+  }).catch(() => {});
 
   return {
     success: true,
