@@ -209,6 +209,30 @@
   line-height: 1.2;
 }
 
+.abaV2OpenAba {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: min(100%, 210px);
+  margin: 8px auto 4px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #005f8d;
+  color: #ffffff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 140ms ease;
+}
+
+.abaV2OpenAba:hover,
+.abaV2OpenAba:focus-visible {
+  background: #004a6e;
+  outline: none;
+}
+
 .abaV2Download {
   display: inline-flex;
   align-items: center;
@@ -373,7 +397,31 @@
     font-size: 12.5px;
   }
 
-  .abaV2Download {
+  .abaV2OpenAba {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: min(100%, 210px);
+  margin: 8px auto 4px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #005f8d;
+  color: #ffffff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 140ms ease;
+}
+
+.abaV2OpenAba:hover,
+.abaV2OpenAba:focus-visible {
+  background: #004a6e;
+  outline: none;
+}
+
+.abaV2Download {
     margin-top: 2px;
     padding: 2px 0;
     font-size: 12.5px;

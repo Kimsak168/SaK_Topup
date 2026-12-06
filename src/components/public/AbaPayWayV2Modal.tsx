@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
-import { CheckCircle2, Download } from "lucide-react";
+import { CheckCircle2, Download, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import QRCode from "qrcode";
 import { getKhqrMerchantName } from "@/lib/khqr";
@@ -413,6 +413,16 @@ function KhqrPaymentDialog({
             </div>
 
             <footer className={styles.abaV2Footer}>
+              {(data.deepLink?.startsWith("abamobilebank://") || data.payUrl?.startsWith("https://")) && !data.isLoading ? (
+                <a
+                  href={data.deepLink?.startsWith("abamobilebank://") ? data.deepLink : data.payUrl || undefined}
+                  target={data.deepLink?.startsWith("abamobilebank://") ? undefined : "_blank"}
+                  rel={data.deepLink?.startsWith("abamobilebank://") ? undefined : "noopener noreferrer"}
+                  className={styles.abaV2OpenAba}
+                >
+                  <ExternalLink size={15} aria-hidden="true" /> Open in ABA Mobile
+                </a>
+              ) : null}
               <div className={styles.abaV2Scan}>
                 <b>Scan to pay</b>
                 <span>or</span>
