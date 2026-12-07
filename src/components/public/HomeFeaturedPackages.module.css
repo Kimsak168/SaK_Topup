@@ -1,14 +1,14 @@
 .section { width: 100%; margin: 10px auto 20px; }
-.heading { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: var(--storefront-foreground, #f4f7ff); font-family: var(--font-khmer), sans-serif; font-size: clamp(19px, 2.2vw, 26px); font-weight: 800; line-height: 1.7; }
-.heading svg { flex-shrink: 0; color: #64bfe3; }
+.heading { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: #fde047; font-family: var(--font-khmer), sans-serif; font-size: clamp(19px, 2.2vw, 26px); font-weight: 800; line-height: 1.7; }
+.heading svg { flex-shrink: 0; color: #fbbf24; }
 .grid { --card-gap: 14px; display: grid; width: min(100%, 660px); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--card-gap); margin-inline: 0; padding: 6px; }
 .card { display: flex; min-width: 0; flex-direction: column; align-items: center; overflow: hidden; padding: 0 0 12px; border: 1px solid #33333b; border-radius: 16px; outline: 2px solid #4bc2e7; outline-offset: 3px; background: #080808; color: #f5f5f7; cursor: pointer; transition: transform 180ms ease, box-shadow 180ms ease, outline-color 180ms ease; }
 .card:hover { transform: translateY(-3px); outline-color: #83dcf5; box-shadow: 0 12px 30px rgb(0 0 0 / 40%), 0 0 18px rgb(75 194 231 / 14%); }
 .card:focus-visible { outline: 3px solid #9ae8ff; outline-offset: 3px; }
 .artwork { display: block; width: 100%; height: 175px; }
 .artwork > div { border: 0; border-radius: 0; }
-.cardTitle { margin: 10px 8px 0; font-family: var(--font-khmer), sans-serif; font-size: 16px; font-weight: 800; line-height: 1.6; }
-.game { margin-top: 2px; color: #a8a8b3; font: 650 11px/1.4 var(--font-inter), sans-serif; }
+.cardTitle { margin: 10px 8px 0; color: #fde047; font-family: var(--font-khmer), sans-serif; font-size: 16px; font-weight: 800; line-height: 1.6; }
+.game { margin-top: 2px; color: #f3d38c; font: 650 11px/1.4 var(--font-inter), sans-serif; }
 .price { display: grid; min-width: 88px; min-height: 34px; margin-top: 8px; padding: 5px 14px; place-items: center; border: 1px solid #34343c; border-radius: 10px; background: #161616; color: #f3d38c; font: 850 16px/1.3 var(--font-inter), sans-serif; }
 .notice { margin: 16px 0 0; color: var(--storefront-muted, #a9b8c8); font-size: 11px; line-height: 1.5; text-align: center; }
 @media (max-width: 600px) {

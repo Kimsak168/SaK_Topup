@@ -23,13 +23,13 @@ function GameList({ games, ariaHidden }: { games: ClientGame[]; ariaHidden?: boo
             href={game.path || `/games/${game.supplier}/${game.code || game.slug}`}
             prefetch={false}
             tabIndex={ariaHidden ? -1 : 0}
-            className="rounded-sm text-[11.5px] sm:text-[12px] font-medium text-[#16A34A] hover:text-[#22C55E] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#22C55E] focus-visible:outline-offset-2"
+            className="rounded-sm text-[11.5px] sm:text-[12px] font-medium text-[#fde047] hover:text-[#fef08a] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#fbbf24] focus-visible:outline-offset-2"
           >
             {game.name}
           </Link>
           <span
             aria-hidden="true"
-            className="mx-3 size-[3px] shrink-0 rounded-full bg-[#22C55E] select-none sm:mx-4"
+            className="mx-3 size-[3px] shrink-0 rounded-full bg-[#fbbf24] select-none sm:mx-4"
           />
         </span>
       ))}

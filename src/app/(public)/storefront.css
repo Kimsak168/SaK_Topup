@@ -634,12 +634,14 @@ body:has(.public-theme) { background-color: #0B0D12; }
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--storefront-primary) 14%, transparent), 0 8px 20px -4px color-mix(in srgb, var(--storefront-primary) 16%, transparent);
 }
 .public-theme .storefront-search-submit {
+  color: #fde047;
   background: linear-gradient(110deg, var(--storefront-primary) 0%, var(--storefront-primary-hover) 52%, var(--storefront-accent) 100%);
   background-size: 200% 100%;
   animation: none;
   box-shadow: 0 3px 0 #831843, 0 6px 16px color-mix(in srgb, var(--storefront-primary) 26%, transparent);
 }
 .public-theme .storefront-search-submit:hover {
+  color: #fef08a;
   background-position: 100% 50%;
   box-shadow: 0 4px 0 #831843, 0 10px 22px color-mix(in srgb, var(--storefront-primary) 34%, transparent);
 }
