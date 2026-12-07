@@ -15,7 +15,7 @@ interface OverviewData {
   success: boolean;
   dbConnected: boolean;
   stats: {
-    totalRevenue: number; totalProfit: number; totalOrders: number;
+    totalRevenue: number; totalProfit: number; profitToday?: number; profit7d?: number; profit30d?: number; totalOrders: number;
     pendingOrders: number; completedOrders: number; failedOrders: number;
     activeGames: number; totalGames: number; activePackages: number; totalPackages: number;
   };
@@ -363,6 +363,26 @@ export default function AdminOverviewPage() {
                     {note}
                   </div>
                 </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 my-4">
+            {[
+              { label: "Today Profit", value: money(data.stats.profitToday ?? 0) },
+              { label: "7 Days Profit", value: money(data.stats.profit7d ?? 0) },
+              { label: "1 Month Profit", value: money(data.stats.profit30d ?? 0) },
+              { label: "All Time Profit", value: money(data.stats.totalProfit ?? 0) },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3 flex items-center justify-between gap-2"
+              >
+                <div>
+                  <div className="text-[11px] font-medium text-[#94A3B8]">{item.label}</div>
+                  <div className="mt-0.5 text-base font-bold text-[#22C55E]">{item.value}</div>
+                </div>
+                <TrendingUp size={15} className="text-[#22C55E]/70 shrink-0" aria-hidden="true" />
               </div>
             ))}
           </div>

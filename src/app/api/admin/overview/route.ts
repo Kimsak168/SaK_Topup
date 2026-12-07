@@ -22,6 +22,11 @@ export async function GET(req: NextRequest) {
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - days + 1);
   const activePaymentWindow = new Date(Date.now() - 30 * 60_000);
+  const khNow = new Date(Date.now() + 7 * 3600_000);
+  khNow.setUTCHours(0, 0, 0, 0);
+  const todayStart = new Date(khNow.getTime() - 7 * 3600_000);
+  const sevenDaysStart = new Date(todayStart.getTime() - 6 * 86400_000);
+  const monthStart = new Date(todayStart.getTime() - 29 * 86400_000);
 
   try {
     await connectDB();
@@ -106,6 +111,48 @@ export async function GET(req: NextRequest) {
                       $cond: [{ $in: ["$paymentStatus", PAID] }, { $ifNull: ["$profit", 0] }, 0],
                     },
                   },
+                  profitToday: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $in: ["$paymentStatus", PAID] },
+                            { $gte: [{ $ifNull: ["$paidAt", "$createdAt"] }, todayStart] },
+                          ],
+                        },
+                        { $ifNull: ["$profit", 0] },
+                        0,
+                      ],
+                    },
+                  },
+                  profit7d: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $in: ["$paymentStatus", PAID] },
+                            { $gte: [{ $ifNull: ["$paidAt", "$createdAt"] }, sevenDaysStart] },
+                          ],
+                        },
+                        { $ifNull: ["$profit", 0] },
+                        0,
+                      ],
+                    },
+                  },
+                  profit30d: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $in: ["$paymentStatus", PAID] },
+                            { $gte: [{ $ifNull: ["$paidAt", "$createdAt"] }, monthStart] },
+                          ],
+                        },
+                        { $ifNull: ["$profit", 0] },
+                        0,
+                      ],
+                    },
+                  },
                 },
               },
             ],
@@ -173,6 +220,9 @@ export async function GET(req: NextRequest) {
     const failedOrders = orderStats?.failedOrders ?? 0;
     const totalRevenue = orderStats?.totalRevenue ?? 0;
     const totalProfit = orderStats?.totalProfit ?? 0;
+    const profitToday = orderStats?.profitToday ?? 0;
+    const profit7d = orderStats?.profit7d ?? 0;
+    const profit30d = orderStats?.profit30d ?? 0;
 
     const totalGames = gameStats?.[0]?.total ?? 0;
     const activeGames = gameStats?.[0]?.active ?? 0;
@@ -203,6 +253,9 @@ export async function GET(req: NextRequest) {
       stats: {
         totalRevenue,
         totalProfit,
+        profitToday,
+        profit7d,
+        profit30d,
         totalOrders,
         pendingOrders,
         completedOrders,

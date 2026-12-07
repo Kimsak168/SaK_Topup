@@ -32,7 +32,23 @@
   flex-shrink: 0;
   overflow: hidden;
   border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   background: #141824;
+  transition: border-color 0.24s ease, box-shadow 0.24s ease;
+}
+
+.artwork img {
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover .artwork {
+    border-color: rgba(251, 191, 36, 0.55);
+    box-shadow: 0 12px 26px -6px rgba(0, 0, 0, 0.65), 0 0 18px rgba(251, 191, 36, 0.18);
+  }
+  .card:hover .artwork img {
+    transform: scale(1.05);
+  }
 }
 
 @media (min-width: 640px) {
@@ -42,7 +58,7 @@
 }
 
 .cardSelected .artwork {
-  box-shadow: 0 0 0 2px #ff6ec4;
+  box-shadow: 0 0 0 2px #fbbf24;
 }
 
 .titleWrap {
