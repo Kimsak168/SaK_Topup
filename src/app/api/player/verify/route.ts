@@ -90,6 +90,23 @@ export async function POST(req: NextRequest) {
       if (!game || game.supplier !== "vngzz2") return respond({ success: false, message: "Game unavailable." }, { status: 404 });
       if (game.requiresServer && !cleanServerId) return respond({ success: false, message: "Please enter your Server / Zone ID." }, { status: 400 });
 
+      if (game.supplierGameCode === "Roblox_GiftsCards") {
+        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanUserId);
+        if (!isEmail) {
+          return respond({
+            success: false,
+            isValid: false,
+            message: "Please enter a valid Email address for Roblox Gift Card delivery.",
+          }, { status: 400 });
+        }
+        return respond({
+          success: true,
+          isValid: true,
+          playerName: cleanUserId,
+          message: "Email confirmed for gift card delivery",
+        });
+      }
+
       const check = await timed("vngzz2", () =>
         checkVngzzPlayer(game.supplierGameCode || gameIdentifier, cleanUserId, cleanServerId, signal())
       );

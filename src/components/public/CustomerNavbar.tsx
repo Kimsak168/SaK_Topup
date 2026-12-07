@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gamepad2, Headphones, Home, Menu, Package, Search, Sparkles, X } from "lucide-react";
+import { Gamepad2, Headphones, Home, Menu, Search, X } from "lucide-react";
 import { SOCIAL_URLS } from "@/lib/socialLinks";
 import { SpiderWebSvg } from "./HalloweenAccents";
 import { CalmParrotNavPill } from "./CalmParrotNavPill";
@@ -13,8 +13,6 @@ import styles from "./CustomerNavbar.module.css";
 const navLinks = [
   { href: "/", label: "Home", Icon: Home },
   { href: "/#games", label: "Games", Icon: Gamepad2 },
-  { href: "/products", label: "Products", Icon: Package },
-  { href: "/#services", label: "Services", Icon: Sparkles },
 ];
 
 const telegramIconPath = "M9.78 15.43 9.4 20.8c.54 0 .78-.23 1.06-.51l2.55-2.44 5.29 3.87c.97.54 1.67.26 1.91-.9L23.67 4c.35-1.44-.55-2.09-1.48-1.67L1.84 10.18c-1.39.56-1.38 1.33-.25 1.67l5.22 1.63L18.9 5.86c.57-.35 1.09-.16.66.23Z";
@@ -45,16 +43,6 @@ const drawerSocialLinks = [
     label: "Telegram",
     href: validSocialUrl(SOCIAL_URLS.telegram),
     iconSrc: "/images/platforms/telegram-icon.svg",
-  },
-  {
-    label: "Facebook",
-    href: validSocialUrl(SOCIAL_URLS.facebook),
-    iconSrc: "/images/platforms/facebook-icon.svg",
-  },
-  {
-    label: "TikTok",
-    href: validSocialUrl(SOCIAL_URLS.tiktok),
-    iconSrc: "/images/platforms/tiktok-icon.svg",
   },
 ].filter((link): link is typeof link & { href: string } => Boolean(link.href));
 

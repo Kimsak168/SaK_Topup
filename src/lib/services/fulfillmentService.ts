@@ -223,11 +223,12 @@ export async function triggerAutomaticFulfillment(
         };
       }
 
-      // Robux Code and MLBB: call VngZz2 automated API (/create_order)
+      // Robux Send, Robux Code, and MLBB: call VngZz2 automated API (/create_order)
       // Persist the stable reference before submitting. A timeout is reconciled
       // through check_order; it must never trigger a second purchase.
       await Order.findByIdAndUpdate(order._id, { $set: { supplierOrderId: order.orderNumber } });
-      const result = await createVngzzOrder({ productCode: order.supplierProductCode, playerId: order.playerId || "GUEST", serverId: order.serverId, reference: order.orderNumber });
+      const vngzzGameCode = order.gameSlug === "robux-send" ? "robux_send" : order.gameSlug === "robux-code" ? "Roblox_GiftsCards" : undefined;
+      const result = await createVngzzOrder({ productCode: order.supplierProductCode, playerId: order.playerId || "GUEST", serverId: order.serverId, reference: order.orderNumber, gameCode: vngzzGameCode });
       await Order.findByIdAndUpdate(order._id, { $set: {
         supplierOrderId: result.id,
         // A create_order response confirms acceptance only. Confirm delivery
@@ -512,12 +513,14 @@ export async function reconcileSupplierFulfillment(
     // check_order for a rejected purchase only produces "order not found".
     const retryRejectedPurchase = order.lastSupplierStatus === "INSUFFICIENT_BALANCE" ||
       /insufficient balance/i.test(order.errorLog || "");
+    const vngzzGameCode = order.gameSlug === "robux-send" ? "robux_send" : order.gameSlug === "robux-code" ? "Roblox_GiftsCards" : undefined;
     const result = retryRejectedPurchase
       ? await createVngzzOrder({
           productCode: order.supplierProductCode,
           playerId: order.playerId || "GUEST",
           serverId: order.serverId,
           reference: order.orderNumber,
+          gameCode: vngzzGameCode,
         })
       : await checkVngzzOrder(order.orderNumber);
     // Never downgrade a completed delivery after a stale provider response.

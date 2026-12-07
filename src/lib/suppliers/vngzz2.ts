@@ -247,9 +247,10 @@ function normalizeOrder(data: JsonObject, reference: string): VngzzOrderResult {
   };
 }
 
-export async function createVngzzOrder(params: { productCode: string; playerId: string; serverId?: string; reference: string }) {
+export async function createVngzzOrder(params: { productCode: string; playerId: string; serverId?: string; reference: string; gameCode?: string }) {
   if (![params.productCode, params.playerId, params.reference].every(value => typeof value === "string" && value.trim())) throw new VngzzGameError("Product, player ID and order reference are required.", 400, "INVALID_ORDER");
   return normalizeOrder(await request("/create_order", {
+    ...(params.gameCode ? { game_code: params.gameCode } : {}),
     product_code: params.productCode,
     game_user_id: params.playerId,
     ...(params.serverId ? { game_zone_id: params.serverId } : {}),

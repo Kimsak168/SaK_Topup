@@ -104,14 +104,16 @@ export function GameSearch({ initialGames, initialError, heading = "ហ្គេ
     setActiveQuery("");
   };
 
-  // Sort games: Popular games first, then alphabetically
+  // Sort games: Mobile Legends and Free Fire first, then popular games, preserving server order
   const sortedGames = useMemo(() => {
-    return [...games].sort((a, b) => {
-      const popA = isGamePopular(a) ? 1 : 0;
-      const popB = isGamePopular(b) ? 1 : 0;
-      if (popA !== popB) return popB - popA; // Popular games first
-      return a.name.localeCompare(b.name);
-    });
+    const priorityRank = (game: ClientGame) => {
+      const s = (game.slug || "").toLowerCase();
+      if (s === "mlbb" || s === "mobile-legends") return 0;
+      if (s === "free-fire-khsgmy" || s === "free-fire") return 1;
+      if (isGamePopular(game)) return 2;
+      return 3;
+    };
+    return [...games].sort((a, b) => priorityRank(a) - priorityRank(b));
   }, [games]);
 
   // Filter games based on search query (real-time filtering by name)
@@ -121,6 +123,16 @@ export function GameSearch({ initialGames, initialError, heading = "ហ្គេ
 
     return sortedGames.filter((game) => matchesSearch(game, rawQuery));
   }, [deferredQuery, sortedGames]);
+
+  const robuxGames = useMemo(
+    () => filteredGames.filter((game) => /robux|roblox/i.test(game.slug) || /robux|roblox/i.test(game.code)),
+    [filteredGames]
+  );
+
+  const popularGames = useMemo(
+    () => filteredGames.filter((game) => !(/robux|roblox/i.test(game.slug) || /robux|roblox/i.test(game.code))),
+    [filteredGames]
+  );
 
   return (
     <section id="games" className="storefront-catalogue" aria-labelledby="games-heading">
@@ -161,11 +173,32 @@ export function GameSearch({ initialGames, initialError, heading = "ហ្គេ
 
       {featuredContent}
 
+      {robuxGames.length > 0 ? (
+        <div className="mb-6">
+          <div className="storefront-catalogue-heading">
+            <div>
+              <h2>Robux</h2>
+            </div>
+            <span aria-hidden="true" className="storefront-game-count">{robuxGames.length} games</span>
+          </div>
+          <div className="storefront-grid">
+            {robuxGames.map((game) => (
+              <GameCard
+                key={game.id || game.slug}
+                game={game}
+                onSelect={onGameSelect}
+                isSelected={selectedGameId === game.id}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="storefront-catalogue-heading">
         <div>
           <h2 id="games-heading">{heading}</h2>
         </div>
-        <span aria-hidden="true" className="storefront-game-count">{filteredGames.length} games</span>
+        <span aria-hidden="true" className="storefront-game-count">{popularGames.length} games</span>
       </div>
 
       {/* 3. Games Grid or Skeleton / Error / Empty States */}
@@ -191,9 +224,9 @@ export function GameSearch({ initialGames, initialError, heading = "ហ្គេ
             <span>ព្យាយាមម្តងទៀត (Retry)</span>
           </button>
         </div>
-      ) : filteredGames.length > 0 ? (
+      ) : popularGames.length > 0 ? (
         <div className="storefront-grid">
-          {filteredGames.map((game) => (
+          {popularGames.map((game) => (
             <GameCard
               key={game.id || game.slug}
               game={game}
@@ -202,7 +235,7 @@ export function GameSearch({ initialGames, initialError, heading = "ហ្គេ
             />
           ))}
         </div>
-      ) : (
+      ) : robuxGames.length > 0 ? null : (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#BBF7D0] bg-white px-5 py-12 text-center sm:py-16">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0FDF4] border border-[#BBF7D0] text-[#16A34A] mb-3">
             <Search className="h-5 w-5" />

@@ -6,18 +6,6 @@ import { SpiderWebSvg } from "./HalloweenAccents";
 
 const socialLinks = [
   {
-    label: "Facebook",
-    href: SOCIAL_URLS.facebook,
-    color: "#1877F2",
-    path: "M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.513c-1.491 0-1.956.931-1.956 1.887v2.264h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073Z",
-  },
-  {
-    label: "TikTok",
-    href: SOCIAL_URLS.tiktok,
-    color: "#111827",
-    path: "M19.589 6.686a4.793 4.793 0 0 1-3.77-4.245V2H12.3v13.967a2.955 2.955 0 0 1-2.95 2.658 2.953 2.953 0 0 1-2.955-2.95 2.953 2.953 0 0 1 2.955-2.95c.305 0 .6.048.879.135V9.286a6.46 6.46 0 0 0-.879-.06 6.45 6.45 0 0 0-6.45 6.45 6.45 6.45 0 0 0 6.45 6.45 6.45 6.45 0 0 0 6.45-6.45V8.54a8.27 8.27 0 0 0 4.834 1.55V6.638c-.35 0-.7-.035-1.045-.104Z",
-  },
-  {
     label: "Telegram",
     href: SOCIAL_URLS.telegram,
     color: "#229ED9",
@@ -34,87 +22,48 @@ const socialLinks = [
 
 export function CustomerFooter() {
   return (
-    <footer className="storefront-footer relative z-10 overflow-hidden">
+    <footer className="storefront-footer relative z-10 overflow-hidden !py-3">
       {/* Decorative corner water festival ripples */}
-      <SpiderWebSvg className="pointer-events-none absolute top-0 right-0 size-20 sm:size-28 text-sky-400/25 z-0" />
-      <SpiderWebSvg className="pointer-events-none absolute top-0 left-0 size-16 sm:size-20 text-pink-400/15 z-0 -scale-x-100" />
+      <SpiderWebSvg className="pointer-events-none absolute top-0 right-0 size-14 sm:size-20 text-sky-400/25 z-0" />
+      <SpiderWebSvg className="pointer-events-none absolute top-0 left-0 size-12 sm:size-16 text-pink-400/15 z-0 -scale-x-100" />
 
       <div className="storefront-container relative z-10">
-        <div className="storefront-footer-grid">
-          <div className="storefront-footer-brand">
-            <Link href="/" className="inline-flex items-center gap-2.5 rounded-lg">
-              <span className="relative inline-flex shrink-0">
-                <Image
-                  src="/images/riel-emblem-logo.png"
-                  alt="Riel Topup"
-                  width={44}
-                  height={44}
-                  sizes="44px"
-                  quality={100}
-                  loading="lazy"
-                  className="size-11 object-contain"
-                />
-              </span>
-              <div>
-                <div className="flex items-center flex-wrap gap-2">
-                  <span className="block text-lg font-bold tracking-tight text-[#172033]">Riel Topup</span>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-slate-200 align-middle">
-                    <span className="size-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
-                    <span>24/7</span>
-                  </span>
-                </div>
-                <span className="block text-[11px] text-[#64748B]">Your game top-up &amp; digital store</span>
-              </div>
-            </Link>
-            <p className="storefront-footer-copy mt-3 max-w-sm">
-              Less time waiting, more time playing. Top up diamonds, passes, game credits and boost your social media presence with instant delivery and secure KHQR payments.
-            </p>
-          </div>
-
-          <div>
-            <h2 className="storefront-footer-title storefront-footer-explore-title">Explore Riel Topup</h2>
-            <ul className="space-y-0.5">
-              <li><Link href="/" className="storefront-footer-link">Home</Link></li>
-              <li><Link href="/games" className="storefront-footer-link">Browse games</Link></li>
-              <li><Link href="/products" className="storefront-footer-link">Digital products</Link></li>
-              <li><Link href="/orders" className="storefront-footer-link">Track your order</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <h2 className="storefront-footer-title storefront-footer-explore-title">Need a hand?</h2>
-            <p className="storefront-footer-copy">Our support team is here 24/7 for your questions.</p>
-            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-              {socialLinks.map(({ label, href, color, path }) => (
-                <li key={label}>
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Visit us on ${label} (opens in a new tab)`}
-                    className="flex size-9 items-center justify-center rounded-full transition-colors hover:bg-[#F0FDF4]"
-                    style={{ color }}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="size-5">
-                      <path d={path} />
-                    </svg>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <div className="storefront-footer-bottom flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="storefront-footer-bottom !mt-0 !pt-0 !border-t-0 flex flex-col items-center text-center gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:text-left">
+          <div className="flex flex-col items-center gap-1 text-[11px] text-slate-400 sm:items-start">
             <p>&copy; 2026 Riel Topup. All rights reserved.</p>
+            <div className="flex items-center gap-2">
+              {socialLinks.map(({ label, href, color, path }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Visit us on ${label} (opens in a new tab)`}
+                  className="flex size-5 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+                  style={{ color }}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="size-3.5">
+                    <path d={path} />
+                  </svg>
+                </a>
+              ))}
+              <Link
+                href="/policy"
+                className="font-medium text-slate-300 hover:text-white underline-offset-4 hover:underline transition-colors"
+              >
+                Privacy &amp; Policy
+              </Link>
+            </div>
           </div>
-          <span className="inline-flex items-center gap-2">
-            <ShieldCheck aria-hidden="true" size={14} className="text-[#22C55E]" />
-            Secure payments
-            <Image src="/images/aba-logo.webp" alt="ABA Pay" width={24} height={24} sizes="24px" quality={80} className="size-6 rounded-md" loading="lazy" />
-            <span className="font-semibold text-[#172033]">KHQR</span>
-          </span>
+
+          <div className="flex items-center justify-center text-[11px] text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck aria-hidden="true" size={12} className="text-[#22C55E]" />
+              <span>Secure payments</span>
+              <Image src="/images/aba-logo.webp" alt="ABA Pay" width={18} height={18} sizes="18px" quality={80} className="size-4.5 rounded" loading="lazy" />
+              <span className="font-semibold text-white">KHQR</span>
+            </span>
+          </div>
         </div>
       </div>
     </footer>
