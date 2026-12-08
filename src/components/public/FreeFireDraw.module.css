@@ -55,7 +55,7 @@
 .noCost strong { color: #eed092; font-size: 13px; }
 .closedNotice, .limitNotice { margin: 12px 0 0; color: #a6afbe; font-size: 11px; line-height: 1.65; }
 .limitNotice { color: #b1d198; }
-.entryReceipt { display: flex; width: 100%; align-items: center; gap: 10px; margin-top: 14px; padding: 14px; border: 1px solid #4d4939; border-radius: 12px; background: #1c2029; color: #b7c2d3; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.entryReceipt { display: flex; width: 100%; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; padding: 14px; border: 1px solid #4d4939; border-radius: 12px; background: #050505; color: #b7c2d3; font: inherit; font-size: 12px; text-align: center; cursor: pointer; }
 .entryReceipt svg { flex-shrink: 0; color: var(--neon); }
 .entryReceipt strong { color: #f5f6fa; }
 .backLink { display: inline-flex; margin-top: 20px; color: #cab789; font-size: 13px; text-underline-offset: 4px; }
@@ -289,9 +289,9 @@
 .compactPage .entryActions { border-color: var(--box-line); }
 .compactPage .enterButton { border-color: #b38b3d; background: linear-gradient(110deg, #2c2009, #171208); color: #ffdf92; box-shadow: 0 4px 16px rgb(213 170 74 / 12%); }
 .compactPage .enterButton:disabled { border-color: #352b18; background: #11100c; color: #8c784a; box-shadow: none; }
-.compactPage .entryReceipt { border-color: var(--box-line); background: #0c0b08; color: var(--box-muted); }
+.compactPage .entryReceipt { border-color: var(--box-line); background: #050505; color: var(--box-muted); justify-content: center; text-align: center; }
 .compactPage .entryReceipt strong { color: var(--box-gold); }
-.compactPage .secondaryButton { border-color: #79602c; background: #171208; color: var(--box-gold); }
+.compactPage .secondaryButton { display: flex; width: 100%; margin-top: 10px; justify-content: center; text-align: center; border-color: #79602c; background: #0d0a04; color: var(--box-gold); }
 .compactPage .secondaryButton:hover { background: #2a200c; }
 .compactPage .sectionHeading h2, .compactPage .rewardInfo h2 { color: var(--box-gold); }
 .compactPage .step, .compactPage .probability small, .compactPage .inventory, .compactPage .unavailable, .compactPage .paidDrawActions p { color: var(--box-muted); }
@@ -437,7 +437,7 @@
 @media (max-height: 600px) { .singleDraw { gap: 6px; padding-top: 0; } .drawWindow { min-height: 25dvh; padding: 10px; gap: 6px; } .drawWindowArt { height: 19dvh; } .singleDraw h2 { font-size: 18px; } }
 @media (prefers-reduced-motion: reduce) { .drawWindowArt { animation: none; } }
 .artDrawGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 10px; }
-.artDrawCard { position: relative; display: flex; flex-direction: column; height: min(220px, 26dvh); border: 1px solid #59451f; border-radius: 14px; background: #090805; overflow: hidden; transition: border-color 100ms, box-shadow 100ms, transform 120ms; }
+.artDrawCard { position: relative; display: flex; flex-direction: column; height: min(175px, 23dvh); border: 1px solid #59451f; border-radius: 14px; background: #000000; overflow: hidden; transition: border-color 100ms, box-shadow 100ms, transform 120ms; }
 .artDrawCard[data-highlighted="true"] { border-color: #ffe3a0; box-shadow: inset 0 0 30px #e7bb5044, 0 0 18px #d6a83b80; transform: scale(1.02); }
 .artDrawLabel { position: absolute; inset-inline: 0; bottom: 0; padding: 6px 8px; background: linear-gradient(180deg, transparent, rgba(7, 8, 12, 0.92) 40%); color: #fde047; font-size: 12px; font-weight: 800; text-align: center; line-height: 1.25; pointer-events: none; z-index: 2; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -10,7 +10,7 @@ export function FreeFireRewardArtwork({ rewardKey, image, eager = false }: { rew
   if (rewardKey === "343-diamonds") return <div className={styles.diamondPrizeArtwork}><Image src="/images/mlbb-diamond.webp" alt="600 Mobile Legends Diamonds" fill sizes="220px" loading={eager ? "eager" : "lazy"} /><strong>600</strong></div>;
   if (rewardKey === "2987-diamonds") return <div className={styles.diamondPrizeArtwork}><Image src="/images/mlbb-diamond.webp" alt="1060 Mobile Legends Diamonds" fill sizes="220px" loading={eager ? "eager" : "lazy"} /><strong>1060</strong></div>;
   if (rewardKey === "diamonds-11500") return <div className={styles.diamondPrizeArtwork}><Image src="/images/mlbb-diamond.webp" alt="10000 Free Fire Diamonds" fill sizes="220px" loading={eager ? "eager" : "lazy"} /><strong>10000</strong></div>;
-  const composite = rewardKey === "3-in-1" && (!image || image === MONTHLY);
+  const composite = rewardKey === "3-in-1";
   const blueLite = rewardKey === "weekly-lite" && (!image || image === WEEKLY);
   return (
     <div className={styles.membershipArtwork + (composite ? " " + styles.membershipBundle : "")}>

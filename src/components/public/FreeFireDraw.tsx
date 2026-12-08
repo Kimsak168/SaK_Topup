@@ -447,8 +447,8 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   const Container = modalMode ? "div" : "main";
   const Heading = modalMode ? "h2" : "h1";
   const displayEntry = entry;
-  const paidReveal = modalMode && paidCheckout && paymentReady;
-  const giftStage = modalMode && paidCheckout && !paymentReady && !entry;
+  const paidReveal = modalMode && paidCheckout;
+  const giftStage = false;
   const rewardCards: DrawReward[] = REWARD_CARDS.map((reward) => {
     const current = (paidRewards || campaign?.rewards)?.find((item) => item.key === reward.key);
     return current || {
