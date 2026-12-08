@@ -49,6 +49,19 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
         order.fulfillmentStatus = latest.fulfillmentStatus;
         order.paidAt = latest.paidAt;
         order.fulfilledAt = latest.fulfilledAt;
+        if (
+          String(order.paymentStatus).toUpperCase() === "PAID" &&
+          ["processing", "pending"].includes(String(order.fulfillmentStatus).toLowerCase())
+        ) {
+          const { reconcileSupplierFulfillment } = await import("@/lib/services/fulfillmentService");
+          await reconcileSupplierFulfillment(order.orderNumber);
+          const refreshed = await Order.findById(order._id);
+          if (refreshed) {
+            order.fulfillmentStatus = refreshed.fulfillmentStatus;
+            order.fulfilledAt = refreshed.fulfilledAt;
+            order.deliveryData = refreshed.deliveryData;
+          }
+        }
       } catch {
         // An unavailable inquiry does not change either business status.
       }

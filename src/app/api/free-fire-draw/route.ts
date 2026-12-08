@@ -79,10 +79,49 @@ export async function PATCH(req: NextRequest) {
     await connectDB();
     const entry = await FreeFireDrawEntry.findOne({ _id: entryId, playerId });
     if (!entry) return NextResponse.json({ success: false, error: "Draw entry not found." }, { status: 404 });
+    const prevStatus = entry.deliveryStatus;
     const { refreshFreeFireDrawDelivery } = await import("@/lib/services/freeFireDrawService");
     const current = !entry.providerOrderId && entry.deliveryStatus === "processing"
       ? (await submitFreeFireDrawDelivery(String(entry._id))).entry || entry
       : await refreshFreeFireDrawDelivery(entry);
+    if (
+      entry.campaignId.startsWith("paid:") &&
+      prevStatus !== current.deliveryStatus &&
+      ["delivered", "failed", "manual_review"].includes(current.deliveryStatus)
+    ) {
+      const { FreeFireBoxCheckout } = await import("@/models/FreeFireBoxCheckout");
+      const { FREE_FIRE_BOX_CONFIG } = await import("@/lib/freeFireBoxConfig");
+      const { sendTelegramNotification } = await import("@/lib/services/telegramNotificationService");
+      const { GamePackage } = await import("@/models/GamePackage");
+      const checkout = await FreeFireBoxCheckout.findOne({ entryId: String(current._id) }).lean().catch(() => null);
+      if (checkout) {
+        const pkg = await GamePackage.findOne({ supplierProductCode: current.supplierProductCode }).select("buyingPrice").lean().catch(() => null);
+        const profit = typeof pkg?.buyingPrice === "number" && Number.isFinite(pkg.buyingPrice)
+          ? Math.round((checkout.amount - pkg.buyingPrice) * 100) / 100
+          : undefined;
+        await sendTelegramNotification({
+          kind: "ORDER",
+          status: current.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
+          payload: {
+            orderNumber: checkout.orderNumber,
+            customerName: checkout.playerName,
+            gameName: FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].name,
+            packageName: current.rewardLabel,
+            playerId: checkout.playerId,
+            amount: checkout.amount,
+            currency: checkout.currency,
+            profit,
+            paymentMethod: "aba_payway_v2",
+            paymentGateway: "aba_payway_v2",
+            supplier: "webbuilder",
+            supplierOrderId: current.providerOrderId,
+            transactionId: checkout.transactionId,
+            errorReason: current.deliveryError,
+            occurredAt: new Date(),
+          },
+        }).catch(() => {});
+      }
+    }
     return NextResponse.json({
       success: true,
       entry: {

@@ -7,6 +7,7 @@ import {
 } from "@/lib/services/telegramNotificationService";
 import { reconcilePendingPaymentsBatch } from "@/lib/services/cronPaymentWorker";
 import { reconcileSupplierOrdersBatch } from "@/lib/services/cronSupplierWorker";
+import { watchSupplierFulfillmentUntilFinal } from "@/lib/services/fulfillmentService";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,9 +28,15 @@ export async function POST(req: NextRequest) {
     if (paymentGatewayForOrder(order) !== "aba_payway_v2") return NextResponse.json({ success: false, error: "Payment gateway mismatch" }, { status: 400 });
     const latest = await reconcileOrderPayment(order);
     const currentOrderNumber = order.orderNumber;
+    const isPaidNotFinal =
+      String(latest.paymentStatus).toUpperCase() === "PAID" &&
+      !["completed", "delivered", "failed"].includes(String(latest.fulfillmentStatus || "").toLowerCase());
     try {
       after(async () => {
         await dispatchOrderNotifications(currentOrderNumber).catch(() => {});
+        if (isPaidNotFinal) {
+          await watchSupplierFulfillmentUntilFinal(currentOrderNumber, 35_000).catch(() => {});
+        }
         // Opportunistic sweep: also check up to 2 other pending orders in background
         await reconcilePendingPaymentsBatch(2, 4000).catch(() => {});
         await reconcileSupplierOrdersBatch(2, 4000).catch(() => {});

@@ -169,33 +169,6 @@ export async function createMlbbBox(userId: string, token: string, zoneId: strin
     }
     if (qr.transactionId.startsWith("SANDBOX-") || qr.transactionId.startsWith("TXN-SANDBOX-") || Math.round(qr.amount * 100) !== Math.round(checkout.amount * 100) || qr.currency !== "USD") throw new MlbbBoxError("Payment provider returned invalid checkout details.", 503);
     checkout = await MlbbBoxCheckout.findOneAndUpdate({ _id: checkout._id, transactionId: { $exists: false } }, { $set: { transactionId: qr.transactionId, qr, qrCreationStatus: "ready" } }, { returnDocument: "after" }) || await findMlbbBox(token);
-    if (checkout?.transactionId) {
-      const currentCheckout = checkout;
-      const pendingNotify = async () => {
-        const profit = await calculateBoxProfit(currentCheckout.amount, currentCheckout.reward.supplierProductCode);
-        await sendTelegramNotification({
-          kind: "PAYMENT",
-          status: "PENDING",
-          payload: {
-            orderNumber: currentCheckout.orderNumber,
-            customerName: currentCheckout.playerName,
-            gameName: "Mobile Legends Lucky Box",
-            packageName: currentCheckout.reward.label,
-            playerId: currentCheckout.userId,
-            serverId: currentCheckout.zoneId,
-            amount: currentCheckout.amount,
-            currency: currentCheckout.currency,
-            profit,
-            paymentMethod: "aba_payway_v2",
-            paymentGateway: "aba_payway_v2",
-            supplier: "vngzz2",
-            transactionId: currentCheckout.transactionId,
-            occurredAt: new Date(),
-          },
-        }).catch(() => {});
-      };
-      try { after(pendingNotify); } catch { void pendingNotify().catch(() => {}); }
-    }
   }
   return { checkout, created };
 }
@@ -335,32 +308,92 @@ export async function redeemMlbbBox(token: string) {
     deliveryStatus: "selected", providerReference: checkout.orderNumber,
   } }, { returnDocument: "after", upsert: true });
   await MlbbBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: String(entry._id) } });
+  const wasSelected = entry.deliveryStatus === "selected";
+  const profit = await calculateBoxProfit(checkout.amount, entry.productSku);
+  if (wasSelected) {
+    await sendTelegramNotification({
+      kind: "ORDER",
+      status: "PENDING",
+      payload: {
+        orderNumber: checkout.orderNumber,
+        customerName: checkout.playerName,
+        gameName: "Mobile Legends Lucky Box",
+        packageName: entry.rewardName,
+        playerId: checkout.userId,
+        serverId: checkout.zoneId,
+        amount: checkout.amount,
+        currency: checkout.currency,
+        profit,
+        paymentMethod: "aba_payway_v2",
+        paymentGateway: "aba_payway_v2",
+        supplier: "vngzz2",
+        transactionId: checkout.transactionId,
+        occurredAt: new Date(),
+      },
+    }).catch(() => {});
+  }
   const delivery = ["selected", "processing"].includes(entry.deliveryStatus) ? await submitMlbbDrawDelivery(String(entry._id)) : { entry };
   const finalEntry = delivery.entry || entry;
-  const tgStatus = finalEntry.deliveryStatus === "delivered" ? "SUCCESS"
-    : finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review" ? "FAILED" : "PENDING";
-  const profit = await calculateBoxProfit(checkout.amount, finalEntry.productSku);
-  await sendTelegramNotification({
-    kind: "ORDER",
-    status: tgStatus,
-    payload: {
-      orderNumber: checkout.orderNumber,
-      customerName: checkout.playerName,
-      gameName: "Mobile Legends Lucky Box",
-      packageName: finalEntry.rewardName,
-      playerId: checkout.userId,
-      serverId: checkout.zoneId,
-      amount: checkout.amount,
-      currency: checkout.currency,
-      profit,
-      paymentMethod: "aba_payway_v2",
-      paymentGateway: "aba_payway_v2",
-      supplier: "vngzz2",
-      supplierOrderId: finalEntry.providerOrderId,
-      transactionId: checkout.transactionId,
-      errorReason: finalEntry.deliveryError,
-      occurredAt: new Date(),
-    },
-  }).catch(() => {});
+  if (wasSelected && (finalEntry.deliveryStatus === "delivered" || finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review")) {
+    await sendTelegramNotification({
+      kind: "ORDER",
+      status: finalEntry.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
+      payload: {
+        orderNumber: checkout.orderNumber,
+        customerName: checkout.playerName,
+        gameName: "Mobile Legends Lucky Box",
+        packageName: finalEntry.rewardName,
+        playerId: checkout.userId,
+        serverId: checkout.zoneId,
+        amount: checkout.amount,
+        currency: checkout.currency,
+        profit,
+        paymentMethod: "aba_payway_v2",
+        paymentGateway: "aba_payway_v2",
+        supplier: "vngzz2",
+        supplierOrderId: finalEntry.providerOrderId,
+        transactionId: checkout.transactionId,
+        errorReason: finalEntry.deliveryError,
+        occurredAt: new Date(),
+      },
+    }).catch(() => {});
+  } else if (wasSelected && finalEntry.deliveryStatus === "processing") {
+    const entryId = String(finalEntry._id);
+    const watchDelivery = async () => {
+      const started = Date.now();
+      while (Date.now() - started < 35_000) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        const latest = await MlbbDrawEntry.findById(entryId);
+        if (!latest || latest.deliveryStatus !== "processing") return;
+        const refreshed = await refreshMlbbDrawDelivery(latest);
+        if (refreshed.deliveryStatus === "delivered" || refreshed.deliveryStatus === "failed") {
+          await sendTelegramNotification({
+            kind: "ORDER",
+            status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
+            payload: {
+              orderNumber: checkout.orderNumber,
+              customerName: checkout.playerName,
+              gameName: "Mobile Legends Lucky Box",
+              packageName: refreshed.rewardName,
+              playerId: checkout.userId,
+              serverId: checkout.zoneId,
+              amount: checkout.amount,
+              currency: checkout.currency,
+              profit,
+              paymentMethod: "aba_payway_v2",
+              paymentGateway: "aba_payway_v2",
+              supplier: "vngzz2",
+              supplierOrderId: refreshed.providerOrderId,
+              transactionId: checkout.transactionId,
+              errorReason: refreshed.deliveryError,
+              occurredAt: new Date(),
+            },
+          }).catch(() => {});
+          return;
+        }
+      }
+    };
+    try { after(watchDelivery); } catch { /* Non-request context */ }
+  }
   return publicMlbbDrawEntry(finalEntry);
 }

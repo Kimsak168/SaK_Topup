@@ -137,6 +137,16 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
           indicator: "bg-sky-500",
         },
       },
+      {
+        href: "/admin/robux-draw",
+        label: "Robux Draw",
+        icon: Sparkles,
+        badge: {
+          inactive: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/25",
+          active: "bg-amber-600 text-white shadow-xs shadow-amber-600/30",
+          indicator: "bg-amber-500",
+        },
+      },
     ],
   },
   {

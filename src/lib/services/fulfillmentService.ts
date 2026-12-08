@@ -235,9 +235,10 @@ export async function triggerAutomaticFulfillment(
         // through check_order before emitting an ORDER SUCCESS notification.
         fulfillmentStatus: "processing",
         lastSupplierStatus: result.supplierStatus,
-        supplierNextPollAt: new Date(Date.now() + 60_000),
+        supplierNextPollAt: new Date(Date.now() + 2_000),
         updatedAt: new Date(),
       } });
+      await dispatchOrderNotifications(order.orderNumber).catch(() => {});
       return { success: true, orderNumber, fulfillmentStatus: "processing", supplierOrderId: result.id, message: result.message };
     }
 
@@ -689,4 +690,30 @@ export async function reconcileSupplierFulfillment(
     fulfillmentStatus: order.fulfillmentStatus,
     message: `Current status is ${order.fulfillmentStatus}`,
   };
+}
+
+/**
+ * Actively poll supplier delivery status after payment settles so VngZz2
+ * (Robux Send, Roblox Gifts Cards, MLBB) emits ORDER SUCCESS within seconds
+ * instead of waiting for the periodic background cron sweep.
+ */
+export async function watchSupplierFulfillmentUntilFinal(
+  orderNumber: string,
+  maxWaitMs = 42_000
+): Promise<void> {
+  const started = Date.now();
+  const pollIntervalMs = 2500;
+  while (Date.now() - started < maxWaitMs) {
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    try {
+      const res = await reconcileSupplierFulfillment(orderNumber);
+      const status = String(res.fulfillmentStatus || "").toLowerCase();
+      if (["completed", "delivered", "failed"].includes(status)) {
+        await dispatchOrderNotifications(orderNumber).catch(() => {});
+        return;
+      }
+    } catch {
+      // Transient supplier inquiry error; retry on next tick
+    }
+  }
 }

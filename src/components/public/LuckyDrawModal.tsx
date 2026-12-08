@@ -6,11 +6,17 @@ import { Gift, X } from "lucide-react";
 import { FreeFireDraw } from "./FreeFireDraw";
 import styles from "./LuckyDrawModal.module.css";
 
-type DrawCategory = "free-fire" | "mobile-legends" | "vip";
+type DrawCategory = "free-fire" | "mobile-legends" | "vip" | "robux" | "robux-vip";
 interface OpenLuckyDrawDetail { category?: DrawCategory }
 
 function isDrawCategory(value: unknown): value is DrawCategory {
-  return value === "free-fire" || value === "mobile-legends" || value === "vip";
+  return (
+    value === "free-fire" ||
+    value === "mobile-legends" ||
+    value === "vip" ||
+    value === "robux" ||
+    value === "robux-vip"
+  );
 }
 
 export function LuckyDrawModal() {
@@ -96,6 +102,17 @@ export function LuckyDrawModal() {
 
   if (!isOpen) return null;
 
+  const modalTitle =
+    category === "mobile-legends"
+      ? "កាតសំណាង"
+      : category === "vip"
+        ? "ប្រអប់សំណាង VIP"
+        : category === "robux"
+          ? "ប្រអប់សំណាង Robux"
+          : category === "robux-vip"
+            ? "ប្រអប់សំណាង Robux VIP"
+            : "ប្រអប់សំណាង";
+
   return createPortal((
     <div
       className={styles.backdrop + (isClosing ? " " + styles.backdropClosing : "")}
@@ -112,7 +129,7 @@ export function LuckyDrawModal() {
         <header className={styles.header}>
           <span className={styles.headerIcon} aria-hidden="true"><Gift size={21} /></span>
           <div className={styles.headerCopy}>
-              <h1 id="lucky-draw-modal-title" lang="km">ប្រអប់សំណាង{category === "vip" ? " VIP" : ""}</h1>
+            <h1 id="lucky-draw-modal-title" lang="km">{modalTitle}</h1>
           </div>
           <button ref={closeRef} type="button" className={styles.close} aria-label="Close Lucky Draw" onClick={closeModal}>
             <X size={19} />
@@ -128,6 +145,8 @@ export function LuckyDrawModal() {
           {category === "free-fire" ? <FreeFireDraw modalMode paidCheckout /> : null}
           {category === "mobile-legends" ? <FreeFireDraw key="mlbb" modalMode paidCheckout game="mobile-legends" /> : null}
           {category === "vip" ? <FreeFireDraw key="vip" modalMode paidCheckout boxType="vip" /> : null}
+          {category === "robux" ? <FreeFireDraw key="robux" modalMode paidCheckout game="robux" boxType="standard" /> : null}
+          {category === "robux-vip" ? <FreeFireDraw key="robux-vip" modalMode paidCheckout game="robux" boxType="vip" /> : null}
         </div>
       </section>
     </div>

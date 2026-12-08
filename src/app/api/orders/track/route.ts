@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { reconcileOrderPayment } from "@/lib/services/paymentReconciliationService";
+import { reconcileSupplierFulfillment } from "@/lib/services/fulfillmentService";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
         .limit(10)
         .lean();
 
-      // For any pending order, perform an on-the-fly reconciliation so customers see instant live updates
+      // For any pending or in-flight order, perform an on-the-fly reconciliation so customers see instant live updates
       for (const o of orders) {
         if (String(o.paymentStatus).toUpperCase() === "PENDING" && o.transactionId) {
           try {
@@ -40,6 +41,17 @@ export async function GET(req: NextRequest) {
             o.fulfillmentStatus = updated.fulfillmentStatus;
           } catch {
             // Ignore transient provider errors during live lookup
+          }
+        }
+        if (
+          String(o.paymentStatus).toUpperCase() === "PAID" &&
+          ["processing", "pending"].includes(String(o.fulfillmentStatus).toLowerCase())
+        ) {
+          try {
+            const res = await reconcileSupplierFulfillment(o.orderNumber);
+            o.fulfillmentStatus = res.fulfillmentStatus as typeof o.fulfillmentStatus;
+          } catch {
+            // Ignore transient supplier errors during live lookup
           }
         }
       }

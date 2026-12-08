@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { verifyVngZz2WebhookSignature } from "@/lib/services/vngzzPayWayService";
 import { isPermanentVerificationConflict, paymentGatewayForOrder, reconcileOrderPayment } from "@/lib/services/paymentReconciliationService";
+import { watchSupplierFulfillmentUntilFinal } from "@/lib/services/fulfillmentService";
 import {
   dispatchOrderNotifications,
 } from "@/lib/services/telegramNotificationService";
@@ -28,9 +29,15 @@ export async function POST(req: NextRequest) {
     // Callback status is never trusted, even with a valid signature.
     const latest = await reconcileOrderPayment(order.orderNumber);
     const currentOrderNumber = order.orderNumber;
+    const isPaidNotFinal =
+      String(latest.paymentStatus).toUpperCase() === "PAID" &&
+      !["completed", "delivered", "failed"].includes(String(latest.fulfillmentStatus || "").toLowerCase());
     try {
       after(async () => {
         await dispatchOrderNotifications(currentOrderNumber).catch(() => {});
+        if (isPaidNotFinal) {
+          await watchSupplierFulfillmentUntilFinal(currentOrderNumber, 35_000).catch(() => {});
+        }
       });
     } catch {
       void dispatchOrderNotifications(currentOrderNumber).catch(() => {});

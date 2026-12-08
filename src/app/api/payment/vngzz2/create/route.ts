@@ -241,19 +241,6 @@ export async function POST(req: NextRequest) {
     targetOrder.qrPngUrl = qrResult.qrPngUrl;
     targetOrder.paymentStatus = "PENDING";
 
-    // Attach real QR code data and transactionId to the queued PAYMENT PENDING event
-    if (Array.isArray(targetOrder.telegramNotifications)) {
-      const pendingPaymentEvent = targetOrder.telegramNotifications.find(
-        (e) => e.kind === "PAYMENT" && e.status === "PENDING" && (e.state === "queued" || e.state === "sending")
-      );
-      if (pendingPaymentEvent && pendingPaymentEvent.payload) {
-        pendingPaymentEvent.payload.qrString = qrResult.qrString;
-        pendingPaymentEvent.payload.qrImage = qrResult.qrImage;
-        pendingPaymentEvent.payload.qrPngUrl = qrResult.qrPngUrl;
-        pendingPaymentEvent.payload.transactionId = qrResult.transactionId;
-      }
-      targetOrder.markModified("telegramNotifications");
-    }
     // Parallelize targetOrder save and Payment upsert for optimal speed
     await Promise.all([
       targetOrder.save(),

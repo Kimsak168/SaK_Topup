@@ -8,6 +8,7 @@ import { ClientGame } from "@/types/game";
 import { GameCard } from "./GameCard";
 import { GameGridSkeleton } from "./HomeSkeletons";
 import { ActiveGamesTicker } from "./ActiveGamesTicker";
+import { RobuxFeaturedBoxes } from "./RobuxFeaturedBoxes";
 
 interface GameSearchProps {
   initialGames: ClientGame[];
@@ -174,24 +175,27 @@ export function GameSearch({ initialGames, initialError, heading = "ហ្គេ
       {featuredContent}
 
       {robuxGames.length > 0 ? (
-        <div className="mb-6">
-          <div className="storefront-catalogue-heading">
-            <div>
-              <h2>Robux</h2>
+        <>
+          <RobuxFeaturedBoxes />
+          <div className="mb-6">
+            <div className="storefront-catalogue-heading">
+              <div>
+                <h2>Robux</h2>
+              </div>
+              <span aria-hidden="true" className="storefront-game-count">{robuxGames.length} games</span>
             </div>
-            <span aria-hidden="true" className="storefront-game-count">{robuxGames.length} games</span>
+            <div className="storefront-grid">
+              {robuxGames.map((game) => (
+                <GameCard
+                  key={game.id || game.slug}
+                  game={game}
+                  onSelect={onGameSelect}
+                  isSelected={selectedGameId === game.id}
+                />
+              ))}
+            </div>
           </div>
-          <div className="storefront-grid">
-            {robuxGames.map((game) => (
-              <GameCard
-                key={game.id || game.slug}
-                game={game}
-                onSelect={onGameSelect}
-                isSelected={selectedGameId === game.id}
-              />
-            ))}
-          </div>
-        </div>
+        </>
       ) : null}
 
       <div className="storefront-catalogue-heading">

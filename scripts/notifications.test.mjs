@@ -21,7 +21,7 @@ before(async () => {
   mongo = await MongoMemoryServer.create({ binary: { downloadDir: resolve("node_modules/.cache/mongodb-memory-server") }, instance: { dbName: "notification_tests" } });
   await mongoose.connect(mongo.getUri(), { dbName: "notification_tests", autoIndex: false });
   Object.assign(env, { VNGZZ2_PAYMENT_BASE_URL: `${base}/vng`, VNGZZ2_GAME_BASE_URL: `${base}/vng` });
-  load = loadTestModules({ "next/server": { ...require("next/server"), after() {} }, "@/lib/mongodb": { connectDB: async () => mongoose } }, {
+  load = loadTestModules({ "next/server": { ...require("next/server"), after() { } }, "@/lib/mongodb": { connectDB: async () => mongoose } }, {
     process: { env },
     fetch: (url, options) => fetch(String(url).replace("https://api.telegram.org", `${base}/telegram`), options),
   });
@@ -86,17 +86,26 @@ async function sendEvent(orderNumber, kind, status) {
   assert.equal(saved.state, "sent"); assert.equal(saved.attempts[0].outcome, "sent"); assert.ok(saved.telegramMessageId);
 }
 
-for (const [kind, status] of [["PAYMENT", "PENDING"], ["PAYMENT", "SUCCESS"], ["PAYMENT", "FAILED"], ["ORDER", "PENDING"], ["ORDER", "SUCCESS"], ["ORDER", "FAILED"]]) {
+test("unpaid PENDING orders do not emit PAYMENT PENDING or ORDER PENDING notifications", async () => {
+  const order = await createOrder("pending");
+  assert.equal((await history(order.orderNumber)).length, 0);
+});
+
+for (const [kind, status] of [["PAYMENT", "SUCCESS"], ["PAYMENT", "FAILED"], ["ORDER", "PENDING"], ["ORDER", "SUCCESS"], ["ORDER", "FAILED"]]) {
   test(`${kind} ${status}: verified transition, formatted admin message and durable history`, async () => {
-    const scenario = kind === "PAYMENT" ? status.toLowerCase() : status === "SUCCESS" ? "deliverysuccess" : status === "FAILED" ? "deliveryfailed" : "pending";
-    const order = await createOrder(scenario, kind === "ORDER" && status !== "PENDING" ? { transactionId: `TXN-success-${randomUUID()}` } : {});
-    if (kind === "PAYMENT" && status !== "PENDING") await payments.reconcileOrderPayment(order.orderNumber, false);
-    if (kind === "ORDER" && status !== "PENDING") {
+    const scenario = kind === "PAYMENT" ? status.toLowerCase() : status === "FAILED" ? "deliveryfailed" : "deliverysuccess";
+    const order = await createOrder(scenario, kind === "ORDER" ? { transactionId: `TXN-success-${randomUUID()}` } : {});
+    if (kind === "PAYMENT") await payments.reconcileOrderPayment(order.orderNumber, false);
+    if (kind === "ORDER") {
       await payments.reconcileOrderPayment(order.orderNumber, false);
+      await sendEvent(order.orderNumber, "PAYMENT", "SUCCESS");
       const accepted = await fulfillment.triggerAutomaticFulfillment(order.orderNumber);
       assert.equal(accepted.fulfillmentStatus, "processing", "submission claiming completed is not proof of delivery");
       assert.equal((await history(order.orderNumber)).some(e => e.kind === "ORDER" && e.status === "SUCCESS"), false);
-      await fulfillment.reconcileSupplierFulfillment(order.orderNumber);
+      if (status !== "PENDING") {
+        await sendEvent(order.orderNumber, "ORDER", "PENDING");
+        await fulfillment.reconcileSupplierFulfillment(order.orderNumber);
+      }
     }
     await sendEvent(order.orderNumber, kind, status);
   });
@@ -105,9 +114,9 @@ for (const [kind, status] of [["PAYMENT", "PENDING"], ["PAYMENT", "SUCCESS"], ["
 test("pending with code 00, network failures, expiry and late settlement keep payment separate from delivery", async () => {
   for (const scenario of ["pending", "unavailable"]) {
     const order = await createOrder(scenario);
-    await payments.reconcileOrderPayment(order.orderNumber, false).catch(() => {});
+    await payments.reconcileOrderPayment(order.orderNumber, false).catch(() => { });
     assert.equal((await Order.findById(order._id)).paymentStatus, "PENDING");
-    assert.equal((await history(order.orderNumber)).length, 2);
+    assert.equal((await history(order.orderNumber)).length, 0);
   }
   const expired = await createOrder("expired");
   await payments.reconcileOrderPayment(expired.orderNumber, false);
@@ -141,7 +150,7 @@ test("concurrent callbacks persist exactly one payment transition and one suppli
 });
 
 test("concurrent Telegram workers claim a transition only once", async () => {
-  const order = await createOrder();
+  const order = await createOrder("paid", { paymentStatus: "PAID" });
   const event = (await history(order.orderNumber))[0];
   const results = await Promise.all(Array.from({ length: 12 }, () => worker.dispatchTelegramNotificationEvent(order.orderNumber, event.eventId)));
   assert.equal(results.filter(result => result === "sent").length, 1);
@@ -150,7 +159,7 @@ test("concurrent Telegram workers claim a transition only once", async () => {
 
 test("Telegram 429/503 retry, 403 dead-letter, missing credentials and stale leases preserve business statuses", async () => {
   for (const marker of ["TG429", "TG503", "TG403"]) {
-    const order = await createOrder("pending", { gameName: marker });
+    const order = await createOrder("paid", { gameName: marker, paymentStatus: "PAID" });
     const event = (await history(order.orderNumber))[0];
     const outcome = await worker.dispatchTelegramNotificationEvent(order.orderNumber, event.eventId);
     assert.equal(outcome, marker === "TG403" ? "failed" : "retrying");
@@ -158,9 +167,9 @@ test("Telegram 429/503 retry, 403 dead-letter, missing credentials and stale lea
     assert.equal(saved.attemptCount, 1); assert.ok(saved.lastError); assert.ok(saved.attempts[0].error);
     if (marker === "TG429") assert.ok(new Date(saved.nextAttemptAt).getTime() >= Date.now() + 1000);
     const latest = await Order.findById(order._id);
-    assert.equal(latest.paymentStatus, "PENDING"); assert.equal(latest.fulfillmentStatus, "NOT_STARTED");
+    assert.equal(latest.paymentStatus, "PAID"); assert.equal(latest.fulfillmentStatus, "NOT_STARTED");
   }
-  const order = await createOrder(); const event = (await history(order.orderNumber))[0];
+  const order = await createOrder("paid", { paymentStatus: "PAID" }); const event = (await history(order.orderNumber))[0];
   env.TELEGRAM_BOT_TOKEN = "";
   assert.equal(await worker.dispatchTelegramNotificationEvent(order.orderNumber, event.eventId), "skipped");
   assert.equal((await history(order.orderNumber))[0].attemptCount, 0);

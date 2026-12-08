@@ -12,6 +12,7 @@ import { LuckyDrawHelp, LuckyDrawIntro, LuckyDrawProgress, LuckyDrawReceiptTools
 import AbaPayWayV2Modal, { type AbaPayWayV2ModalData } from "./AbaPayWayV2Modal";
 import { fetchDrawJson } from "./drawRequest";
 import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, type FreeFireBoxType } from "@/lib/freeFireBoxConfig";
+import { ROBUX_BOX_CONFIG, ROBUX_BOX_REWARD_LABELS } from "@/lib/robuxBoxConfig";
 import { Check, CheckCircle2, LoaderCircle, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
 import styles from "./FreeFireDraw.module.css";
 
@@ -49,7 +50,7 @@ interface CampaignState {
 const SESSION_KEY = "riel-free-fire-draw-entry";
 const CHECKOUT_SESSION_KEY = "riel-free-fire-box-checkout";
 const FALLBACK_ART: Record<string, string> = {
-  "weekly-diamond-pass": "/images/lucky-draw/mlbb-diamond-pass.png",
+  "weekly-diamond-pass": "/images/packages/mlbb-weekly-transparent.png",
   "55-diamonds": "/images/mlbb-diamond.webp",
   "343-diamonds": "/images/mlbb-diamond.webp",
   "2987-diamonds": "/images/mlbb-diamond.webp",
@@ -57,7 +58,13 @@ const FALLBACK_ART: Record<string, string> = {
   "weekly-lite": "/images/packages/freefire-weekly-transparent.webp",
   monthly: "/images/packages/freefire-monthly-transparent.webp",
   "3-in-1": "/images/packages/freefire-monthly-transparent.webp",
-  "diamonds-11500": "/images/diamond-crystals.webp",
+  "diamonds-11500": "/images/mlbb-diamond.webp",
+  "robux-25": "/images/roblox-official.webp",
+  "robux-100": "/images/roblox-official.webp",
+  "robux-500": "/images/roblox-official.webp",
+  "robux-1000": "/images/roblox-official.webp",
+  "robux-2000": "/images/roblox-official.webp",
+  "robux-10000": "/images/roblox-official.webp",
 };
 
 function deliveryLabel(status?: string) {
@@ -93,14 +100,26 @@ function createSandboxPreview(rewards: DrawReward[], player: { id: string; name:
 const MLBB_BOX = { price: 1.29, name: "Mobile Legends Lucky Box", rewardKeys: ["weekly-diamond-pass", "55-diamonds", "343-diamonds", "2987-diamonds"] };
 const MLBB_LABELS: Record<string, string> = { "weekly-diamond-pass": "Weekly Diamond Pass", "55-diamonds": "55 Diamonds", "343-diamonds": "343 Diamonds", "2987-diamonds": "2,987 Diamonds" };
 
-export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCheckout = false, boxType = "standard", game = "free-fire" }: { modalMode?: boolean; sandboxPreview?: boolean; paidCheckout?: boolean; boxType?: FreeFireBoxType; game?: "free-fire" | "mobile-legends" }) {
+export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCheckout = false, boxType = "standard", game = "free-fire" }: { modalMode?: boolean; sandboxPreview?: boolean; paidCheckout?: boolean; boxType?: FreeFireBoxType; game?: "free-fire" | "mobile-legends" | "robux" }) {
   const isMlbb = game === "mobile-legends";
-  const config = isMlbb ? MLBB_BOX : FREE_FIRE_BOX_CONFIG[boxType];
-  const labels: Record<string, string> = isMlbb ? MLBB_LABELS : FREE_FIRE_BOX_REWARD_LABELS;
+  const isRobux = game === "robux";
+  const config = isMlbb ? MLBB_BOX : isRobux ? ROBUX_BOX_CONFIG[boxType] : FREE_FIRE_BOX_CONFIG[boxType];
+  const labels: Record<string, string> = isMlbb ? MLBB_LABELS : isRobux ? ROBUX_BOX_REWARD_LABELS : FREE_FIRE_BOX_REWARD_LABELS;
   const REWARD_CARDS = config.rewardKeys.map(key => ({ key, label: labels[key], image: FALLBACK_ART[key] }));
-  const checkoutSessionKey = isMlbb ? "riel-mlbb-box-checkout" : boxType === "vip" ? "riel-free-fire-vip-box-checkout" : CHECKOUT_SESSION_KEY;
+  const checkoutSessionKey = isMlbb
+    ? "riel-mlbb-box-checkout"
+    : isRobux
+      ? (boxType === "vip" ? "riel-robux-vip-box-checkout" : "riel-robux-box-checkout")
+      : boxType === "vip"
+        ? "riel-free-fire-vip-box-checkout"
+        : CHECKOUT_SESSION_KEY;
   const requestDraw = useCallback(async (url: string, options?: RequestInit) => {
-    const result = await fetchDrawJson(isMlbb ? url.replace("/api/free-fire-draw", "/api/mlbb-draw") : url, options);
+    const resolvedUrl = isMlbb
+      ? url.replace("/api/free-fire-draw", "/api/mlbb-draw")
+      : isRobux
+        ? url.replace("/api/free-fire-draw", "/api/robux-draw")
+        : url;
+    const result = await fetchDrawJson(resolvedUrl, options);
     if (isMlbb) {
       const data = result.data;
       if (data.userId) data.playerId = data.userId;
@@ -108,7 +127,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
       if (Array.isArray(data.rewards)) data.rewards = data.rewards.map((reward: { rewardId: string; rewardName: string; productImage: string }) => ({ ...reward, key: reward.rewardId, label: reward.rewardName, image: reward.productImage }));
     }
     return result;
-  }, [isMlbb]);
+  }, [isMlbb, isRobux]);
   const [boxPrice, setBoxPrice] = useState<number>(config.price);
   const formattedPrice = `$${boxPrice.toFixed(2)}`;
   const [campaign, setCampaign] = useState<CampaignState | null>(null);
@@ -137,7 +156,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   const pendingEntryId = entry?.id;
   const pendingPlayerId = entry?.playerId;
   const pendingDeliveryStatus = entry?.deliveryStatus;
-  const playerInputId = isMlbb ? (modalMode ? "mlbb-modal-user-id" : "mlbb-user-id") : modalMode ? "free-fire-modal-player-id" : "free-fire-player-id";
+  const playerInputId = isMlbb ? (modalMode ? "mlbb-modal-user-id" : "mlbb-user-id") : isRobux ? (modalMode ? "robux-modal-username" : "robux-username") : modalMode ? "free-fire-modal-player-id" : "free-fire-player-id";
   const statusId = modalMode ? "free-fire-modal-verification-status" : "free-fire-verification-status";
   const headingId = modalMode ? "free-fire-modal-rewards-title" : "rewards-title";
 
@@ -238,36 +257,43 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
 
   useEffect(() => {
     if (!pendingEntryId || !pendingPlayerId || !["selected", "processing"].includes(pendingDeliveryStatus || "")) return;
+    const usePaidCheck = Boolean(checkoutToken) && (paidCheckout || isMlbb || isRobux);
     const timer = window.setInterval(async () => {
       try {
-        const { response, data } = await requestDraw(isMlbb ? "/api/free-fire-draw/checkout/check" : "/api/free-fire-draw", {
-          method: isMlbb ? "POST" : "PATCH",
+        const { response, data } = await requestDraw(usePaidCheck ? "/api/free-fire-draw/checkout/check" : "/api/free-fire-draw", {
+          method: usePaidCheck ? "POST" : "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(isMlbb ? { checkoutToken } : { entryId: pendingEntryId, playerId: pendingPlayerId }),
+          body: JSON.stringify(usePaidCheck ? { checkoutToken } : { entryId: pendingEntryId, playerId: pendingPlayerId }),
         });
-        if (response.ok && data.success) setEntry(data.entry);
+        if (response.ok && data.success && data.entry) setEntry(data.entry);
       } catch {
         // Keep showing the last provider-confirmed status while the API is unavailable.
       }
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [pendingEntryId, pendingPlayerId, pendingDeliveryStatus, isMlbb, checkoutToken, requestDraw]);
+  }, [pendingEntryId, pendingPlayerId, pendingDeliveryStatus, paidCheckout, isMlbb, isRobux, checkoutToken, requestDraw]);
 
   const handleVerify = async () => {
     const cleanId = playerId.trim();
-    if (!/^\d{6,20}$/.test(cleanId) || (isMlbb && !/^\d{4,5}$/.test(zoneId))) {
+    if (isRobux ? !/^[A-Za-z0-9_]{3,20}$/.test(cleanId) : (!/^\d{6,20}$/.test(cleanId) || (isMlbb && !/^\d{4,5}$/.test(zoneId)))) {
       setVerifiedPlayer(null);
-      setVerificationMessage(isMlbb ? "Enter a valid User ID and 4–5 digit Zone ID." : "Enter a valid Free Fire Player ID (6–20 digits).");
+      setVerificationMessage(isRobux ? "Enter a valid Roblox Username (3–20 characters)." : isMlbb ? "Enter a valid User ID and 4–5 digit Zone ID." : "Enter a valid Free Fire Player ID (6–20 digits).");
       return;
     }
     setVerifying(true);
     setVerificationMessage("");
     setVerifiedPlayer(null);
     try {
-      const { response, data } = await requestDraw(isMlbb ? "/api/player/verify" : "/api/free-fire-draw/verify", {
+      const { response, data } = await requestDraw((isMlbb || isRobux) ? "/api/player/verify" : "/api/free-fire-draw/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isMlbb ? { supplier: "vngzz2", code: "mlbb", productId: "MLBB_Diamond_Pass", userId: cleanId, serverId: zoneId } : { playerId: cleanId }),
+        body: JSON.stringify(
+          isRobux
+            ? { supplier: "vngzz2", code: "robux_send", slug: "robux-send", userId: cleanId }
+            : isMlbb
+              ? { supplier: "vngzz2", code: "mlbb", productId: "MLBB_Diamond_Pass", userId: cleanId, serverId: zoneId }
+              : { playerId: cleanId }
+        ),
       });
       if (!response.ok || !data.success) throw new Error(data.error || "Unable to verify this account.");
       setPlayerId(cleanId);
@@ -437,9 +463,10 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   };
   const refreshDelivery = async () => {
     if (!entry) return;
-    const { response, data } = await requestDraw(isMlbb ? "/api/free-fire-draw/checkout/check" : "/api/free-fire-draw", {
-      method: isMlbb ? "POST" : "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(isMlbb ? { checkoutToken } : { entryId: entry.id, playerId: entry.playerId }),
+    const usePaidCheck = Boolean(checkoutToken) && (paidCheckout || isMlbb || isRobux);
+    const { response, data } = await requestDraw(usePaidCheck ? "/api/free-fire-draw/checkout/check" : "/api/free-fire-draw", {
+      method: usePaidCheck ? "POST" : "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(usePaidCheck ? { checkoutToken } : { entryId: entry.id, playerId: entry.playerId }),
     });
     if (!response.ok || !data.success || !data.entry) throw new Error("Unable to check delivery.");
     setEntry(data.entry);
@@ -447,8 +474,8 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   const Container = modalMode ? "div" : "main";
   const Heading = modalMode ? "h2" : "h1";
   const displayEntry = entry;
-  const paidReveal = modalMode && paidCheckout;
-  const giftStage = false;
+  const paidReveal = modalMode && paidCheckout && (paymentReady || Boolean(entry));
+  const giftStage = modalMode && paidCheckout && !paymentReady && !entry;
   const rewardCards: DrawReward[] = REWARD_CARDS.map((reward) => {
     const current = (paidRewards || campaign?.rewards)?.find((item) => item.key === reward.key);
     return current || {
@@ -460,12 +487,14 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   });
   const drawnReward = rewardCards.find(reward => reward.key === (entering ? highlightedKey : entry?.rewardKey));
 
+  const currentCategory = isRobux ? (boxType === "vip" ? "robux-vip" : "robux") : isMlbb ? "mobile-legends" : boxType === "vip" ? "vip" : "free-fire";
+
   return (
     <Container data-paid-reveal={paidReveal || undefined} className={styles.page + (modalMode ? " " + styles.modalPage + " " + styles.compactPage : "") + (paidReveal ? " " + styles.revealPage : "")}>
       <div className={styles.shell}>
-        {!modalMode && <><LuckyDrawIntro category={isMlbb ? "mobile-legends" : boxType === "vip" ? "vip" : "free-fire"} /><LuckyDrawProgress verified={Boolean(verifiedPlayer)} completed={Boolean(entry)} paidCheckout={paidCheckout} isPaid={paymentReady} /></>}
+        {!modalMode && <><LuckyDrawIntro category={currentCategory} /><LuckyDrawProgress verified={Boolean(verifiedPlayer)} completed={Boolean(entry)} paidCheckout={paidCheckout} isPaid={paymentReady} /></>}
         {campaignError && !entry && <div className={styles.campaignAlert} role="alert"><p>Draw details could not be loaded. Check your connection and try again.</p><button type="button" disabled={campaignLoading} onClick={() => { void loadCampaign(); }}>{campaignLoading ? "Checking…" : "Try again"}</button></div>}
-        {giftStage && <div className={styles.giftStage} data-gift-stage="true"><div className={styles.giftPoster}><LuckyDrawPoster category={isMlbb ? "mobile-legends" : boxType === "vip" ? "vip" : "free-fire"} /></div></div>}
+        {giftStage && <div className={styles.giftStage} data-gift-stage="true"><div className={styles.giftPoster}><LuckyDrawPoster category={currentCategory} /></div></div>}
         {paidReveal && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
           {(!entry || entering) ? (
             <div className={styles.artDrawGrid}>
@@ -484,7 +513,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           ) : (
             <div className={styles.drawWindow} data-reward={drawnReward?.key}>
               <div key={drawnReward?.key || "gift"} className={styles.drawWindowArt}>
-                {drawnReward ? <FreeFireRewardArtwork rewardKey={drawnReward.key} image={drawnReward.image || FALLBACK_ART[drawnReward.key]} eager /> : <LuckyDrawPoster category={isMlbb ? "mobile-legends" : boxType === "vip" ? "vip" : "free-fire"} />}
+                {drawnReward ? <FreeFireRewardArtwork rewardKey={drawnReward.key} image={drawnReward.image || FALLBACK_ART[drawnReward.key]} eager /> : <LuckyDrawPoster category={currentCategory} />}
               </div>
             </div>
           )}
@@ -493,7 +522,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           <div className={styles.sectionHeading} hidden={paidReveal && (entering || Boolean(entry))}>
             <div>
               <span className={styles.step}>{paidCheckout ? "YOUR REWARDS" : sandboxPreview ? "EXPLORE THE REWARDS" : "FREE PROMOTIONAL DRAW"}</span>
-              <Heading id={headingId}>{isMlbb ? "Mobile Legends rewards" : boxType === "vip" ? "Free Fire VIP rewards" : modalMode ? "Free Fire rewards" : "Free Fire Lucky Draw"}</Heading>
+              <Heading id={headingId}>{isRobux ? (boxType === "vip" ? "Robux VIP rewards" : "Robux rewards") : isMlbb ? "Mobile Legends rewards" : boxType === "vip" ? "Free Fire VIP rewards" : modalMode ? "Free Fire rewards" : "Free Fire Lucky Draw"}</Heading>
             </div>
             <span className={styles.freePill}><CheckCircle2 size={15} /> {paidCheckout ? (paymentReady ? "Payment confirmed" : `${formattedPrice} per box`) : sandboxPreview ? "Demo only" : "No purchase required"}</span>
           </div>
@@ -532,24 +561,29 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           {verificationMessage && <p role="alert">{verificationMessage}</p>}
         </div>}
 
-        <section hidden={paidCheckout && (paymentReady || Boolean(entry))} className={styles.entrySection} aria-label={isMlbb ? "Verify your Mobile Legends account" : "Verify your Free Fire account"}>
+        <section hidden={paidCheckout && (paymentReady || Boolean(entry))} className={styles.entrySection} aria-label={isRobux ? "Verify your Roblox account" : isMlbb ? "Verify your Mobile Legends account" : "Verify your Free Fire account"}>
           <div className={styles.entryForm}>
-            <label htmlFor={playerInputId}>{isMlbb ? "Mobile Legends User ID & Zone ID" : "Free Fire Player ID"}</label>
+            <label htmlFor={playerInputId}>{isRobux ? "Roblox Username" : isMlbb ? "Mobile Legends User ID & Zone ID" : "Free Fire Player ID"}</label>
             <div className={styles.inputRow}>
               <input
                 id={playerInputId}
-                inputMode="numeric"
+                inputMode={isRobux ? "text" : "numeric"}
                 autoComplete="off"
+                spellCheck={false}
                 maxLength={20}
                 value={playerId}
                 disabled={verifying || entering || checkoutBusy || Boolean(entry) || Boolean(checkoutToken)}
                 onChange={(event) => {
-                  setPlayerId(event.target.value.replace(/\D/g, "").slice(0, 20));
+                  setPlayerId(
+                    isRobux
+                      ? event.target.value.replace(/[^A-Za-z0-9_]/g, "").slice(0, 20)
+                      : event.target.value.replace(/\D/g, "").slice(0, 20)
+                  );
                   setVerifiedPlayer(null);
                   setVerificationMessage("");
                 }}
-                placeholder={isMlbb ? "User ID" : "Enter your Player ID"}
-                aria-label={isMlbb ? "Mobile Legends User ID" : "Free Fire Player ID"}
+                placeholder={isRobux ? "Enter your Roblox Username" : isMlbb ? "User ID" : "Enter your Player ID"}
+                aria-label={isRobux ? "Roblox Username" : isMlbb ? "Mobile Legends User ID" : "Free Fire Player ID"}
                 aria-describedby={statusId}
                 onKeyDown={(event) => { if (event.key === "Enter" && !verifying) { event.preventDefault(); void handleVerify(); } }}
               />
@@ -601,7 +635,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
             {!(modalMode && paidCheckout) && <p className={styles.wonLine}>{displayEntry.simulated ? "You revealed " : "You won "}<strong>{displayEntry.rewardLabel}</strong></p>}
             {!(modalMode && paidCheckout) && <>
             <div className={styles.resultRows}>
-              <div><span>{isMlbb ? "Mobile Legends ID" : "Free Fire ID"}</span><strong>{displayEntry.playerId}</strong></div>
+              <div><span>{isRobux ? "Roblox Username" : isMlbb ? "Mobile Legends ID" : "Free Fire ID"}</span><strong>{displayEntry.playerId}</strong></div>
               {isMlbb && <div><span>Zone ID</span><strong>{displayEntry.zoneId || zoneId}</strong></div>}
               <div><span>Entry fee</span><strong>{paidCheckout ? `${formattedPrice} · Paid` : displayEntry.simulated ? `${formattedPrice} (simulated)` : "Free"}</strong></div>
               <div><span>Entry reference</span><strong className={styles.fullReference}>{displayEntry.id}</strong></div>
@@ -614,14 +648,14 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
             {!(modalMode && paidCheckout) && <div className={styles.resultActions}>
               {displayEntry.simulated && <button type="button" className={styles.secondaryButton} onClick={resetPreview}>Try again</button>}
               {entry && !displayEntry.simulated && <button type="button" className={styles.secondaryButton} onClick={() => { setShowResult(false); void loadCampaign(); }}>View draw status</button>}
-              {modalMode ? <button type="button" className={styles.primaryLink} onClick={closeResult}>Close result</button> : <Link href={`/lucky-draw?category=${isMlbb ? "mobile-legends" : boxType === "vip" ? "vip" : "free-fire"}`} className={styles.primaryLink}>Back to Lucky Draw</Link>}
+              {modalMode ? <button type="button" className={styles.primaryLink} onClick={closeResult}>Close result</button> : <Link href={`/lucky-draw?category=${currentCategory}`} className={styles.primaryLink}>Back to Lucky Draw</Link>}
             </div>}
           </section>
         </div>
       ), document.body)}
       {paidCheckout && showPayment && paymentData && createPortal(
         <div data-box-payment="true">
-          <AbaPayWayV2Modal isOpen data={paymentData} checkoutToken={checkoutToken} paymentCheckUrl={isMlbb ? "/api/mlbb-draw/checkout/check" : "/api/free-fire-draw/checkout/check"} successDescription="Your box is ready to open." onClose={() => setShowPayment(false)} onSuccess={() => { void handlePaymentSuccess(); }} onRetry={() => { setShowPayment(false); void handleCheckout(); }} />
+          <AbaPayWayV2Modal isOpen data={paymentData} checkoutToken={checkoutToken} paymentCheckUrl={isRobux ? "/api/robux-draw/checkout/check" : isMlbb ? "/api/mlbb-draw/checkout/check" : "/api/free-fire-draw/checkout/check"} successDescription="Your box is ready to open." onClose={() => setShowPayment(false)} onSuccess={() => { void handlePaymentSuccess(); }} onRetry={() => { setShowPayment(false); void handleCheckout(); }} />
         </div>, document.body,
       )}
     </Container>

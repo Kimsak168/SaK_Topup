@@ -2,6 +2,7 @@ import "server-only";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { reconcileOrderPayment } from "@/lib/services/paymentReconciliationService";
+import { watchSupplierFulfillmentUntilFinal } from "@/lib/services/fulfillmentService";
 import { dispatchOrderNotifications } from "@/lib/services/telegramNotificationService";
 
 /**
@@ -37,8 +38,15 @@ export async function watchOrderPaymentUntilSettled(
 
       const currentStatus = String(order.paymentStatus || "").toUpperCase();
 
-      // If already settled, we're done
-      if (currentStatus === "PAID" || currentStatus === "FAILED") {
+      // If already settled, ensure supplier fulfillment finishes promptly before exiting
+      if (currentStatus === "PAID") {
+        const fStatus = String(order.fulfillmentStatus || "").toLowerCase();
+        if (!["completed", "delivered", "failed"].includes(fStatus)) {
+          await watchSupplierFulfillmentUntilFinal(orderNumber, Math.max(15_000, maxWaitMs - (Date.now() - started)));
+        }
+        return;
+      }
+      if (currentStatus === "FAILED") {
         return;
       }
 
@@ -48,11 +56,15 @@ export async function watchOrderPaymentUntilSettled(
         const nextStatus = String(latest.paymentStatus || "").toUpperCase();
 
         if (nextStatus === "PAID") {
-          // Immediately dispatch Telegram notification for successful payment & fulfillment
+          // Immediately dispatch Telegram notification for PAYMENT SUCCESS & ORDER PENDING
           try {
             await dispatchOrderNotifications(orderNumber);
           } catch {
             // Non-critical notification failure
+          }
+          const fStatus = String(latest.fulfillmentStatus || "").toLowerCase();
+          if (!["completed", "delivered", "failed"].includes(fStatus)) {
+            await watchSupplierFulfillmentUntilFinal(orderNumber, 40_000);
           }
           return;
         }

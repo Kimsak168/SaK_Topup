@@ -166,32 +166,6 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
     }
     if (qr.transactionId.startsWith("SANDBOX-") || qr.transactionId.startsWith("TXN-SANDBOX-") || Math.round(qr.amount * 100) !== Math.round(checkout.amount * 100) || qr.currency !== "USD") throw new FreeFireBoxError("Payment provider returned invalid checkout details.", 503);
     checkout = await FreeFireBoxCheckout.findOneAndUpdate({ _id: checkout._id, transactionId: { $exists: false } }, { $set: { transactionId: qr.transactionId, qr, qrCreationStatus: "ready" } }, { returnDocument: "after" }) || await findFreeFireBox(token);
-    if (checkout?.transactionId) {
-      const currentCheckout = checkout;
-      const pendingNotify = async () => {
-        const profit = await calculateBoxProfit(currentCheckout.amount, currentCheckout.reward.supplierProductCode);
-        await sendTelegramNotification({
-          kind: "PAYMENT",
-          status: "PENDING",
-          payload: {
-            orderNumber: currentCheckout.orderNumber,
-            customerName: currentCheckout.playerName,
-            gameName: FREE_FIRE_BOX_CONFIG[currentCheckout.boxType || "standard"].name,
-            packageName: currentCheckout.reward.label,
-            playerId: currentCheckout.playerId,
-            amount: currentCheckout.amount,
-            currency: currentCheckout.currency,
-            profit,
-            paymentMethod: "aba_payway_v2",
-            paymentGateway: "aba_payway_v2",
-            supplier: "webbuilder",
-            transactionId: currentCheckout.transactionId,
-            occurredAt: new Date(),
-          },
-        }).catch(() => {});
-      };
-      try { after(pendingNotify); } catch { void pendingNotify().catch(() => {}); }
-    }
   }
   return { checkout, created };
 }
@@ -333,32 +307,94 @@ export async function redeemFreeFireBox(token: string) {
     deliveryStatus: "selected", providerReference: checkout.orderNumber,
   } }, { returnDocument: "after", upsert: true });
   await FreeFireBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: String(entry._id) } });
+  const wasSelected = entry.deliveryStatus === "selected";
+  const profit = await calculateBoxProfit(checkout.amount, entry.supplierProductCode);
+  const gameName = FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].name;
+  if (wasSelected) {
+    await sendTelegramNotification({
+      kind: "ORDER",
+      status: "PENDING",
+      payload: {
+        orderNumber: checkout.orderNumber,
+        customerName: checkout.playerName,
+        gameName,
+        packageName: entry.rewardLabel,
+        playerId: checkout.playerId,
+        amount: checkout.amount,
+        currency: checkout.currency,
+        profit,
+        paymentMethod: "aba_payway_v2",
+        paymentGateway: "aba_payway_v2",
+        supplier: "webbuilder",
+        transactionId: checkout.transactionId,
+        occurredAt: new Date(),
+      },
+    }).catch(() => {});
+  }
   const delivery = entry.deliveryStatus === "selected" || (entry.deliveryStatus === "processing" && !entry.providerOrderId)
     ? await submitFreeFireDrawDelivery(String(entry._id)) : { entry };
   const finalEntry = delivery.entry || entry;
-  const tgStatus = finalEntry.deliveryStatus === "delivered" ? "SUCCESS"
-    : finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review" ? "FAILED" : "PENDING";
-  const profit = await calculateBoxProfit(checkout.amount, finalEntry.supplierProductCode);
-  await sendTelegramNotification({
-    kind: "ORDER",
-    status: tgStatus,
-    payload: {
-      orderNumber: checkout.orderNumber,
-      customerName: checkout.playerName,
-      gameName: FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].name,
-      packageName: finalEntry.rewardLabel,
-      playerId: checkout.playerId,
-      amount: checkout.amount,
-      currency: checkout.currency,
-      profit,
-      paymentMethod: "aba_payway_v2",
-      paymentGateway: "aba_payway_v2",
-      supplier: "webbuilder",
-      supplierOrderId: finalEntry.providerOrderId,
-      transactionId: checkout.transactionId,
-      errorReason: finalEntry.deliveryError,
-      occurredAt: new Date(),
-    },
-  }).catch(() => {});
+  if (wasSelected && (finalEntry.deliveryStatus === "delivered" || finalEntry.deliveryStatus === "failed" || finalEntry.deliveryStatus === "manual_review")) {
+    await sendTelegramNotification({
+      kind: "ORDER",
+      status: finalEntry.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
+      payload: {
+        orderNumber: checkout.orderNumber,
+        customerName: checkout.playerName,
+        gameName,
+        packageName: finalEntry.rewardLabel,
+        playerId: checkout.playerId,
+        amount: checkout.amount,
+        currency: checkout.currency,
+        profit,
+        paymentMethod: "aba_payway_v2",
+        paymentGateway: "aba_payway_v2",
+        supplier: "webbuilder",
+        supplierOrderId: finalEntry.providerOrderId,
+        transactionId: checkout.transactionId,
+        errorReason: finalEntry.deliveryError,
+        occurredAt: new Date(),
+      },
+    }).catch(() => {});
+  } else if (wasSelected && finalEntry.deliveryStatus === "processing") {
+    const entryId = String(finalEntry._id);
+    const watchDelivery = async () => {
+      const started = Date.now();
+      while (Date.now() - started < 35_000) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        const latest = await FreeFireDrawEntry.findById(entryId);
+        if (!latest || latest.deliveryStatus !== "processing" || !latest.providerOrderId) {
+          if (!latest || latest.deliveryStatus !== "processing") return;
+          continue;
+        }
+        const refreshed = await refreshFreeFireDrawDelivery(latest);
+        if (refreshed.deliveryStatus === "delivered" || refreshed.deliveryStatus === "failed" || refreshed.deliveryStatus === "manual_review") {
+          await sendTelegramNotification({
+            kind: "ORDER",
+            status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
+            payload: {
+              orderNumber: checkout.orderNumber,
+              customerName: checkout.playerName,
+              gameName,
+              packageName: refreshed.rewardLabel,
+              playerId: checkout.playerId,
+              amount: checkout.amount,
+              currency: checkout.currency,
+              profit,
+              paymentMethod: "aba_payway_v2",
+              paymentGateway: "aba_payway_v2",
+              supplier: "webbuilder",
+              supplierOrderId: refreshed.providerOrderId,
+              transactionId: checkout.transactionId,
+              errorReason: refreshed.deliveryError,
+              occurredAt: new Date(),
+            },
+          }).catch(() => {});
+          return;
+        }
+      }
+    };
+    try { after(watchDelivery); } catch { /* Non-request context fallback */ }
+  }
   return serializeBoxEntry(finalEntry);
 }
