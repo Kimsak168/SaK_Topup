@@ -42,6 +42,7 @@ export function rewardKeyForName(name: string, boxType: FreeFireBoxType = "stand
 }
 
 export async function getFreeFirePackages(session?: mongoose.ClientSession) {
+  if (!session) await connectDB();
   return GamePackage.find({
     supplier: "webbuilder",
     $or: [{ gameCode: "freefire_khsgmy" }, { gameSlug: "free-fire-khsgmy" }],
@@ -169,6 +170,7 @@ export async function verifyFreeFirePlayer(playerId: string) {
       ? cachedVerifyProductId.id
       : undefined;
   if (!productId) {
+    await connectDB();
     const [campaign, packages] = await Promise.all([ensureFreeFireDrawCampaign(), getFreeFirePackages()]);
     const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
     const firstReward = campaign.rewards.find((reward) =>
