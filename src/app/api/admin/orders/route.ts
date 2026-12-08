@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
         supplier === "all" || supplier === "vngzz2"
           ? MlbbBoxCheckout.find({}).sort({ createdAt: -1 }).lean().catch(() => [])
           : Promise.resolve([]),
-        Order.find({}).select("paymentStatus fulfillmentStatus amount").lean().catch(() => []),
+        Order.find({}).lean().catch(() => []),
         FreeFireBoxCheckout.find({}).select("paymentStatus entryId amount").lean().catch(() => []),
         MlbbBoxCheckout.find({}).select("paymentStatus entryId amount").lean().catch(() => []),
       ]);

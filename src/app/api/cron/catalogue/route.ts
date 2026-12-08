@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/cronAuth";
-import { fetchLarastockCatalogue } from "@/lib/larastock";
 import { logCronEvent } from "@/lib/cronLogger";
 import { syncPackagesFromSuppliers } from "@/lib/services/syncService";
 
@@ -21,21 +20,9 @@ export async function GET(req: NextRequest) {
   const started = Date.now();
   logCronEvent({ tag: "CRON_CATALOGUE", event: "start" });
 
-  let products: { count: number; stale: boolean; fetchedAt: Date | null } | null = null;
+  const products: { count: number; stale: boolean; fetchedAt: Date | null } | null = null;
   let packages: Awaited<ReturnType<typeof syncPackagesFromSuppliers>> | null = null;
   const errors: string[] = [];
-
-  try {
-    const catalogue = await fetchLarastockCatalogue();
-    products = {
-      count: catalogue.products.length,
-      stale: catalogue.stale,
-      fetchedAt: catalogue.fetchedAt,
-    };
-    if (catalogue.stale) errors.push("Digital products used the saved catalogue because the supplier could not be reached.");
-  } catch (error) {
-    errors.push(`Digital products: ${error instanceof Error ? error.message : "supplier refresh failed"}`);
-  }
 
   try {
     packages = await syncPackagesFromSuppliers({ onlyActiveGames: true });

@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "crypto";
 import mongoose from "mongoose";
+import { after } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { MlbbBoxCheckout, type IMlbbBoxCheckout } from "@/models/MlbbBoxCheckout";
 import { MlbbDrawCampaign, type IMlbbDrawCampaign } from "@/models/MlbbDrawCampaign";
@@ -169,27 +170,31 @@ export async function createMlbbBox(userId: string, token: string, zoneId: strin
     if (qr.transactionId.startsWith("SANDBOX-") || qr.transactionId.startsWith("TXN-SANDBOX-") || Math.round(qr.amount * 100) !== Math.round(checkout.amount * 100) || qr.currency !== "USD") throw new MlbbBoxError("Payment provider returned invalid checkout details.", 503);
     checkout = await MlbbBoxCheckout.findOneAndUpdate({ _id: checkout._id, transactionId: { $exists: false } }, { $set: { transactionId: qr.transactionId, qr, qrCreationStatus: "ready" } }, { returnDocument: "after" }) || await findMlbbBox(token);
     if (checkout?.transactionId) {
-      const profit = await calculateBoxProfit(checkout.amount, checkout.reward.supplierProductCode);
-      await sendTelegramNotification({
-        kind: "PAYMENT",
-        status: "PENDING",
-        payload: {
-          orderNumber: checkout.orderNumber,
-          customerName: checkout.playerName,
-          gameName: "Mobile Legends Lucky Box",
-          packageName: checkout.reward.label,
-          playerId: checkout.userId,
-          serverId: checkout.zoneId,
-          amount: checkout.amount,
-          currency: checkout.currency,
-          profit,
-          paymentMethod: "aba_payway_v2",
-          paymentGateway: "aba_payway_v2",
-          supplier: "vngzz2",
-          transactionId: checkout.transactionId,
-          occurredAt: new Date(),
-        },
-      }).catch(() => {});
+      const currentCheckout = checkout;
+      const pendingNotify = async () => {
+        const profit = await calculateBoxProfit(currentCheckout.amount, currentCheckout.reward.supplierProductCode);
+        await sendTelegramNotification({
+          kind: "PAYMENT",
+          status: "PENDING",
+          payload: {
+            orderNumber: currentCheckout.orderNumber,
+            customerName: currentCheckout.playerName,
+            gameName: "Mobile Legends Lucky Box",
+            packageName: currentCheckout.reward.label,
+            playerId: currentCheckout.userId,
+            serverId: currentCheckout.zoneId,
+            amount: currentCheckout.amount,
+            currency: currentCheckout.currency,
+            profit,
+            paymentMethod: "aba_payway_v2",
+            paymentGateway: "aba_payway_v2",
+            supplier: "vngzz2",
+            transactionId: currentCheckout.transactionId,
+            occurredAt: new Date(),
+          },
+        }).catch(() => {});
+      };
+      try { after(pendingNotify); } catch { void pendingNotify().catch(() => {}); }
     }
   }
   return { checkout, created };

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/cronAuth";
 import { connectDB } from "@/lib/mongodb";
 import { dispatchPendingTelegramNotifications } from "@/lib/services/telegramOutboxService";
-import { hasStrictCronBearer, setupTelegramMiniApp } from "@/lib/services/telegramMiniAppSetup";
 import { logCronEvent } from "@/lib/cronLogger";
 
 export const dynamic = "force-dynamic";
@@ -20,14 +19,6 @@ export async function GET(req: NextRequest) {
   }
 
   const url = new URL(req.url);
-  if (url.searchParams.get("syncWebhook") === "1") {
-    if (!hasStrictCronBearer(req)) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-    }
-    const setupResult = await setupTelegramMiniApp();
-    return NextResponse.json(setupResult.body, { status: setupResult.status });
-  }
-
   const limitParam = Number(url.searchParams.get("limit"));
   const limit = Number.isInteger(limitParam) && limitParam > 0 && limitParam <= 50 ? limitParam : 20;
 

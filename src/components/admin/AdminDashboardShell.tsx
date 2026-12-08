@@ -83,16 +83,6 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
         },
       },
       {
-        href: "/admin/products",
-        label: "Digital Products & Pricing",
-        icon: Tag,
-        badge: {
-          inactive: "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/25",
-          active: "bg-rose-600 text-white shadow-xs shadow-rose-600/30",
-          indicator: "bg-rose-500",
-        },
-      },
-      {
         href: "/admin/orders",
         label: "Customer Orders",
         icon: ShoppingCart,

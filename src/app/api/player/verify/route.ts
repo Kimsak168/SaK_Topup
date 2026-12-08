@@ -7,6 +7,24 @@ import { checkVngzzPlayer } from "@/lib/suppliers/vngzz2";
 
 export const dynamic = "force-dynamic";
 
+const VERIFY_CACHE_TTL_MS = 5 * 60 * 1000;
+const verifiedPlayerCache = new Map<string, { payload: Record<string, unknown>; expiresAt: number }>();
+
+function getCachedVerify(key: string) {
+  const hit = verifiedPlayerCache.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    verifiedPlayerCache.delete(key);
+    return null;
+  }
+  return hit.payload;
+}
+
+function setCachedVerify(key: string, payload: Record<string, unknown>) {
+  if (verifiedPlayerCache.size > 500) verifiedPlayerCache.clear();
+  verifiedPlayerCache.set(key, { payload, expiresAt: Date.now() + VERIFY_CACHE_TTL_MS });
+}
+
 function maskId(id: string): string {
   if (id.length <= 4) return "***";
   return `${id.slice(0, 3)}***${id.slice(-2)}`;
@@ -49,7 +67,17 @@ export async function POST(req: NextRequest) {
     }
   };
 
+  let cacheKey = "";
   const respond = (body: unknown, init?: ResponseInit) => {
+    if (
+      init?.status === undefined &&
+      body &&
+      typeof body === "object" &&
+      (body as Record<string, unknown>).success === true &&
+      cacheKey
+    ) {
+      setCachedVerify(cacheKey, body as Record<string, unknown>);
+    }
     const total = performance.now() - started;
     const app = Math.max(0, total - spans.reduce((sum, span) => sum + span.ms, 0));
     const headers = new Headers(init?.headers);
@@ -81,6 +109,11 @@ export async function POST(req: NextRequest) {
     const gameIdentifier = String(code || slug || "").trim().toLowerCase();
     const cleanUserId = String(userId || "").trim();
     const cleanServerId = serverId ? String(serverId).trim() : undefined;
+    cacheKey = `${String(supplier || "").trim().toLowerCase()}:${gameIdentifier}:${cleanUserId}:${cleanServerId || ""}`;
+    const cached = getCachedVerify(cacheKey);
+    if (cached) {
+      return respond(cached);
+    }
 
     // This provider's published game API has no nickname verification contract.
     // Never verify its regional games against an unrelated supplier/product.

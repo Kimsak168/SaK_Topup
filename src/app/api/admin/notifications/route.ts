@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/lib/auth";
-import { setupTelegramMiniApp } from "@/lib/services/telegramMiniAppSetup";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
 import { dispatchPendingTelegramNotifications } from "@/lib/services/telegramOutboxService";
@@ -145,11 +144,6 @@ export async function POST(req: NextRequest) {
       messageId: result.ok ? result.messageId : undefined,
       error: !result.ok ? result.error : undefined,
     }, { status: result.ok ? 200 : 400 });
-  }
-
-  if (action === "setup_mini_app") {
-    const result = await setupTelegramMiniApp();
-    return NextResponse.json(result.body, { status: result.status });
   }
 
   // Default: dispatch pending outbox notifications
