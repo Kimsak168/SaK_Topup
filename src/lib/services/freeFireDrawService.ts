@@ -158,15 +158,28 @@ export function chooseFreeFireDrawReward(rewards: IFreeFireDrawReward[]) {
   return positive.at(-1) || null;
 }
 
+let cachedVerifyProductId: { id: string; expiresAt: number } | null = null;
+
 export async function verifyFreeFirePlayer(playerId: string) {
-  const campaign = await ensureFreeFireDrawCampaign();
-  const packages = await getFreeFirePackages();
-  const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
-  const firstReward = campaign.rewards.find((reward) =>
-    reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode))
-  );
-  const productId = firstReward?.supplierProductCode;
-  if (!productId || !process.env.WEBBUILDER_API_KEY?.trim()) {
+  if (!process.env.WEBBUILDER_API_KEY?.trim()) {
+    return { success: false as const, unavailable: true, message: "Account verification is temporarily unavailable." };
+  }
+  let productId =
+    process.env.NODE_ENV !== "test" && cachedVerifyProductId && cachedVerifyProductId.expiresAt > Date.now()
+      ? cachedVerifyProductId.id
+      : undefined;
+  if (!productId) {
+    const [campaign, packages] = await Promise.all([ensureFreeFireDrawCampaign(), getFreeFirePackages()]);
+    const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
+    const firstReward = campaign.rewards.find((reward) =>
+      reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode))
+    );
+    productId = firstReward?.supplierProductCode;
+    if (productId && process.env.NODE_ENV !== "test") {
+      cachedVerifyProductId = { id: productId, expiresAt: Date.now() + 5 * 60_000 };
+    }
+  }
+  if (!productId) {
     return { success: false as const, unavailable: true, message: "Account verification is temporarily unavailable." };
   }
   const result = await checkWebBuilderPlayer(productId, playerId);

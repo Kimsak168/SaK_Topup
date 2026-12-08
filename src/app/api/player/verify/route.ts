@@ -190,10 +190,10 @@ export async function POST(req: NextRequest) {
     let targetSupplier = supplier
       ? String(supplier).trim().toLowerCase()
       : isFreeFire
-      ? "webbuilder"
-      : isHonorOfKings
-      ? "webbuilder"
-      : "g2bulk";
+        ? "webbuilder"
+        : isHonorOfKings
+          ? "webbuilder"
+          : "g2bulk";
 
     if (supplier) {
       targetSupplier = String(supplier).trim().toLowerCase();
@@ -282,9 +282,13 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (isFreeFire && !regionalCode && wbRes.isUnavailable) {
+      const isStandardMlbb =
+        !regionalCode &&
+        (targetCode === "mlbb" || targetCode === "mobile-legends" || gameIdentifier.includes("mlbb"));
+
+      if ((isFreeFire || isStandardMlbb) && !regionalCode && wbRes.isUnavailable) {
         console.warn(
-          `[PlayerVerify] WebBuilder Free Fire check was unavailable (${wbRes.message}). Attempting G2Bulk fallback...`
+          `[PlayerVerify] WebBuilder ${isStandardMlbb ? "MLBB" : "Free Fire"} check was unavailable (${wbRes.message}). Attempting G2Bulk fallback...`
         );
       } else {
         return respond({

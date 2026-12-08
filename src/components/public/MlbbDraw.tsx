@@ -204,9 +204,9 @@ export function MlbbDraw({ modalMode = false, sandboxPreview = false }: { modalM
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          supplier: "vngzz2",
+          supplier: "webbuilder",
           code: "mlbb",
-          productId: "MLBB_Diamond_Pass",
+          slug: "mlbb",
           userId: cleanUserId,
           serverId: cleanZoneId,
         }),

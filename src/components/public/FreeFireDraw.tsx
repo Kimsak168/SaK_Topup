@@ -291,7 +291,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           isRobux
             ? { supplier: "vngzz2", code: "robux_send", slug: "robux-send", userId: cleanId }
             : isMlbb
-              ? { supplier: "vngzz2", code: "mlbb", productId: "MLBB_Diamond_Pass", userId: cleanId, serverId: zoneId }
+              ? { supplier: "webbuilder", code: "mlbb", slug: "mlbb", userId: cleanId, serverId: zoneId }
               : { playerId: cleanId }
         ),
       });

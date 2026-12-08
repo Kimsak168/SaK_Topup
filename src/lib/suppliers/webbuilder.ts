@@ -359,6 +359,7 @@ interface RequestOptions {
   body?: unknown;
   idempotencyKey?: string;
   timeoutMs?: number;
+  maxRetries?: number;
   signal?: AbortSignal;
 }
 
@@ -393,8 +394,9 @@ async function executeRequest<T>(options: RequestOptions): Promise<{ data: T; st
 
   let attempt = 0;
   const timeoutMs = options.timeoutMs ?? getTimeoutMs();
+  const maxRetries = options.maxRetries ?? MAX_RETRIES;
 
-  while (attempt <= MAX_RETRIES) {
+  while (attempt <= maxRetries) {
     attempt++;
 
     // Compose abort signal with timeout
@@ -417,11 +419,11 @@ async function executeRequest<T>(options: RequestOptions): Promise<{ data: T; st
         (err instanceof Error && err.name === "TimeoutError") ||
         combinedSignal.aborted;
 
-      if (attempt <= MAX_RETRIES && isTimeout) {
+      if (attempt <= maxRetries && isTimeout) {
         // Backoff with jitter for timeouts
         const jitter = Math.floor(Math.random() * 200);
         const backoff = Math.min(getRetryBaseDelayMs() * Math.pow(2, attempt - 1), 4000) + jitter;
-        logRedacted("warn", `Timeout connecting to ${options.path}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})`);
+        logRedacted("warn", `Timeout connecting to ${options.path}, retrying in ${backoff}ms (attempt ${attempt}/${maxRetries})`);
         await new Promise((resolve) => setTimeout(resolve, backoff));
         continue;
       }
@@ -431,7 +433,7 @@ async function executeRequest<T>(options: RequestOptions): Promise<{ data: T; st
       }
 
       const msg = err instanceof Error ? err.message : String(err);
-      if (attempt <= MAX_RETRIES) {
+      if (attempt <= maxRetries) {
         const jitter = Math.floor(Math.random() * 200);
         const backoff = getRetryBaseDelayMs() + jitter;
         logRedacted("warn", `Network error connecting to ${options.path}: ${msg}. Retrying in ${backoff}ms`);
@@ -485,7 +487,7 @@ async function executeRequest<T>(options: RequestOptions): Promise<{ data: T; st
       const waitMs = retryAfterSeconds * 1000 + jitterMs;
 
       logRedacted("warn", `429 Rate limited. Respecting Retry-After: ${retryAfterSeconds}s (waiting ${waitMs}ms)...`);
-      if (attempt <= MAX_RETRIES) {
+      if (attempt <= maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, waitMs));
         continue;
       }
@@ -493,10 +495,10 @@ async function executeRequest<T>(options: RequestOptions): Promise<{ data: T; st
     }
 
     if (response.status >= 500) {
-      if (attempt <= MAX_RETRIES) {
+      if (attempt <= maxRetries) {
         const jitter = Math.floor(Math.random() * 250);
         const backoff = Math.min(1000 * Math.pow(2, attempt - 1), 4000) + jitter;
-        logRedacted("warn", `HTTP ${response.status} from WebBuilder. Retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`);
+        logRedacted("warn", `HTTP ${response.status} from WebBuilder. Retrying in ${backoff}ms (attempt ${attempt}/${maxRetries})...`);
         await new Promise((resolve) => setTimeout(resolve, backoff));
         continue;
       }
@@ -687,6 +689,7 @@ export async function checkWebBuilderPlayer(
         player_id: playerId,
         zone_id: zoneId || undefined,
       },
+      maxRetries: 0,
       signal,
     });
 
