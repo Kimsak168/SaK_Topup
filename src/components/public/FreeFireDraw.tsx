@@ -477,11 +477,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
                   aria-label={reward.label}
                 >
                   <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager />
-                  {(!revealedKey || revealedKey !== reward.key) && (
-                    <div className={styles.cardBack} data-card-back="true">
-                      <Image src="/images/riel-emblem-logo.png" alt="Riel Topup mystery reward" width={110} height={110} />
-                    </div>
-                  )}
+                  <span className={styles.artDrawLabel}>{reward.label}</span>
                 </div>
               ))}
             </div>
