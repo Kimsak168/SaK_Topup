@@ -4,6 +4,7 @@ import { Game } from "@/models/Game";
 import { GamePackage } from "@/models/GamePackage";
 import { Order } from "@/models/Order";
 import { requireAdminAuth } from "@/lib/auth";
+import { loadLuckyBoxOrders } from "@/lib/services/luckyBoxAnalyticsService";
 
 export const dynamic = "force-dynamic";
 const PAID = ["paid", "PAID"];
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
   try {
     await connectDB();
 
-    const [gameStats, packageStats, [orderResults]] = await Promise.all([
+    const [gameStats, packageStats, [orderResults], luckyBoxRows] = await Promise.all([
       Game.aggregate([
         {
           $group: {
@@ -153,6 +154,63 @@ export async function GET(req: NextRequest) {
                       ],
                     },
                   },
+                  robuxRevenue: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $in: ["$paymentStatus", PAID] },
+                            {
+                              $or: [
+                                { $regexMatch: { input: { $ifNull: ["$gameSlug", ""] }, regex: "robux|roblox", options: "i" } },
+                                { $regexMatch: { input: { $ifNull: ["$gameName", ""] }, regex: "robux|roblox", options: "i" } },
+                              ],
+                            },
+                          ],
+                        },
+                        { $ifNull: ["$amount", 0] },
+                        0,
+                      ],
+                    },
+                  },
+                  robuxProfit: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $in: ["$paymentStatus", PAID] },
+                            {
+                              $or: [
+                                { $regexMatch: { input: { $ifNull: ["$gameSlug", ""] }, regex: "robux|roblox", options: "i" } },
+                                { $regexMatch: { input: { $ifNull: ["$gameName", ""] }, regex: "robux|roblox", options: "i" } },
+                              ],
+                            },
+                          ],
+                        },
+                        { $ifNull: ["$profit", 0] },
+                        0,
+                      ],
+                    },
+                  },
+                  robuxOrders: {
+                    $sum: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $in: ["$paymentStatus", PAID] },
+                            {
+                              $or: [
+                                { $regexMatch: { input: { $ifNull: ["$gameSlug", ""] }, regex: "robux|roblox", options: "i" } },
+                                { $regexMatch: { input: { $ifNull: ["$gameName", ""] }, regex: "robux|roblox", options: "i" } },
+                              ],
+                            },
+                          ],
+                        },
+                        1,
+                        0,
+                      ],
+                    },
+                  },
                 },
               },
             ],
@@ -211,25 +269,105 @@ export async function GET(req: NextRequest) {
           },
         },
       ]),
+      loadLuckyBoxOrders(),
     ]);
 
+    const roundMoney = (val: number) => Math.round(val * 100) / 100;
+    const paidBoxes = luckyBoxRows.filter((row) => String(row.paymentStatus || "").toUpperCase() === "PAID");
+    const boxCompleted = luckyBoxRows.filter((row) =>
+      COMPLETED_FULFILLMENT.map((s) => s.toLowerCase()).includes(String(row.fulfillmentStatus || "").toLowerCase())
+    ).length;
+    const boxPending = luckyBoxRows.filter((row) => {
+      const p = String(row.paymentStatus || "").toUpperCase();
+      const f = String(row.fulfillmentStatus || "").toLowerCase();
+      return (p === "PAID" && PENDING_FULFILLMENT.map((s) => s.toLowerCase()).includes(f)) ||
+        (p === "PENDING" && new Date(row.createdAt).getTime() >= activePaymentWindow.getTime());
+    }).length;
+    const boxFailed = luckyBoxRows.filter((row) =>
+      FAILED_FULFILLMENT.map((s) => s.toLowerCase()).includes(String(row.fulfillmentStatus || "").toLowerCase()) ||
+      FAILED_PAYMENT.map((s) => s.toUpperCase()).includes(String(row.paymentStatus || "").toUpperCase())
+    ).length;
+
+    let boxRevenue = 0;
+    let boxProfit = 0;
+    let boxProfitToday = 0;
+    let boxProfit7d = 0;
+    let boxProfit30d = 0;
+    let robuxBoxRevenue = 0;
+    let robuxBoxProfit = 0;
+    let robuxBoxOrders = 0;
+
+    for (const box of paidBoxes) {
+      const amt = Number(box.amount || 0);
+      const prof = Number(box.profit || 0);
+      const effectiveTime = new Date(box.paidAt || box.createdAt).getTime();
+      boxRevenue += amt;
+      boxProfit += prof;
+      if (effectiveTime >= todayStart.getTime()) boxProfitToday += prof;
+      if (effectiveTime >= sevenDaysStart.getTime()) boxProfit7d += prof;
+      if (effectiveTime >= monthStart.getTime()) boxProfit30d += prof;
+      if (box.boxCategory === "robux") {
+        robuxBoxRevenue += amt;
+        robuxBoxProfit += prof;
+        robuxBoxOrders += 1;
+      }
+    }
+
     const orderStats = orderResults?.stats?.[0];
-    const totalOrders = orderStats?.totalOrders ?? 0;
-    const completedOrders = orderStats?.completedOrders ?? 0;
-    const pendingOrders = orderStats?.pendingOrders ?? 0;
-    const failedOrders = orderStats?.failedOrders ?? 0;
-    const totalRevenue = orderStats?.totalRevenue ?? 0;
-    const totalProfit = orderStats?.totalProfit ?? 0;
-    const profitToday = orderStats?.profitToday ?? 0;
-    const profit7d = orderStats?.profit7d ?? 0;
-    const profit30d = orderStats?.profit30d ?? 0;
+    const totalOrders = (orderStats?.totalOrders ?? 0) + luckyBoxRows.length;
+    const completedOrders = (orderStats?.completedOrders ?? 0) + boxCompleted;
+    const pendingOrders = (orderStats?.pendingOrders ?? 0) + boxPending;
+    const failedOrders = (orderStats?.failedOrders ?? 0) + boxFailed;
+    const totalRevenue = roundMoney((orderStats?.totalRevenue ?? 0) + boxRevenue);
+    const totalProfit = roundMoney((orderStats?.totalProfit ?? 0) + boxProfit);
+    const profitToday = roundMoney((orderStats?.profitToday ?? 0) + boxProfitToday);
+    const profit7d = roundMoney((orderStats?.profit7d ?? 0) + boxProfit7d);
+    const profit30d = roundMoney((orderStats?.profit30d ?? 0) + boxProfit30d);
+
+    const robuxRevenue = roundMoney((orderStats?.robuxRevenue ?? 0) + robuxBoxRevenue);
+    const robuxProfit = roundMoney((orderStats?.robuxProfit ?? 0) + robuxBoxProfit);
+    const robuxOrders = (orderStats?.robuxOrders ?? 0) + robuxBoxOrders;
+    const luckyDrawRevenue = roundMoney(boxRevenue);
+    const luckyDrawProfit = roundMoney(boxProfit);
+    const luckyDrawOrders = luckyBoxRows.length;
+    const luckyDrawPaidOrders = paidBoxes.length;
 
     const totalGames = gameStats?.[0]?.total ?? 0;
     const activeGames = gameStats?.[0]?.active ?? 0;
     const totalPackages = packageStats?.[0]?.total ?? 0;
     const activePackages = packageStats?.[0]?.active ?? 0;
 
-    const recentOrders = orderResults?.recentOrders ?? [];
+    const recentOrders = [
+      ...(orderResults?.recentOrders ?? []).map((order: Record<string, unknown>) => ({
+        id: String(order._id),
+        orderNumber: order.orderNumber,
+        gameName: order.gameName,
+        packageName: order.packageName,
+        supplier: order.supplier,
+        playerId: order.playerId,
+        amount: order.amount,
+        profit: order.profit,
+        paymentStatus: order.paymentStatus,
+        fulfillmentStatus: order.fulfillmentStatus,
+        createdAt: order.createdAt,
+      })),
+      ...luckyBoxRows.slice(0, 8).map((box) => ({
+        id: box.id,
+        orderNumber: box.orderNumber,
+        gameName: box.gameName,
+        packageName: box.packageName,
+        supplier: box.supplier,
+        playerId: box.playerId,
+        amount: box.amount,
+        profit: box.profit,
+        paymentStatus: box.paymentStatus,
+        fulfillmentStatus: box.fulfillmentStatus,
+        createdAt: box.createdAt,
+      })),
+    ]
+      .sort((a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime())
+      .slice(0, 8);
+
     const dailyOrders = orderResults?.dailyOrders ?? [];
     const dailyRevenue = orderResults?.dailyRevenue ?? [];
 
@@ -245,6 +383,24 @@ export async function GET(req: NextRequest) {
         orders: existing?.orders ?? 0,
       });
     }
+    for (const box of luckyBoxRows) {
+      const created = new Date(box.createdAt);
+      if (created >= start) {
+        const dayKey = created.toISOString().slice(0, 10);
+        const existing = daily.get(dayKey) || { date: dayKey, revenue: 0, orders: 0 };
+        existing.orders += 1;
+        daily.set(dayKey, existing);
+      }
+      if (String(box.paymentStatus || "").toUpperCase() === "PAID") {
+        const paidDate = new Date(box.paidAt || box.createdAt);
+        if (paidDate >= start) {
+          const dayKey = paidDate.toISOString().slice(0, 10);
+          const existing = daily.get(dayKey) || { date: dayKey, revenue: 0, orders: 0 };
+          existing.revenue = roundMoney(existing.revenue + Number(box.amount || 0));
+          daily.set(dayKey, existing);
+        }
+      }
+    }
 
     return NextResponse.json({
       success: true,
@@ -256,6 +412,13 @@ export async function GET(req: NextRequest) {
         profitToday,
         profit7d,
         profit30d,
+        robuxRevenue,
+        robuxProfit,
+        robuxOrders,
+        luckyDrawRevenue,
+        luckyDrawProfit,
+        luckyDrawOrders,
+        luckyDrawPaidOrders,
         totalOrders,
         pendingOrders,
         completedOrders,
@@ -265,19 +428,7 @@ export async function GET(req: NextRequest) {
         activePackages,
         totalPackages,
       },
-      recentOrders: recentOrders.map((order: Record<string, unknown>) => ({
-        id: String(order._id),
-        orderNumber: order.orderNumber,
-        gameName: order.gameName,
-        packageName: order.packageName,
-        supplier: order.supplier,
-        playerId: order.playerId,
-        amount: order.amount,
-        profit: order.profit,
-        paymentStatus: order.paymentStatus,
-        fulfillmentStatus: order.fulfillmentStatus,
-        createdAt: order.createdAt,
-      })),
+      recentOrders,
       salesChart: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
       suppliers: {
         webbuilder: { configured: Boolean(process.env.WEBBUILDER_API_KEY) },

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  Activity, ArrowRight, CircleAlert, DollarSign, Gamepad2, Package,
+  Activity, ArrowRight, CircleAlert, DollarSign, Gamepad2, Gift, Package,
   RefreshCw, ShoppingCart, TrendingUp
 } from "lucide-react";
 import {
@@ -15,7 +15,10 @@ interface OverviewData {
   success: boolean;
   dbConnected: boolean;
   stats: {
-    totalRevenue: number; totalProfit: number; profitToday?: number; profit7d?: number; profit30d?: number; totalOrders: number;
+    totalRevenue: number; totalProfit: number; profitToday?: number; profit7d?: number; profit30d?: number;
+    robuxRevenue?: number; robuxProfit?: number; robuxOrders?: number;
+    luckyDrawRevenue?: number; luckyDrawProfit?: number; luckyDrawOrders?: number; luckyDrawPaidOrders?: number;
+    totalOrders: number;
     pendingOrders: number; completedOrders: number; failedOrders: number;
     activeGames: number; totalGames: number; activePackages: number; totalPackages: number;
   };
@@ -385,6 +388,34 @@ export default function AdminOverviewPage() {
                 <TrendingUp size={15} className="text-[#22C55E]/70 shrink-0" aria-hidden="true" />
               </div>
             ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+            <div className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-medium text-[#94A3B8]">Robux Profit (Direct + Lucky Box)</div>
+                <div className={`mt-0.5 text-lg font-bold ${(data.stats.robuxProfit ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+                  {money(data.stats.robuxProfit ?? 0)}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#94A3B8]">
+                  Sales: {money(data.stats.robuxRevenue ?? 0)} · {compact(data.stats.robuxOrders ?? 0)} paid orders
+                </div>
+              </div>
+              <TrendingUp size={18} className="text-[#22C55E]/70 shrink-0" aria-hidden="true" />
+            </div>
+
+            <div className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-medium text-[#94A3B8]">Lucky Draw Total (FF · MLBB · Robux)</div>
+                <div className="mt-0.5 text-lg font-bold text-[#FDE047]">
+                  {money(data.stats.luckyDrawRevenue ?? 0)}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#94A3B8]">
+                  Profit: <span className={(data.stats.luckyDrawProfit ?? 0) >= 0 ? "text-[#22C55E] font-semibold" : "text-rose-400 font-semibold"}>{money(data.stats.luckyDrawProfit ?? 0)}</span> · {compact(data.stats.luckyDrawPaidOrders ?? 0)} paid / {compact(data.stats.luckyDrawOrders ?? 0)} boxes
+                </div>
+              </div>
+              <Gift size={18} className="text-[#FDE047]/80 shrink-0" aria-hidden="true" />
+            </div>
           </div>
 
           <div className="admin-overview-grid">

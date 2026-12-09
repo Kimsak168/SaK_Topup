@@ -49,7 +49,15 @@ interface KPIStats {
   pendingCount: number;
   failedCount: number;
   totalRevenue: number;
+  totalProfit?: number;
+  robuxProfit?: number;
+  luckyDrawTotal?: number;
+  luckyDrawProfit?: number;
+  luckyDrawCount?: number;
 }
+
+const formatSignedProfit = (value: number) =>
+  value >= 0 ? `+$${value.toFixed(2)}` : `-$${Math.abs(value).toFixed(2)}`;
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -60,6 +68,11 @@ export default function AdminOrdersPage() {
     pendingCount: 0,
     failedCount: 0,
     totalRevenue: 0,
+    totalProfit: 0,
+    robuxProfit: 0,
+    luckyDrawTotal: 0,
+    luckyDrawProfit: 0,
+    luckyDrawCount: 0,
   });
 
   // Filter state
@@ -318,7 +331,7 @@ export default function AdminOrdersPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
             Total Orders
@@ -357,6 +370,33 @@ export default function AdminOrdersPage() {
           </span>
           <div className="text-xl font-bold tracking-tight text-[#22C55E] mt-1">
             ${kpi.totalRevenue.toFixed(2)}
+          </div>
+        </div>
+        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#22C55E]">
+            Total Profit
+          </span>
+          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.totalProfit ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+            ${(kpi.totalProfit ?? 0).toFixed(2)}
+          </div>
+        </div>
+        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+            Robux Profit
+          </span>
+          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.robuxProfit ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+            ${(kpi.robuxProfit ?? 0).toFixed(2)}
+          </div>
+        </div>
+        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#FDE047]">
+            Lucky Draw Total
+          </span>
+          <div className="text-xl font-bold tracking-tight text-[#FDE047] mt-1">
+            ${(kpi.luckyDrawTotal ?? 0).toFixed(2)}
+          </div>
+          <div className="text-[10px] text-slate-400 mt-0.5">
+            {kpi.luckyDrawCount ?? 0} paid · Profit ${(kpi.luckyDrawProfit ?? 0).toFixed(2)}
           </div>
         </div>
       </div>
@@ -474,8 +514,8 @@ export default function AdminOrdersPage() {
                         <div className="font-bold text-white">
                           ${order.amount.toFixed(2)} {order.currency || "USD"}
                         </div>
-                        <div className="text-[10px] text-emerald-400">
-                          +${order.profit.toFixed(2)} net
+                        <div className={`text-[10px] ${order.profit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          {formatSignedProfit(order.profit)} net
                         </div>
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px]">
@@ -585,8 +625,8 @@ export default function AdminOrdersPage() {
                         <div className="font-mono font-bold text-white">
                           ${order.amount.toFixed(2)} {order.currency || "USD"}
                         </div>
-                        <div className="text-[10px] text-emerald-400">
-                          +${order.profit.toFixed(2)} net
+                        <div className={`text-[10px] ${order.profit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          {formatSignedProfit(order.profit)} net
                         </div>
                       </div>
                     </div>
@@ -755,8 +795,8 @@ export default function AdminOrdersPage() {
                 </div>
                 <div className="flex justify-between pt-1 border-t border-[#243047]">
                   <span className="text-[#94A3B8]">Gross Profit:</span>
-                  <span className="font-bold text-[#22C55E]">
-                    +${selectedOrder.profit.toFixed(2)} USD
+                  <span className={`font-bold ${selectedOrder.profit >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+                    {formatSignedProfit(selectedOrder.profit)} USD
                   </span>
                 </div>
               </div>
