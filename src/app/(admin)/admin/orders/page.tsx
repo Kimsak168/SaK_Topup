@@ -49,11 +49,11 @@ interface KPIStats {
   pendingCount: number;
   failedCount: number;
   totalRevenue: number;
-  totalProfit?: number;
-  robuxProfit?: number;
-  luckyDrawTotal?: number;
-  luckyDrawProfit?: number;
-  luckyDrawCount?: number;
+  profitToday?: number;
+  robuxProfitToday?: number;
+  luckyDrawTotalToday?: number;
+  luckyDrawProfitToday?: number;
+  luckyDrawCountToday?: number;
 }
 
 const formatSignedProfit = (value: number) =>
@@ -68,11 +68,11 @@ export default function AdminOrdersPage() {
     pendingCount: 0,
     failedCount: 0,
     totalRevenue: 0,
-    totalProfit: 0,
-    robuxProfit: 0,
-    luckyDrawTotal: 0,
-    luckyDrawProfit: 0,
-    luckyDrawCount: 0,
+    profitToday: 0,
+    robuxProfitToday: 0,
+    luckyDrawTotalToday: 0,
+    luckyDrawProfitToday: 0,
+    luckyDrawCountToday: 0,
   });
 
   // Filter state
@@ -374,29 +374,29 @@ export default function AdminOrdersPage() {
         </div>
         <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#22C55E]">
-            Total Profit
+            Today Profit
           </span>
-          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.totalProfit ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
-            ${(kpi.totalProfit ?? 0).toFixed(2)}
+          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.profitToday ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+            ${(kpi.profitToday ?? 0).toFixed(2)}
           </div>
         </div>
         <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
           <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
-            Robux Profit
+            Robux Profit Today
           </span>
-          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.robuxProfit ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
-            ${(kpi.robuxProfit ?? 0).toFixed(2)}
+          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.robuxProfitToday ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+            ${(kpi.robuxProfitToday ?? 0).toFixed(2)}
           </div>
         </div>
         <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#FDE047]">
-            Lucky Draw Total
+            Lucky Draw Today
           </span>
           <div className="text-xl font-bold tracking-tight text-[#FDE047] mt-1">
-            ${(kpi.luckyDrawTotal ?? 0).toFixed(2)}
+            ${(kpi.luckyDrawTotalToday ?? 0).toFixed(2)}
           </div>
           <div className="text-[10px] text-slate-400 mt-0.5">
-            {kpi.luckyDrawCount ?? 0} paid · Profit ${(kpi.luckyDrawProfit ?? 0).toFixed(2)}
+            {kpi.luckyDrawCountToday ?? 0} paid · Profit ${(kpi.luckyDrawProfitToday ?? 0).toFixed(2)}
           </div>
         </div>
       </div>

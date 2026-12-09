@@ -111,6 +111,10 @@ export async function GET(req: NextRequest) {
     const total = combined.length;
     const paginatedOrders = combined.slice((page - 1) * limit, page * limit);
 
+    const khNow = new Date(Date.now() + 7 * 3600_000);
+    khNow.setUTCHours(0, 0, 0, 0);
+    const todayStartMs = khNow.getTime() - 7 * 3600_000;
+
     const isRobux = (slug?: string, name?: string) => /robux|roblox/i.test(`${slug || ""} ${name || ""}`);
     const kpiItems = [
       ...allOrdersForKpi.map((o) => ({
@@ -118,6 +122,7 @@ export async function GET(req: NextRequest) {
         fulfillmentStatus: String(o.fulfillmentStatus || "").toLowerCase(),
         amount: Number(o.amount || 0),
         profit: Number(o.profit || 0),
+        effectiveTime: new Date(o.paidAt || o.createdAt).getTime(),
         isRobux: isRobux(o.gameSlug, o.gameName),
         isLuckyDraw: false,
       })),
@@ -126,6 +131,7 @@ export async function GET(req: NextRequest) {
         fulfillmentStatus: String(b.fulfillmentStatus || "").toLowerCase(),
         amount: Number(b.amount || 0),
         profit: Number(b.profit || 0),
+        effectiveTime: new Date(b.paidAt || b.createdAt).getTime(),
         isRobux: b.boxCategory === "robux",
         isLuckyDraw: true,
       })),
@@ -139,13 +145,13 @@ export async function GET(req: NextRequest) {
     const totalRevenue = roundMoney(kpiItems
       .filter((i) => ["completed", "delivered"].includes(i.fulfillmentStatus))
       .reduce((sum, i) => sum + i.amount, 0));
-    const paidItems = kpiItems.filter((i) => i.paymentStatus === "PAID");
-    const totalProfit = roundMoney(paidItems.reduce((sum, i) => sum + i.profit, 0));
-    const robuxProfit = roundMoney(paidItems.filter((i) => i.isRobux).reduce((sum, i) => sum + i.profit, 0));
-    const luckyDrawPaid = paidItems.filter((i) => i.isLuckyDraw);
-    const luckyDrawTotal = roundMoney(luckyDrawPaid.reduce((sum, i) => sum + i.amount, 0));
-    const luckyDrawProfit = roundMoney(luckyDrawPaid.reduce((sum, i) => sum + i.profit, 0));
-    const luckyDrawCount = luckyDrawPaid.length;
+    const paidTodayItems = kpiItems.filter((i) => i.paymentStatus === "PAID" && i.effectiveTime >= todayStartMs);
+    const profitToday = roundMoney(paidTodayItems.reduce((sum, i) => sum + i.profit, 0));
+    const robuxProfitToday = roundMoney(paidTodayItems.filter((i) => i.isRobux).reduce((sum, i) => sum + i.profit, 0));
+    const luckyDrawPaidToday = paidTodayItems.filter((i) => i.isLuckyDraw);
+    const luckyDrawTotalToday = roundMoney(luckyDrawPaidToday.reduce((sum, i) => sum + i.amount, 0));
+    const luckyDrawProfitToday = roundMoney(luckyDrawPaidToday.reduce((sum, i) => sum + i.profit, 0));
+    const luckyDrawCountToday = luckyDrawPaidToday.length;
 
     return NextResponse.json({
       success: true,
@@ -162,11 +168,11 @@ export async function GET(req: NextRequest) {
         pendingCount,
         failedCount,
         totalRevenue,
-        totalProfit,
-        robuxProfit,
-        luckyDrawTotal,
-        luckyDrawProfit,
-        luckyDrawCount,
+        profitToday,
+        robuxProfitToday,
+        luckyDrawTotalToday,
+        luckyDrawProfitToday,
+        luckyDrawCountToday,
       },
     });
   } catch (error: unknown) {

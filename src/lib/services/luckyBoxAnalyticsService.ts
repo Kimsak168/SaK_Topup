@@ -155,7 +155,10 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
   const robuxEntryMap = new Map((robuxEntries as LinkedEntry[]).map((e) => [String(e._id), e]));
   const lookupCost = buildCostLookup(matchedPackages);
 
-  const computeFinancials = (supplier: string, amount: number, productCode: string) => {
+  const computeFinancials = (supplier: string, amount: number, productCode: string, fulfillmentStatus: string, paymentStatus: string) => {
+    if (String(paymentStatus).toUpperCase() !== "PAID" || fulfillmentStatus === "failed" || fulfillmentStatus === "NOT_STARTED") {
+      return { buyingPrice: 0, profit: 0, hasKnownCost: false };
+    }
     const cost = lookupCost(supplier, productCode);
     if (cost === null) {
       return { buyingPrice: 0, profit: 0, hasKnownCost: false };
@@ -173,7 +176,8 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
       const boxCfg = FREE_FIRE_BOX_CONFIG[b.boxType || "standard"];
       const code = b.reward?.supplierProductCode || "";
       const amount = Number(b.amount || 0);
-      const { buyingPrice, profit, hasKnownCost } = computeFinancials("webbuilder", amount, code);
+      const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus);
+      const { buyingPrice, profit, hasKnownCost } = computeFinancials("webbuilder", amount, code, fulfillmentStatus, b.paymentStatus);
       return {
         id: String(b._id),
         orderNumber: b.orderNumber,
@@ -192,7 +196,7 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
         currency: b.currency || "USD",
         paymentMethod: "aba_payway_v2",
         paymentStatus: b.paymentStatus,
-        fulfillmentStatus: mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus),
+        fulfillmentStatus,
         transactionId: b.transactionId || null,
         paidAt: b.paidAt || null,
         fulfilledAt: linked?.deliveredAt || null,
@@ -209,7 +213,8 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
       const linked = b.entryId ? mlbbEntryMap.get(String(b.entryId)) : undefined;
       const code = b.reward?.supplierProductCode || "";
       const amount = Number(b.amount || 0);
-      const { buyingPrice, profit, hasKnownCost } = computeFinancials("vngzz2", amount, code);
+      const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus);
+      const { buyingPrice, profit, hasKnownCost } = computeFinancials("vngzz2", amount, code, fulfillmentStatus, b.paymentStatus);
       return {
         id: String(b._id),
         orderNumber: b.orderNumber,
@@ -228,7 +233,7 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
         currency: b.currency || "USD",
         paymentMethod: "aba_payway_v2",
         paymentStatus: b.paymentStatus,
-        fulfillmentStatus: mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus),
+        fulfillmentStatus,
         transactionId: b.transactionId || null,
         paidAt: b.paidAt || null,
         fulfilledAt: linked?.deliveredAt || null,
@@ -246,7 +251,8 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
       const boxCfg = ROBUX_BOX_CONFIG[b.boxType || "standard"];
       const code = b.reward?.supplierProductCode || "";
       const amount = Number(b.amount || 0);
-      const { buyingPrice, profit, hasKnownCost } = computeFinancials("vngzz2", amount, code);
+      const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus);
+      const { buyingPrice, profit, hasKnownCost } = computeFinancials("vngzz2", amount, code, fulfillmentStatus, b.paymentStatus);
       return {
         id: String(b._id),
         orderNumber: b.orderNumber,
@@ -265,7 +271,7 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
         currency: b.currency || "USD",
         paymentMethod: "aba_payway_v2",
         paymentStatus: b.paymentStatus,
-        fulfillmentStatus: mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus),
+        fulfillmentStatus,
         transactionId: b.transactionId || null,
         paidAt: b.paidAt || null,
         fulfilledAt: linked?.deliveredAt || null,

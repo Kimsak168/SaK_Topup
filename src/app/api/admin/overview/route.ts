@@ -154,12 +154,13 @@ export async function GET(req: NextRequest) {
                       ],
                     },
                   },
-                  robuxRevenue: {
+                  robuxRevenueToday: {
                     $sum: {
                       $cond: [
                         {
                           $and: [
                             { $in: ["$paymentStatus", PAID] },
+                            { $gte: [{ $ifNull: ["$paidAt", "$createdAt"] }, todayStart] },
                             {
                               $or: [
                                 { $regexMatch: { input: { $ifNull: ["$gameSlug", ""] }, regex: "robux|roblox", options: "i" } },
@@ -173,12 +174,13 @@ export async function GET(req: NextRequest) {
                       ],
                     },
                   },
-                  robuxProfit: {
+                  robuxProfitToday: {
                     $sum: {
                       $cond: [
                         {
                           $and: [
                             { $in: ["$paymentStatus", PAID] },
+                            { $gte: [{ $ifNull: ["$paidAt", "$createdAt"] }, todayStart] },
                             {
                               $or: [
                                 { $regexMatch: { input: { $ifNull: ["$gameSlug", ""] }, regex: "robux|roblox", options: "i" } },
@@ -192,12 +194,13 @@ export async function GET(req: NextRequest) {
                       ],
                     },
                   },
-                  robuxOrders: {
+                  robuxOrdersToday: {
                     $sum: {
                       $cond: [
                         {
                           $and: [
                             { $in: ["$paymentStatus", PAID] },
+                            { $gte: [{ $ifNull: ["$paidAt", "$createdAt"] }, todayStart] },
                             {
                               $or: [
                                 { $regexMatch: { input: { $ifNull: ["$gameSlug", ""] }, regex: "robux|roblox", options: "i" } },
@@ -290,12 +293,14 @@ export async function GET(req: NextRequest) {
 
     let boxRevenue = 0;
     let boxProfit = 0;
+    let boxRevenueToday = 0;
     let boxProfitToday = 0;
     let boxProfit7d = 0;
     let boxProfit30d = 0;
-    let robuxBoxRevenue = 0;
-    let robuxBoxProfit = 0;
-    let robuxBoxOrders = 0;
+    let boxPaidOrdersToday = 0;
+    let robuxBoxRevenueToday = 0;
+    let robuxBoxProfitToday = 0;
+    let robuxBoxOrdersToday = 0;
 
     for (const box of paidBoxes) {
       const amt = Number(box.amount || 0);
@@ -303,15 +308,23 @@ export async function GET(req: NextRequest) {
       const effectiveTime = new Date(box.paidAt || box.createdAt).getTime();
       boxRevenue += amt;
       boxProfit += prof;
-      if (effectiveTime >= todayStart.getTime()) boxProfitToday += prof;
+      if (effectiveTime >= todayStart.getTime()) {
+        boxRevenueToday += amt;
+        boxProfitToday += prof;
+        boxPaidOrdersToday += 1;
+        if (box.boxCategory === "robux") {
+          robuxBoxRevenueToday += amt;
+          robuxBoxProfitToday += prof;
+          robuxBoxOrdersToday += 1;
+        }
+      }
       if (effectiveTime >= sevenDaysStart.getTime()) boxProfit7d += prof;
       if (effectiveTime >= monthStart.getTime()) boxProfit30d += prof;
-      if (box.boxCategory === "robux") {
-        robuxBoxRevenue += amt;
-        robuxBoxProfit += prof;
-        robuxBoxOrders += 1;
-      }
     }
+
+    const luckyDrawOrdersToday = luckyBoxRows.filter(
+      (row) => new Date(row.createdAt).getTime() >= todayStart.getTime()
+    ).length;
 
     const orderStats = orderResults?.stats?.[0];
     const totalOrders = (orderStats?.totalOrders ?? 0) + luckyBoxRows.length;
@@ -324,13 +337,12 @@ export async function GET(req: NextRequest) {
     const profit7d = roundMoney((orderStats?.profit7d ?? 0) + boxProfit7d);
     const profit30d = roundMoney((orderStats?.profit30d ?? 0) + boxProfit30d);
 
-    const robuxRevenue = roundMoney((orderStats?.robuxRevenue ?? 0) + robuxBoxRevenue);
-    const robuxProfit = roundMoney((orderStats?.robuxProfit ?? 0) + robuxBoxProfit);
-    const robuxOrders = (orderStats?.robuxOrders ?? 0) + robuxBoxOrders;
-    const luckyDrawRevenue = roundMoney(boxRevenue);
-    const luckyDrawProfit = roundMoney(boxProfit);
-    const luckyDrawOrders = luckyBoxRows.length;
-    const luckyDrawPaidOrders = paidBoxes.length;
+    const robuxRevenueToday = roundMoney((orderStats?.robuxRevenueToday ?? 0) + robuxBoxRevenueToday);
+    const robuxProfitToday = roundMoney((orderStats?.robuxProfitToday ?? 0) + robuxBoxProfitToday);
+    const robuxOrdersToday = (orderStats?.robuxOrdersToday ?? 0) + robuxBoxOrdersToday;
+    const luckyDrawRevenueToday = roundMoney(boxRevenueToday);
+    const luckyDrawProfitToday = roundMoney(boxProfitToday);
+    const luckyDrawPaidOrdersToday = boxPaidOrdersToday;
 
     const totalGames = gameStats?.[0]?.total ?? 0;
     const activeGames = gameStats?.[0]?.active ?? 0;
@@ -412,13 +424,13 @@ export async function GET(req: NextRequest) {
         profitToday,
         profit7d,
         profit30d,
-        robuxRevenue,
-        robuxProfit,
-        robuxOrders,
-        luckyDrawRevenue,
-        luckyDrawProfit,
-        luckyDrawOrders,
-        luckyDrawPaidOrders,
+        robuxRevenueToday,
+        robuxProfitToday,
+        robuxOrdersToday,
+        luckyDrawRevenueToday,
+        luckyDrawProfitToday,
+        luckyDrawOrdersToday,
+        luckyDrawPaidOrdersToday,
         totalOrders,
         pendingOrders,
         completedOrders,

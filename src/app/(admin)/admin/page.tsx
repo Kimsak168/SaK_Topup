@@ -16,8 +16,8 @@ interface OverviewData {
   dbConnected: boolean;
   stats: {
     totalRevenue: number; totalProfit: number; profitToday?: number; profit7d?: number; profit30d?: number;
-    robuxRevenue?: number; robuxProfit?: number; robuxOrders?: number;
-    luckyDrawRevenue?: number; luckyDrawProfit?: number; luckyDrawOrders?: number; luckyDrawPaidOrders?: number;
+    robuxRevenueToday?: number; robuxProfitToday?: number; robuxOrdersToday?: number;
+    luckyDrawRevenueToday?: number; luckyDrawProfitToday?: number; luckyDrawOrdersToday?: number; luckyDrawPaidOrdersToday?: number;
     totalOrders: number;
     pendingOrders: number; completedOrders: number; failedOrders: number;
     activeGames: number; totalGames: number; activePackages: number; totalPackages: number;
@@ -393,12 +393,12 @@ export default function AdminOverviewPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
             <div className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3.5 flex items-center justify-between gap-3">
               <div>
-                <div className="text-[11px] font-medium text-[#94A3B8]">Robux Profit (Direct + Lucky Box)</div>
-                <div className={`mt-0.5 text-lg font-bold ${(data.stats.robuxProfit ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
-                  {money(data.stats.robuxProfit ?? 0)}
+                <div className="text-[11px] font-medium text-[#94A3B8]">Robux Profit Today (Direct + Lucky Box)</div>
+                <div className={`mt-0.5 text-lg font-bold ${(data.stats.robuxProfitToday ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+                  {money(data.stats.robuxProfitToday ?? 0)}
                 </div>
                 <div className="mt-0.5 text-[11px] text-[#94A3B8]">
-                  Sales: {money(data.stats.robuxRevenue ?? 0)} · {compact(data.stats.robuxOrders ?? 0)} paid orders
+                  Today sales: {money(data.stats.robuxRevenueToday ?? 0)} · {compact(data.stats.robuxOrdersToday ?? 0)} paid orders
                 </div>
               </div>
               <TrendingUp size={18} className="text-[#22C55E]/70 shrink-0" aria-hidden="true" />
@@ -406,12 +406,12 @@ export default function AdminOverviewPage() {
 
             <div className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3.5 flex items-center justify-between gap-3">
               <div>
-                <div className="text-[11px] font-medium text-[#94A3B8]">Lucky Draw Total (FF · MLBB · Robux)</div>
+                <div className="text-[11px] font-medium text-[#94A3B8]">Lucky Draw Today (FF · MLBB · Robux)</div>
                 <div className="mt-0.5 text-lg font-bold text-[#FDE047]">
-                  {money(data.stats.luckyDrawRevenue ?? 0)}
+                  {money(data.stats.luckyDrawRevenueToday ?? 0)}
                 </div>
                 <div className="mt-0.5 text-[11px] text-[#94A3B8]">
-                  Profit: <span className={(data.stats.luckyDrawProfit ?? 0) >= 0 ? "text-[#22C55E] font-semibold" : "text-rose-400 font-semibold"}>{money(data.stats.luckyDrawProfit ?? 0)}</span> · {compact(data.stats.luckyDrawPaidOrders ?? 0)} paid / {compact(data.stats.luckyDrawOrders ?? 0)} boxes
+                  Today profit: <span className={(data.stats.luckyDrawProfitToday ?? 0) >= 0 ? "text-[#22C55E] font-semibold" : "text-rose-400 font-semibold"}>{money(data.stats.luckyDrawProfitToday ?? 0)}</span> · {compact(data.stats.luckyDrawPaidOrdersToday ?? 0)} paid / {compact(data.stats.luckyDrawOrdersToday ?? 0)} boxes
                 </div>
               </div>
               <Gift size={18} className="text-[#FDE047]/80 shrink-0" aria-hidden="true" />
