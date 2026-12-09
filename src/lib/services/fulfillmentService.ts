@@ -699,10 +699,10 @@ export async function reconcileSupplierFulfillment(
  */
 export async function watchSupplierFulfillmentUntilFinal(
   orderNumber: string,
-  maxWaitMs = 42_000
+  maxWaitMs = 50_000
 ): Promise<void> {
   const started = Date.now();
-  const pollIntervalMs = 2500;
+  const pollIntervalMs = 3000;
   while (Date.now() - started < maxWaitMs) {
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
     try {
@@ -715,5 +715,31 @@ export async function watchSupplierFulfillmentUntilFinal(
     } catch {
       // Transient supplier inquiry error; retry on next tick
     }
+  }
+
+  // If still processing after maxWaitMs (e.g., VngZz2 robux_send taking 55-90s),
+  // schedule an immediate poll and chain a fresh serverless worker so ORDER SUCCESS is never delayed.
+  try {
+    await Order.updateOne(
+      { orderNumber, fulfillmentStatus: { $in: ["processing", "PROCESSING", "pending", "NOT_STARTED"] } },
+      { $set: { supplierNextPollAt: new Date(Date.now() + 5_000) } }
+    );
+  } catch {
+    // Non-critical update
+  }
+  const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
+  const appUrl = rawAppUrl
+    ? rawAppUrl.replace(/\/+$/, "")
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "";
+  if (appUrl && process.env.CRON_SECRET) {
+    await fetch(`${appUrl}/api/cron/supplier-orders?limit=5`, {
+      headers: {
+        "user-agent": "vercel-cron/self-trigger",
+        Authorization: `Bearer ${process.env.CRON_SECRET}`,
+      },
+      signal: AbortSignal.timeout(4000),
+    }).catch(() => {});
   }
 }

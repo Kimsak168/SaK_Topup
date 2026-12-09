@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Order } from "@/models/Order";
 import { reconcileSupplierFulfillment } from "@/lib/services/fulfillmentService";
+import { dispatchOrderNotifications } from "@/lib/services/telegramOutboxService";
 import { acquireJobLease, releaseJobLease } from "@/lib/services/backgroundJobLease";
 import { logCronEvent } from "@/lib/cronLogger";
 
@@ -74,9 +75,11 @@ export async function reconcileSupplierOrdersBatch(limit = 10, maxDurationMs = 2
         if (["completed", "delivered", "success"].includes(latestFulfillment)) {
           outcome = "completed";
           summary.completed++;
+          await dispatchOrderNotifications(order.orderNumber).catch(() => {});
         } else if (latestFulfillment === "failed") {
           outcome = "failed";
           summary.failed++;
+          await dispatchOrderNotifications(order.orderNumber).catch(() => {});
         } else {
           outcome = "processing";
           summary.processing++;
@@ -103,8 +106,13 @@ export async function reconcileSupplierOrdersBatch(limit = 10, maxDurationMs = 2
         });
       } finally {
         const attempts = order.supplierPollAttempts || 1;
-        // Exponential backoff: 60s, 120s, 240s... up to 3600s
-        const delaySeconds = Math.min(3600, 60 * 2 ** Math.min(6, Math.max(0, attempts - 1)));
+        // Fast initial schedule (15s, 25s, 45s, 90s...) so VngZz2 Robux (35-90s)
+        // settles promptly without waiting minutes between sweeps.
+        const initialSchedule = [15, 25, 45, 90];
+        const delaySeconds =
+          attempts <= initialSchedule.length
+            ? initialSchedule[attempts - 1]
+            : Math.min(3600, 60 * 2 ** Math.min(6, attempts - initialSchedule.length));
         const isFinished = outcome === "completed" || outcome === "failed";
 
         await Order.updateOne(

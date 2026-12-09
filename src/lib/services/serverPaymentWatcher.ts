@@ -42,7 +42,8 @@ export async function watchOrderPaymentUntilSettled(
       if (currentStatus === "PAID") {
         const fStatus = String(order.fulfillmentStatus || "").toLowerCase();
         if (!["completed", "delivered", "failed"].includes(fStatus)) {
-          await watchSupplierFulfillmentUntilFinal(orderNumber, Math.max(15_000, maxWaitMs - (Date.now() - started)));
+          const remaining = Math.max(15_000, maxWaitMs - (Date.now() - started));
+          await watchSupplierFulfillmentUntilFinal(orderNumber, remaining);
         }
         return;
       }
@@ -64,7 +65,8 @@ export async function watchOrderPaymentUntilSettled(
           }
           const fStatus = String(latest.fulfillmentStatus || "").toLowerCase();
           if (!["completed", "delivered", "failed"].includes(fStatus)) {
-            await watchSupplierFulfillmentUntilFinal(orderNumber, 40_000);
+            const remaining = Math.max(15_000, maxWaitMs - (Date.now() - started));
+            await watchSupplierFulfillmentUntilFinal(orderNumber, remaining);
           }
           return;
         }

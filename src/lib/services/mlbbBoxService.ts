@@ -361,8 +361,8 @@ export async function redeemMlbbBox(token: string) {
     const entryId = String(finalEntry._id);
     const watchDelivery = async () => {
       const started = Date.now();
-      while (Date.now() - started < 35_000) {
-        await new Promise((resolve) => setTimeout(resolve, 2500));
+      while (Date.now() - started < 52_000) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
         const latest = await MlbbDrawEntry.findById(entryId);
         if (!latest || latest.deliveryStatus !== "processing") return;
         const refreshed = await refreshMlbbDrawDelivery(latest);

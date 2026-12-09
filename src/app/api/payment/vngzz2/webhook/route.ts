@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
       after(async () => {
         await dispatchOrderNotifications(currentOrderNumber).catch(() => {});
         if (isPaidNotFinal) {
-          await watchSupplierFulfillmentUntilFinal(currentOrderNumber, 35_000).catch(() => {});
+          await watchSupplierFulfillmentUntilFinal(currentOrderNumber, 50_000).catch(() => {});
         }
       });
     } catch {

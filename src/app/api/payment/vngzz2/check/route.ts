@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
       after(async () => {
         await dispatchOrderNotifications(currentOrderNumber).catch(() => {});
         if (isPaidNotFinal) {
-          await watchSupplierFulfillmentUntilFinal(currentOrderNumber, 35_000).catch(() => {});
+          await watchSupplierFulfillmentUntilFinal(currentOrderNumber, 50_000).catch(() => {});
         }
         // Opportunistic sweep: also check up to 2 other pending orders in background
         await reconcilePendingPaymentsBatch(2, 4000).catch(() => {});
