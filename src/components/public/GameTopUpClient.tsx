@@ -101,6 +101,10 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
   const [isPaywayV2Open, setIsPaywayV2Open] = useState(false);
 
   const isTelegramGame = game.slug === "roblox" || game.code === "roblox";
+  const isRobuxSend =
+    game.slug === "robux-send" ||
+    game.code === "robux_send" ||
+    game.code === "robux-send";
 
   const isAccountReady = Boolean(userId.trim()) &&
     (!game.requiresServer || Boolean(serverId.trim())) &&
@@ -507,6 +511,19 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                 </p>
                 <p className="text-[#64748B]">{game.instruction}</p>
               </div>
+            )}
+
+            {isRobuxSend && (
+              <aside
+                role="note"
+                lang="km"
+                className="flex items-start gap-2.5 rounded-xl border border-[rgba(253,224,71,0.45)] bg-[rgba(251,191,36,0.12)] px-3.5 py-2.5 text-xs sm:text-sm font-medium leading-relaxed text-[#fef08a]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#fde047]" aria-hidden="true" />
+                <span>
+                  សូមធ្វើការ Verify Age និងពិនិត្យ Limit គណនី Roblox របស់អ្នកឱ្យបានច្បាស់លាស់ មុនពេលបញ្ជាទិញ Robux Send
+                </span>
+              </aside>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">

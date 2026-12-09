@@ -11,10 +11,10 @@ export function LuckyDrawPoster({ category }: { category: LuckyDrawCategory }) {
         <span className={styles.robuxBadge}>{isVip ? "VIP" : "ROBUX"}</span>
         <div className={styles.robuxLogoWrap}>
           <Image
-            src="/images/roblox-official.webp"
+            src="/images/lucky-draw/robux-blue-logo.png"
             alt={isVip ? "Robux VIP Lucky Box" : "Robux Lucky Box"}
             fill
-            sizes="(max-width: 600px) 50vw, 320px"
+            sizes="(max-width: 600px) 120px, 160px"
             className={styles.robuxLogoImg}
           />
         </div>
