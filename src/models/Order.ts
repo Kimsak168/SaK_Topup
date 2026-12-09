@@ -354,7 +354,7 @@ function createOrderStatusEvents(current: Record<string, unknown>, next: Record<
   const events: TelegramNotificationEvent[] = [];
   const previousPayment = classifyPaymentStatus(current.paymentStatus);
   const nextPayment = classifyPaymentStatus(next.paymentStatus);
-  if (nextPayment && nextPayment !== "PENDING" && nextPayment !== previousPayment) {
+  if (nextPayment && nextPayment !== "PENDING" && nextPayment !== "EXPIRED" && nextPayment !== previousPayment) {
     events.push(createTelegramNotificationEvent({
       order: next,
       kind: "PAYMENT",

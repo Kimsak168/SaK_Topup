@@ -120,7 +120,8 @@ test("pending with code 00, network failures, expiry and late settlement keep pa
   }
   const expired = await createOrder("expired");
   await payments.reconcileOrderPayment(expired.orderNumber, false);
-  assert.equal((await history(expired.orderNumber)).at(-1).status, "EXPIRED");
+  assert.equal((await Order.findById(expired._id)).paymentStatus, "EXPIRED");
+  assert.equal((await history(expired.orderNumber)).length, 0);
   assert.equal((await history(expired.orderNumber)).some(e => e.status === "FAILED"), false);
   // Test the documented late-payment transition using the same transaction.
   const provider = loadTestModules({ "@/models/Order": { Order }, "@/models/Payment": { Payment }, "@/lib/services/fulfillmentService": {}, "@/lib/services/vngzzPayWayService": { checkVngZz2Transaction: async id => ({ success: true, state: "PAID", transactionId: id, amount: 2, currency: "USD" }) } });
