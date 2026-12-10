@@ -314,17 +314,21 @@
 .diamondPrizeArtwork strong { position: absolute; bottom: 0; left: 0; right: 0; color: white; text-align: center; font-size: clamp(24px, 5vw, 34px); font-weight: 900; line-height: 1; text-shadow: 0 2px 6px #000; }
 .rewardArt:has(.cardBack) .diamondPrizeArtwork { visibility: hidden; }
 .compactPage .rewardCard { grid-template-rows: 140px auto; }
-.cardBack { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #342813, #0a0804 75%); border: 1px solid #5c4824; border-radius: inherit; }
+.cardBack { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #342813, #0a0804 75%); border: 1px solid #5c4824; border-radius: inherit; }
 .cardBack::after { position: absolute; inset: 7px; border: 1px solid #c8a65444; border-radius: 8px; content: ""; pointer-events: none; }
-.rewardArt:has(.cardBack) .membershipArtwork { visibility: hidden; }
+.rewardArt:has(.cardBack) .membershipArtwork,
+.artDrawCard:has(.cardBack) .diamondPrizeArtwork,
+.artDrawCard:has(.cardBack) .membershipArtwork { visibility: hidden; }
 .cardBack > img { width: 76px; height: 76px; object-fit: contain; }
+.artDrawCard .cardBack > img { width: 88px; height: 88px; }
 .cardBack > span { color: #efd18b; font-size: 10px; font-weight: 750; letter-spacing: .16em; }
 .revealPage .sectionHeading[hidden], .revealPage .rewardInfo[hidden] { display: none; }
 .revealPage .rewardSection { margin: 0; }
 .revealPage .rewardGrid { gap: 12px; }
 .revealPage .rewardCard { grid-template-rows: 164px; border-radius: 14px; }
 .revealPage .rewardArt { height: 100%; }
-.revealPage .highlighted .cardBack { background: radial-gradient(ellipse at 50% 40%, #705022, #1f1607 80%); }
+.revealPage .highlighted .cardBack,
+.artDrawCard[data-highlighted="true"] .cardBack { background: radial-gradient(ellipse at 50% 40%, #705022, #1f1607 80%); border-color: #ffe3a0; }
 .revealPage .winner { animation: rewardReveal 450ms ease both; }
 .revealPage .paidDrawActions { display: flex; flex-direction: column; align-items: stretch; }
 .revealPage .paidDrawActions .enterButton { width: 100%; min-height: 50px; margin-top: 8px; font-size: 16px; }
@@ -420,7 +424,8 @@
 @media (max-width: 640px) {
   .page:not(.modalPage) .sectionHeading { align-items: flex-start; flex-direction: column; }
 }
-.giftStage { display: grid; justify-items: center; gap: 8px; }
+.giftStage { display: grid; width: 100%; justify-items: center; gap: 8px; }
+.giftStage .artDrawCard { height: clamp(114px, 18dvh, 148px); }
 .giftPoster { width: min(100%, 340px, 38dvh); aspect-ratio: 5 / 6; overflow: hidden; border: 1px solid #303034; border-radius: 22px; background: #000; }
 @media (min-width: 701px) { .revealPage .rewardGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-height: 600px) { .giftPoster { width: min(100%, 23dvh); border-radius: 12px; } .giftStage { gap: 2px; } }

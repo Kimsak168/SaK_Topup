@@ -523,21 +523,40 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
       <div className={styles.shell}>
         {!modalMode && <><LuckyDrawIntro category={currentCategory} /><LuckyDrawProgress verified={Boolean(verifiedPlayer)} completed={Boolean(entry)} paidCheckout={paidCheckout} isPaid={paymentReady} /></>}
         {campaignError && !entry && <div className={styles.campaignAlert} role="alert"><p>Draw details could not be loaded. Check your connection and try again.</p><button type="button" disabled={campaignLoading} onClick={() => { void loadCampaign(); }}>{campaignLoading ? "Checking…" : "Try again"}</button></div>}
-        {giftStage && <div className={styles.giftStage} data-gift-stage="true"><div className={styles.giftPoster}><LuckyDrawPoster category={currentCategory} /></div></div>}
-        {paidReveal && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
-          {(!entry || entering) ? (
+        {giftStage && (
+          <div className={styles.giftStage} data-gift-stage="true">
             <div className={styles.artDrawGrid}>
-              {rewardCards.map(reward => (
-                <div
-                  key={reward.key}
-                  className={styles.artDrawCard}
-                  data-highlighted={entering && highlightedKey === reward.key || undefined}
-                  aria-label={reward.label}
-                >
+              {rewardCards.map((reward) => (
+                <div key={reward.key} className={styles.artDrawCard} aria-label={reward.label}>
                   <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager />
                   <span className={styles.artDrawLabel}>{reward.label}</span>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+        {paidReveal && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
+          {(!entry || entering) ? (
+            <div className={styles.artDrawGrid}>
+              {rewardCards.map((reward) => {
+                const showCardBack = entering && revealedKey !== reward.key;
+                return (
+                  <div
+                    key={reward.key}
+                    className={styles.artDrawCard}
+                    data-highlighted={entering && highlightedKey === reward.key || undefined}
+                    aria-label={showCardBack ? "Riel Topup mystery reward" : reward.label}
+                  >
+                    <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager />
+                    {!showCardBack && <span className={styles.artDrawLabel}>{reward.label}</span>}
+                    {showCardBack && (
+                      <div className={styles.cardBack} data-card-back="true">
+                        <Image src="/images/riel-emblem-logo.png" alt="Riel Topup mystery reward" width={110} height={110} priority />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className={styles.drawWindow} data-reward={drawnReward?.key}>
