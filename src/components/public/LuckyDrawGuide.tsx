@@ -9,7 +9,7 @@ import styles from "./LuckyDrawGuide.module.css";
 const categories = [
   { id: "free-fire", label: "Free Fire" },
   { id: "mobile-legends", label: "Mobile Legends" },
-  { id: "vip", label: "VIP", note: "$2.00" },
+  { id: "vip", label: "VIP", note: "$1.99" },
   { id: "robux", label: "Robux", note: "$0.49" },
   { id: "robux-vip", label: "Robux VIP", note: "$1.99" },
 ] as const;

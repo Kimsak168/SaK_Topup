@@ -1524,7 +1524,7 @@
 
 /* Obsidian Dark storefront palette: sleek black surfaces with luminous pink-violet accents. */
 .public-theme {
-  --storefront-page: #0B0D12;
+  --storefront-page: #07090F;
   --storefront-card: #12151E;
   --storefront-soft: #181C26;
   --storefront-raised: #202532;
@@ -1566,7 +1566,7 @@
 }
 
 :root[data-storefront-theme="dark"] .public-theme {
-  --storefront-page: #0B0D12;
+  --storefront-page: #07090F;
   --storefront-card: #12151E;
   --storefront-soft: #181C26;
   --storefront-raised: #202532;

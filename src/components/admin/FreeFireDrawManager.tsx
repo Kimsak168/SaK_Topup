@@ -110,7 +110,7 @@ function FreeFireDrawManagerContent({ boxType, onBoxTypeChange }: { boxType: Fre
           <p className="text-xs font-bold uppercase tracking-[.15em] text-emerald-500">Promotions</p>
           <h1 className="mt-1 flex items-center gap-2 text-2xl font-black text-slate-100"><Sparkles size={22} /> Free Fire Draws</h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">Configure reward products, inventory and disclosed odds for the selected box.</p>
-          <label className="mt-4 flex items-center gap-3 text-sm text-slate-300">Box<select value={boxType} disabled={saving || loading} onChange={event => onBoxTypeChange(event.target.value as FreeFireBoxType)} className="h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-white"><option value="standard">Standard · $0.69</option><option value="vip">VIP · $2.00</option></select></label>
+          <label className="mt-4 flex items-center gap-3 text-sm text-slate-300">Box<select value={boxType} disabled={saving || loading} onChange={event => onBoxTypeChange(event.target.value as FreeFireBoxType)} className="h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-white"><option value="standard">Standard · $0.69</option><option value="vip">VIP · $1.99</option></select></label>
         </div>
         <button type="button" onClick={() => void load()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs font-bold text-slate-200 hover:bg-slate-800"><RefreshCw size={15} /> Refresh</button>
       </header>
