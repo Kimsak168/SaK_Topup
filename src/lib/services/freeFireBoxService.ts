@@ -247,7 +247,7 @@ export async function checkFreeFireBox(token: string) {
 }
 
 export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
-  let entry = checkout.entryId ? await FreeFireDrawEntry.findById(checkout.entryId) : null;
+  const entry = checkout.entryId ? await FreeFireDrawEntry.findById(checkout.entryId) : null;
   const prevStatus = entry?.deliveryStatus;
   if (entry && entry.deliveryStatus === "processing" && entry.providerOrderId) {
     const refreshed = await refreshFreeFireDrawDelivery(entry);

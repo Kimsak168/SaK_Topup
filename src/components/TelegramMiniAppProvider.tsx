@@ -36,6 +36,7 @@ interface TelegramWebAppInstance {
   platform?: string;
   version?: string;
   isExpanded?: boolean;
+  isVersionAtLeast?: (version: string) => boolean;
   ready: () => void;
   expand: () => void;
   close: () => void;
@@ -89,15 +90,19 @@ export function TelegramMiniAppProvider({ children }: { children: React.ReactNod
       }
     }
 
+    if (!hasInitData && !tgUser) return;
+
     try {
       webApp.ready();
       webApp.expand();
       const pageColor = pathname === "/telegram/products" ? "#190D1B" : "#FFF9FC";
-      if (typeof webApp.setHeaderColor === "function") {
-        webApp.setHeaderColor(pageColor);
-      }
-      if (typeof webApp.setBackgroundColor === "function") {
-        webApp.setBackgroundColor(pageColor);
+      if (webApp.isVersionAtLeast?.("6.1")) {
+        if (typeof webApp.setHeaderColor === "function") {
+          webApp.setHeaderColor(pageColor);
+        }
+        if (typeof webApp.setBackgroundColor === "function") {
+          webApp.setBackgroundColor(pageColor);
+        }
       }
     } catch {
       // ignore unsupported WebApp version methods

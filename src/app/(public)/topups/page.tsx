@@ -61,7 +61,6 @@ async function TopupsContent({
   const requestedPage = Number.parseInt(pageParam || "1", 10);
   const page = Number.isFinite(requestedPage) ? Math.min(Math.max(requestedPage, 1), totalPages) : 1;
   const visibleProducts = products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const telegramBotUrl = "https://t.me/SakSuuuAdminBot";
 
   return (
     <main className="storefront-container storefront-catalogue-page">

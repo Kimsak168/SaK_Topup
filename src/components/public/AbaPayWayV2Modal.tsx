@@ -294,7 +294,8 @@ function KhqrPaymentDialog({
   // Prevent accidental swipe-to-close inside Telegram Mini App while payment is active
   useEffect(() => {
     const webApp = typeof window !== "undefined" ? window.Telegram?.WebApp : undefined;
-    if (!paymentEnded && webApp?.enableClosingConfirmation) {
+    const canConfirmClose = Boolean(webApp?.initData && webApp?.isVersionAtLeast?.("6.2"));
+    if (!paymentEnded && canConfirmClose && webApp?.enableClosingConfirmation) {
       try {
         webApp.enableClosingConfirmation();
       } catch {
@@ -302,7 +303,7 @@ function KhqrPaymentDialog({
       }
     }
     return () => {
-      if (webApp?.disableClosingConfirmation) {
+      if (canConfirmClose && webApp?.disableClosingConfirmation) {
         try {
           webApp.disableClosingConfirmation();
         } catch {

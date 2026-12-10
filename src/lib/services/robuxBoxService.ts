@@ -497,10 +497,11 @@ export async function checkRobuxBox(token: string) {
 
 export async function submitRobuxDrawDelivery(
   entryId: string,
-  _retryFailed = false
+  retryFailed = false
 ): Promise<{ success: boolean; entry: IRobuxDrawEntry; error?: string }> {
+  const claimStatuses = retryFailed ? (["selected", "failed"] as const) : (["selected"] as const);
   const claimed = await RobuxDrawEntry.findOneAndUpdate(
-    { _id: entryId, deliveryStatus: { $in: ["selected", "failed"] } },
+    { _id: entryId, deliveryStatus: { $in: [...claimStatuses] } },
     { $set: { deliveryStatus: "processing", deliveryError: "" } },
     { returnDocument: "after" }
   );

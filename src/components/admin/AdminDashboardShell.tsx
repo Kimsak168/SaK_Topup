@@ -9,7 +9,6 @@ import {
   LayoutDashboard,
   Gamepad2,
   Package,
-  Tag,
   ShoppingCart,
   CreditCard,
   Image as ImageIcon,
