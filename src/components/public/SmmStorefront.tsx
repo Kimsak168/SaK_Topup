@@ -482,7 +482,8 @@ export default function SmmStorefront({ homeLayout = false, initialData }: SmmSt
         throw new Error(data.error || "Failed to create order");
       }
 
-      if (paymentMethod === "aba_payway_v2" && data.qrData) {
+      // Both storefront KHQR choices currently return the same provider QR payload.
+      if (data.qrData) {
         setPayWayModalData({
           orderNumber: data.orderNumber,
           transactionId: data.transactionId,

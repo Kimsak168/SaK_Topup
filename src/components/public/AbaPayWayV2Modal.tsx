@@ -7,25 +7,6 @@ import QRCode from "qrcode";
 import { getKhqrMerchantName } from "@/lib/khqr";
 import styles from "./AbaPayWayV2Modal.module.css";
 
-let cachedBakongMarkPromise: Promise<HTMLImageElement | null> | null = null;
-function loadBakongMark(): Promise<HTMLImageElement | null> {
-  if (typeof window === "undefined") return Promise.resolve(null);
-  if (!cachedBakongMarkPromise) {
-    cachedBakongMarkPromise = new Promise<HTMLImageElement | null>((resolve) => {
-      const logo = new window.Image();
-      logo.crossOrigin = "anonymous";
-      logo.src = "/payments/bakong-mark.png";
-      if (logo.complete && logo.naturalWidth > 0) {
-        resolve(logo);
-        return;
-      }
-      logo.onload = () => resolve(logo.naturalWidth > 0 ? logo : null);
-      logo.onerror = () => resolve(null);
-    });
-  }
-  return cachedBakongMarkPromise;
-}
-
 export interface AbaPayWayV2ModalData {
   orderNumber: string;
   transactionId: string;
@@ -76,6 +57,7 @@ function KhqrPaymentDialog({
   const [isSuccess, setIsSuccess] = useState(false);
   const [isCheckingPayment, setIsCheckingPayment] = useState(false);
   const [renderedQr, setRenderedQr] = useState<string | null>(data.qrImage || data.qrPngUrl || null);
+  const [generatedQr, setGeneratedQr] = useState<string | null>(null);
   const [qrError, setQrError] = useState(false);
 
   const isExpired = timeLeft === 0 || paymentStatus === "EXPIRED";
@@ -164,11 +146,7 @@ function KhqrPaymentDialog({
     return () => clearInterval(timer);
   }, [deadline, paymentEnded]);
 
-  // Render QR code with the centered Bakong logo badge (preload mark immediately even while QR loads)
-  useEffect(() => {
-    void loadBakongMark();
-  }, []);
-
+  // Prefer the payment provider's QR image and keep a clean generated QR as fallback.
   useEffect(() => {
     let cancelled = false;
     const fallback = data.qrImage || data.qrPngUrl || null;
@@ -183,52 +161,25 @@ function KhqrPaymentDialog({
           return;
         }
 
-        // Render at 520x520 with Error Correction H (30%) for fast mobile encoding
+        // Keep the fallback QR unmodified so every module remains available to scanners.
         const canvas = document.createElement("canvas");
-        canvas.width = 520;
-        canvas.height = 520;
-        const [, logo] = await Promise.all([
-          QRCode.toCanvas(canvas, data.qrString, {
-            errorCorrectionLevel: "H",
-            margin: 3,
-            width: 520,
-            color: { dark: "#000000", light: "#ffffff" },
-          }),
-          loadBakongMark(),
-        ]);
-
-        const ctx = canvas.getContext("2d");
-        if (ctx && logo && logo.naturalWidth > 0) {
-          const size = 80;
-          const radius = size / 2;
-          const ring = 4;
-          const cx = canvas.width / 2;
-          const cy = canvas.height / 2;
-
-          // Smooth white circular ring
-          ctx.fillStyle = "#ffffff";
-          ctx.beginPath();
-          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Inner Bakong mark
-          const innerRadius = radius - ring;
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(cx, cy, innerRadius, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.drawImage(logo, cx - innerRadius, cy - innerRadius, innerRadius * 2, innerRadius * 2);
-          ctx.restore();
-        }
+        await QRCode.toCanvas(canvas, data.qrString, {
+          errorCorrectionLevel: "H",
+          margin: 4,
+          width: 520,
+          color: { dark: "#000000", light: "#ffffff" },
+        });
 
         const url = canvas.toDataURL("image/png");
         if (!cancelled) {
-          setRenderedQr(url);
+          setGeneratedQr(url);
+          setRenderedQr(fallback || url);
           setQrError(false);
         }
       } catch {
         if (!cancelled) {
           setRenderedQr(fallback);
+          setGeneratedQr(null);
           setQrError(!fallback);
         }
       }
@@ -416,13 +367,14 @@ function KhqrPaymentDialog({
                   <img
                     src={renderedQr}
                     alt="Scan this dynamic KHQR to pay the displayed amount"
-                  />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    className={styles.abaV2Mark}
-                    src="/payments/bakong-mark.png"
-                    alt=""
-                    aria-hidden="true"
+                    onError={() => {
+                      if (generatedQr && renderedQr !== generatedQr) {
+                        setRenderedQr(generatedQr);
+                        return;
+                      }
+                      setRenderedQr(null);
+                      setQrError(true);
+                    }}
                   />
                 </>
               ) : (
