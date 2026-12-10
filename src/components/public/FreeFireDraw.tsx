@@ -153,6 +153,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   const closeResult = useCallback(() => setShowResult(false), [setShowResult]);
   const resultRef = useDrawResultDialog(showResult, closeResult);
   const animationRef = useRef(false);
+  const verifyCacheRef = useRef(new Map<string, { name: string; expiresAt: number }>());
   const pendingEntryId = entry?.id;
   const pendingPlayerId = entry?.playerId;
   const pendingDeliveryStatus = entry?.deliveryStatus;
@@ -280,6 +281,15 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
       setVerificationMessage(isRobux ? "Enter a valid Roblox Username (3–20 characters)." : isMlbb ? "Enter a valid User ID and 4–5 digit Zone ID." : "Enter a valid Free Fire Player ID (6–20 digits).");
       return;
     }
+    const cacheKey = `${game}:${cleanId}:${isMlbb ? zoneId : ""}`;
+    const cachedVerify = verifyCacheRef.current.get(cacheKey);
+    if (cachedVerify && cachedVerify.expiresAt > Date.now()) {
+      setPlayerId(cleanId);
+      setVerifiedPlayer({ id: cleanId, name: cachedVerify.name });
+      setVerificationMessage(`Verified: ${cachedVerify.name}. ` + (paidCheckout ? "Continue to ABA KHQR payment." : sandboxPreview ? "You can open the preview." : "You can enter the free draw."));
+      return;
+    }
+
     setVerifying(true);
     setVerificationMessage("");
     setVerifiedPlayer(null);
@@ -296,9 +306,11 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
         ),
       });
       if (!response.ok || !data.success) throw new Error(data.error || "Unable to verify this account.");
+      const verifiedName = data.playerName || "Verified Player";
+      verifyCacheRef.current.set(cacheKey, { name: verifiedName, expiresAt: Date.now() + 2 * 60_000 });
       setPlayerId(cleanId);
-      setVerifiedPlayer({ id: cleanId, name: data.playerName || "Verified Player" });
-      setVerificationMessage(`Verified: ${data.playerName || "Verified Player"}. ` + (paidCheckout ? "Continue to ABA KHQR payment." : sandboxPreview ? "You can open the preview." : "You can enter the free draw."));
+      setVerifiedPlayer({ id: cleanId, name: verifiedName });
+      setVerificationMessage(`Verified: ${verifiedName}. ` + (paidCheckout ? "Continue to ABA KHQR payment." : sandboxPreview ? "You can open the preview." : "You can enter the free draw."));
     } catch (error) {
       setVerificationMessage(error instanceof Error ? error.message : "Account verification is unavailable.");
     } finally {
@@ -408,6 +420,20 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
     if (checkoutBusy || (!verifiedPlayer && !checkoutToken)) return;
     setCheckoutBusy(true);
     setVerificationMessage("");
+    // Instant loading modal so the user never waits 2-5s staring at a frozen button
+    setPaymentData({
+      orderNumber: "",
+      transactionId: "generating",
+      amount: boxPrice,
+      currency: "USD",
+      packageName: config.name,
+      gameName: isRobux ? "Roblox" : isMlbb ? "Mobile Legends" : "Free Fire",
+      merchantName: "Riel Topup",
+      isLoading: true,
+      qrString: null,
+      qrImage: null,
+    });
+    setShowPayment(true);
     try {
       const token = checkoutToken || Array.from(crypto.getRandomValues(new Uint8Array(32)), (value) => value.toString(16).padStart(2, "0")).join("");
       localStorage.setItem(checkoutSessionKey, JSON.stringify({ token, playerId, ...(isMlbb ? { zoneId } : {}) }));
@@ -428,8 +454,11 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
       if (data.notice) setVerificationMessage(data.notice);
       else if (["FAILED", "EXPIRED"].includes(data.paymentStatus)) setVerificationMessage("This payment has ended. If you already paid, check this payment again before starting another box.");
       if (!data.isPaid && data.payment) setShowPayment(true);
+      else setShowPayment(false);
       if (data.entry) { setEntry(data.entry); setHighlightedKey(data.entry.rewardKey); }
     } catch (error) {
+      setShowPayment(false);
+      setPaymentData(null);
       setVerificationMessage(error instanceof Error ? error.message : "Payment could not be started.");
     } finally { setCheckoutBusy(false); }
   };

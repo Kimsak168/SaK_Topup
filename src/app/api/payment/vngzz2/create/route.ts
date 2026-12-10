@@ -9,7 +9,35 @@ import {
   generateVngZz2Qr,
   isVngZz2Configured,
   VngZz2ConfigError,
+  type GenerateQrResult,
 } from "@/lib/services/vngzzPayWayService";
+
+function respondWithOrderQr(orderNumber: string, amount: number, qrResult: GenerateQrResult) {
+  try {
+    after(async () => {
+      await watchOrderPaymentUntilSettled(orderNumber, qrResult.transactionId);
+    });
+  } catch {
+    void watchOrderPaymentUntilSettled(orderNumber, qrResult.transactionId).catch(() => {});
+  }
+
+  return NextResponse.json({
+    success: true,
+    orderNumber,
+    transactionId: qrResult.transactionId,
+    amount,
+    currency: qrResult.currency || "USD",
+    state: qrResult.state,
+    qrString: qrResult.qrString,
+    qrImage: qrResult.qrImage,
+    qrPngUrl: qrResult.qrPngUrl,
+    payUrl: qrResult.payUrl,
+    deepLink: qrResult.deepLink,
+    expireInSec: qrResult.expireInSec,
+    gateway: "aba_payway_v2",
+    isSandbox: false,
+  });
+}
 import { watchOrderPaymentUntilSettled } from "@/lib/services/serverPaymentWatcher";
 import { sendTelegramSystemErrorAlert } from "@/lib/services/telegramNotificationService";
 
@@ -198,29 +226,64 @@ export async function POST(req: NextRequest) {
         .toString("hex")
         .toUpperCase()}`;
 
-      targetOrder = await Order.create({
-        orderNumber: generatedOrderNumber,
-        gameSlug: cleanGameSlug,
-        gameName: game?.name || "Game Top-Up",
-        supplier: cleanSupplier,
-        packageId: String(pkg._id),
-        packageName: pkg.name,
-        supplierProductCode: pkg.supplierProductCode,
-        playerId: cleanPlayerId,
-        serverId: serverId ? String(serverId).trim() : undefined,
-        playerName: playerName ? String(playerName).trim() : undefined,
+      // Generate the QR first so new checkouts only perform one parallel DB write roundtrip
+      // and never leave orphan unpaid orders in MongoDB if QR creation fails.
+      const qrResult = await generateVngZz2Qr({
         amount: pkg.sellingPrice,
-        buyingPrice: pkg.buyingPrice || 0,
-        profit: pkg.sellingPrice - (pkg.buyingPrice || 0),
         currency: "USD",
-        paymentMethod: "aba_payway_v2",
-        paymentGateway: "aba_payway_v2",
-        paymentStatus: "PENDING",
-        fulfillmentStatus: "NOT_STARTED",
+        orderNumber: generatedOrderNumber,
+        metadata: {
+          gameName: game?.name || "Game Top-Up",
+          packageName: pkg.name,
+          playerId: cleanPlayerId,
+        },
       });
+
+      const [createdOrder] = await Promise.all([
+        Order.create({
+          orderNumber: generatedOrderNumber,
+          gameSlug: cleanGameSlug,
+          gameName: game?.name || "Game Top-Up",
+          supplier: cleanSupplier,
+          packageId: String(pkg._id),
+          packageName: pkg.name,
+          supplierProductCode: pkg.supplierProductCode,
+          playerId: cleanPlayerId,
+          serverId: serverId ? String(serverId).trim() : undefined,
+          playerName: playerName ? String(playerName).trim() : undefined,
+          amount: pkg.sellingPrice,
+          buyingPrice: pkg.buyingPrice || 0,
+          profit: pkg.sellingPrice - (pkg.buyingPrice || 0),
+          currency: "USD",
+          transactionId: qrResult.transactionId,
+          checkoutUrl: qrResult.payUrl,
+          qrString: qrResult.qrString,
+          qrImage: qrResult.qrImage,
+          qrPngUrl: qrResult.qrPngUrl,
+          paymentMethod: "aba_payway_v2",
+          paymentGateway: "aba_payway_v2",
+          paymentStatus: "PENDING",
+          fulfillmentStatus: "NOT_STARTED",
+        }),
+        Payment.findOneAndUpdate(
+          { orderNumber: generatedOrderNumber },
+          {
+            paymentId: `PAY-${generatedOrderNumber}`,
+            orderNumber: generatedOrderNumber,
+            gateway: "aba_payway_v2",
+            transactionId: qrResult.transactionId,
+            amount: pkg.sellingPrice,
+            currency: "USD",
+            status: "PENDING",
+          },
+          { upsert: true, returnDocument: "after" }
+        ),
+      ]);
+
+      return respondWithOrderQr(createdOrder.orderNumber, createdOrder.amount, qrResult);
     }
 
-    // Customer checkout must always use a provider-issued payment code.
+    // Existing orderNumber path: customer checkout must always use a provider-issued payment code.
     const qrResult = await generateVngZz2Qr({
       amount: targetOrder.amount,
       currency: "USD",
@@ -259,36 +322,7 @@ export async function POST(req: NextRequest) {
       ),
     ]);
 
-    const createdOrderNumber = targetOrder.orderNumber;
-    const createdTxnId = qrResult.transactionId;
-
-    // Server-side Watcher: Actively monitors this order on the server for the next 50s.
-    // Even if the customer completely closes the website ("clear website") or switches apps,
-    // the server will detect the payment settlement and dispatch diamonds automatically!
-    try {
-      after(async () => {
-        await watchOrderPaymentUntilSettled(createdOrderNumber, createdTxnId);
-      });
-    } catch {
-      void watchOrderPaymentUntilSettled(createdOrderNumber, createdTxnId).catch(() => {});
-    }
-
-    return NextResponse.json({
-      success: true,
-      orderNumber: targetOrder.orderNumber,
-      transactionId: qrResult.transactionId,
-      amount: targetOrder.amount,
-      currency: qrResult.currency || "USD",
-      state: qrResult.state,
-      qrString: qrResult.qrString,
-      qrImage: qrResult.qrImage,
-      qrPngUrl: qrResult.qrPngUrl,
-      payUrl: qrResult.payUrl,
-      deepLink: qrResult.deepLink,
-      expireInSec: qrResult.expireInSec,
-      gateway: "aba_payway_v2",
-      isSandbox: false,
-    });
+    return respondWithOrderQr(targetOrder.orderNumber, targetOrder.amount, qrResult);
   } catch (error: unknown) {
     const errMessage = error instanceof Error ? error.message : "Unknown payment creation error";
     void sendTelegramSystemErrorAlert({

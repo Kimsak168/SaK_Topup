@@ -112,9 +112,11 @@ export async function createMlbbBox(userId: string, token: string, zoneId: strin
   if (checkout && (checkout.userId !== userId || checkout.zoneId !== zoneId)) throw new MlbbBoxError("This checkout belongs to another Player ID.", 409);
   if (!checkout) {
     if (!isVngZz2Configured()) throw new MlbbBoxError("ABA KHQR is temporarily unavailable.", 503);
-    await ensureMlbbDrawCampaign();
-    await releaseExpiredReservations();
-    const verification = await verifyMlbbDrawAccount(userId, zoneId);
+    const [, , verification] = await Promise.all([
+      ensureMlbbDrawCampaign(),
+      releaseExpiredReservations(),
+      verifyMlbbDrawAccount(userId, zoneId),
+    ]);
     if (!verification.success) throw new MlbbBoxError(verification.message, verification.unavailable ? 503 : 400);
     const session = await mongoose.startSession();
     try {

@@ -1,29 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerificationGame } from "@/lib/services/verificationGameService";
+import { buildVerifyCacheKey, getCachedVerifyResult, setCachedVerifyResult } from "@/lib/services/playerVerifyCache";
+import { GamePackage } from "@/models/GamePackage";
 import { checkG2BulkPlayer } from "@/lib/suppliers/g2bulk";
 import { checkWebBuilderPlayer, getWebBuilderProducts, isWebBuilderProductAvailable } from "@/lib/suppliers/webbuilder";
 import { WEBBUILDER_REGIONAL_GAMES } from "@/lib/suppliers/webbuilderRegions";
 import { checkVngzzPlayer } from "@/lib/suppliers/vngzz2";
 
 export const dynamic = "force-dynamic";
-
-const VERIFY_CACHE_TTL_MS = 5 * 60 * 1000;
-const verifiedPlayerCache = new Map<string, { payload: Record<string, unknown>; expiresAt: number }>();
-
-function getCachedVerify(key: string) {
-  const hit = verifiedPlayerCache.get(key);
-  if (!hit) return null;
-  if (hit.expiresAt <= Date.now()) {
-    verifiedPlayerCache.delete(key);
-    return null;
-  }
-  return hit.payload;
-}
-
-function setCachedVerify(key: string, payload: Record<string, unknown>) {
-  if (verifiedPlayerCache.size > 500) verifiedPlayerCache.clear();
-  verifiedPlayerCache.set(key, { payload, expiresAt: Date.now() + VERIFY_CACHE_TTL_MS });
-}
 
 function maskId(id: string): string {
   if (id.length <= 4) return "***";
@@ -76,7 +60,7 @@ export async function POST(req: NextRequest) {
       (body as Record<string, unknown>).success === true &&
       cacheKey
     ) {
-      setCachedVerify(cacheKey, body as Record<string, unknown>);
+      setCachedVerifyResult(cacheKey, body as Record<string, unknown>);
     }
     const total = performance.now() - started;
     const app = Math.max(0, total - spans.reduce((sum, span) => sum + span.ms, 0));
@@ -93,8 +77,8 @@ export async function POST(req: NextRequest) {
 
   let supplierSignal: AbortSignal | undefined;
   const signal = () => {
-    supplierSignal ??= AbortSignal.any([req.signal, AbortSignal.timeout(8000)]);
-    return AbortSignal.any([supplierSignal, AbortSignal.timeout(5000)]);
+    supplierSignal ??= AbortSignal.any([req.signal, AbortSignal.timeout(7000)]);
+    return AbortSignal.any([supplierSignal, AbortSignal.timeout(4800)]);
   };
 
   const verifyG2Bulk = (game: string, id: string, server?: string) =>
@@ -109,8 +93,8 @@ export async function POST(req: NextRequest) {
     const gameIdentifier = String(code || slug || "").trim().toLowerCase();
     const cleanUserId = String(userId || "").trim();
     const cleanServerId = serverId ? String(serverId).trim() : undefined;
-    cacheKey = `${String(supplier || "").trim().toLowerCase()}:${gameIdentifier}:${cleanUserId}:${cleanServerId || ""}`;
-    const cached = getCachedVerify(cacheKey);
+    cacheKey = buildVerifyCacheKey(String(supplier || ""), gameIdentifier, cleanUserId, cleanServerId);
+    const cached = getCachedVerifyResult(cacheKey);
     if (cached) {
       return respond(cached);
     }
@@ -119,7 +103,28 @@ export async function POST(req: NextRequest) {
     // Never verify its regional games against an unrelated supplier/product.
     if (supplier === "vngzz2") {
       if (!gameIdentifier || !cleanUserId) return respond({ success: false, message: "Please enter your Player ID." }, { status: 400 });
-      const game = await timed("metadata", () => getVerificationGame("vngzz2", gameIdentifier));
+      if (gameIdentifier === "roblox_giftscards" || gameIdentifier === "robux-code") {
+        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanUserId);
+        if (!isEmail) {
+          return respond({
+            success: false,
+            isValid: false,
+            message: "Please enter a valid Email address for Roblox Gift Card delivery.",
+          }, { status: 400 });
+        }
+        return respond({
+          success: true,
+          isValid: true,
+          playerName: cleanUserId,
+          message: "Email confirmed for gift card delivery",
+        });
+      }
+
+      const inferredVngzzCode = gameIdentifier === "robux-send" ? "robux_send" : gameIdentifier;
+      const [game, speculativeCheck] = await Promise.all([
+        timed("metadata", () => getVerificationGame("vngzz2", gameIdentifier)),
+        timed("vngzz2", () => checkVngzzPlayer(inferredVngzzCode, cleanUserId, cleanServerId, signal())),
+      ]);
       if (!game || game.supplier !== "vngzz2") return respond({ success: false, message: "Game unavailable." }, { status: 404 });
       if (game.requiresServer && !cleanServerId) return respond({ success: false, message: "Please enter your Server / Zone ID." }, { status: 400 });
 
@@ -140,9 +145,10 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const check = await timed("vngzz2", () =>
-        checkVngzzPlayer(game.supplierGameCode || gameIdentifier, cleanUserId, cleanServerId, signal())
-      );
+      const resolvedVngzzCode = game.supplierGameCode || gameIdentifier;
+      const check = resolvedVngzzCode === inferredVngzzCode
+        ? speculativeCheck
+        : await timed("vngzz2_retry", () => checkVngzzPlayer(resolvedVngzzCode, cleanUserId, cleanServerId, signal()));
 
       if (check.valid) {
         return respond({
@@ -199,6 +205,22 @@ export async function POST(req: NextRequest) {
       targetSupplier = String(supplier).trim().toLowerCase();
     }
 
+    const serverRequiredDefault =
+      gameIdentifier === "mlbb" ||
+      gameIdentifier === "mobile-legends" ||
+      gameIdentifier === "magic_chess" ||
+      gameIdentifier === "magic-chess-gogo";
+    const defaultProductId =
+      targetSupplier === "webbuilder" ? DEFAULT_PRODUCT_IDS[gameIdentifier] : undefined;
+    const bodyProductId = String(body.productId || body.product_id || body.packageId || "").trim();
+    const canSpeculateWebBuilder =
+      Boolean(defaultProductId || bodyProductId) && (!serverRequiredDefault || Boolean(cleanServerId));
+
+    const speculativeWbPromise =
+      targetSupplier === "webbuilder" && canSpeculateWebBuilder
+        ? verifyWebBuilder(bodyProductId || defaultProductId!, cleanUserId, cleanServerId)
+        : null;
+
     let game = null;
     try {
       game = await timed("metadata", () => getVerificationGame(targetSupplier, gameIdentifier));
@@ -227,13 +249,27 @@ export async function POST(req: NextRequest) {
     // 0. WEBBUILDER API VERIFICATION (HoK, MLBB, Free Fire)
     // ==========================================
     if (targetSupplier === "webbuilder" || isHonorOfKings || isFreeFire) {
-      let productId = String(body.productId || body.product_id || body.packageId || "").trim();
-      if (regionalCode || targetCode === "zepeto") {
-        const products = await timed("catalogue", () => getWebBuilderProducts({ gameCode: regionalCode || targetCode }));
-        const product = productId ? products.find(product => product.id === productId && isWebBuilderProductAvailable(product))
-          : products.find(isWebBuilderProductAvailable);
-        if (!product) return respond({ success: false, isUnavailable: true, message: "The selected package is unavailable for this game and region." });
-        productId = product.id;
+      let productId = bodyProductId;
+      if (!productId && (regionalCode || targetCode === "zepeto")) {
+        const dbProduct = await timed("db_pkg", () =>
+          GamePackage.findOne({
+            supplier: "webbuilder",
+            gameCode: regionalCode || targetCode,
+            isActive: true,
+            supplierAvailable: { $ne: false },
+          })
+            .select("supplierProductCode -_id")
+            .lean()
+        ).catch(() => null);
+
+        if (dbProduct?.supplierProductCode) {
+          productId = dbProduct.supplierProductCode;
+        } else {
+          const products = await timed("catalogue", () => getWebBuilderProducts({ gameCode: regionalCode || targetCode }));
+          const product = products.find(isWebBuilderProductAvailable);
+          if (!product) return respond({ success: false, isUnavailable: true, message: "The selected package is unavailable for this game and region." });
+          productId = product.id;
+        }
       } else if (
         !productId ||
         productId === "hok" ||
@@ -251,7 +287,11 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const wbRes = await verifyWebBuilder(productId, cleanUserId, cleanServerId);
+      const usedSpeculative =
+        speculativeWbPromise && productId === (bodyProductId || defaultProductId);
+      const wbRes = usedSpeculative
+        ? await speculativeWbPromise
+        : await verifyWebBuilder(productId, cleanUserId, cleanServerId);
       const duration = Date.now() - startTime;
 
       if (wbRes.success) {

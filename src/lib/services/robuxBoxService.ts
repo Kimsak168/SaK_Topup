@@ -28,6 +28,7 @@ import {
   isVngzzGameConfigured,
 } from "@/lib/suppliers/vngzz2";
 import { sendTelegramNotification } from "./telegramNotificationService";
+import { buildVerifyCacheKey, getCachedVerifyResult, setCachedVerifyResult } from "./playerVerifyCache";
 
 const RESERVATION_MS = 10 * 60_000;
 
@@ -260,10 +261,30 @@ export async function createRobuxBox(playerId: string, token: string, boxType: R
 
   if (!checkout) {
     if (!isVngZz2Configured()) throw new RobuxBoxError("ABA KHQR is temporarily unavailable.", 503);
-    await ensureRobuxDrawCampaign(boxType);
-    await releaseExpiredReservations();
 
-    const check = await checkVngzzPlayer("robux_send", playerId);
+    const verifyRoblox = async () => {
+      const cacheKeys = [
+        buildVerifyCacheKey("vngzz2", "robux_send", playerId),
+        buildVerifyCacheKey("vngzz2", "robux-send", playerId),
+      ];
+      for (const key of cacheKeys) {
+        const hit = getCachedVerifyResult<{ success: true; playerName?: string }>(key);
+        if (hit?.success) {
+          return { valid: true as const, username: hit.playerName || playerId, message: undefined as string | undefined };
+        }
+      }
+      const res = await checkVngzzPlayer("robux_send", playerId);
+      if (res.valid) {
+        setCachedVerifyResult(cacheKeys[0], { success: true, playerName: res.username || playerId });
+      }
+      return res;
+    };
+
+    const [, , check] = await Promise.all([
+      ensureRobuxDrawCampaign(boxType),
+      releaseExpiredReservations(),
+      verifyRoblox(),
+    ]);
     if (!check.valid) {
       throw new RobuxBoxError(check.message || "Roblox account could not be verified.", 400);
     }

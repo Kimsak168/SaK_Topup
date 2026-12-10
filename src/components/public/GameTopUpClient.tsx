@@ -72,6 +72,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
   const [fieldErrors, setFieldErrors] = useState<{ userId?: string; serverId?: string }>({});
   const [verifyStatusType, setVerifyStatusType] = useState<"success" | "invalid" | "unsupported" | "unavailable" | null>(null);
   const verificationRequestRef = useRef(0);
+  const verifyCacheRef = useRef(new Map<string, { data: Record<string, unknown>; statusType: "success" | "invalid" | "unsupported" | "unavailable"; expiresAt: number }>());
   const [showIdGuide, setShowIdGuide] = useState(false);
   const [headerImg, setHeaderImg] = useState<string>(() => game.image || "/images/freefire.webp");
 
@@ -165,6 +166,19 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       }
       return;
     }
+    const cacheKey = `${cleanUserId}:${cleanServerId}`;
+    const cached = verifyCacheRef.current.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      const data = cached.data;
+      if (cached.statusType === "success") {
+        const name = typeof data.playerName === "string" ? data.playerName : "Verified Player";
+        setVerifiedName(name);
+        setVerifyStatusType("success");
+        toast.success("Player verified", { id: "player-verification", description: name });
+        return;
+      }
+    }
+
     const requestId = ++verificationRequestRef.current;
     setVerifying(true);
     setVerifyError(null);
@@ -180,6 +194,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
           supplier: game.supplier,
           code: game.code,
           slug: game.slug,
+          packageId: selectedPackage?.supplierProductCode || undefined,
           userId: cleanUserId,
           serverId: cleanServerId,
         }),
@@ -188,6 +203,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       const data = await res.json();
       if (verificationRequestRef.current !== requestId) return;
       if (res.ok && data.success) {
+        verifyCacheRef.current.set(cacheKey, { data, statusType: "success", expiresAt: Date.now() + 2 * 60_000 });
         setVerifiedName(data.playerName || "Verified Player");
         setVerifyStatusType("success");
         toast.success("Player verified", { id: "player-verification", description: data.playerName || "Verified Player" });
@@ -880,49 +896,54 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
 
       {/* Checkout Confirmation Modal / Alert */}
       {!isTelegramGame && checkoutComplete && activeOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in">
-          <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-white border border-[#DCFCE7] p-6 sm:p-8 space-y-5 text-center animate-in zoom-in-95 shadow-xs">
-            {/* Branded Store Header */}
-            <div className="flex items-center justify-center gap-2.5 pb-2 border-b border-emerald-100/60">
-              <div className="relative size-10 overflow-hidden rounded-xl border border-pink-200/60 bg-[#FDF2F8] shadow-2xs">
-                <Image
-                  src="/images/riel-emblem-logo.png"
-                  alt="Riel Topup"
-                  width={40}
-                  height={40}
-                  quality={90}
-                  className="size-full object-contain p-0.5"
-                />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-[#0e121b] border border-[rgba(253,224,71,0.34)] p-5 sm:p-7 space-y-5 text-center animate-in zoom-in-95 shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
+            {/* Branded Website Logo Header */}
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-dashed border-white/15">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative size-12 shrink-0 overflow-hidden rounded-2xl border border-[rgba(253,224,71,0.48)] bg-[#090b10] p-1 shadow-[0_0_20px_rgba(253,224,71,0.16)]">
+                  <Image
+                    src="/images/riel-emblem-logo.png"
+                    alt="Riel Topup"
+                    width={48}
+                    height={48}
+                    quality={90}
+                    className="size-full object-contain"
+                  />
+                </div>
+                <div className="text-left min-w-0">
+                  <span className="block text-base font-black text-[#fde047] tracking-tight">
+                    Riel Topup
+                  </span>
+                  <span className="block text-[10px] font-semibold text-slate-400 tracking-wider uppercase">
+                    Official Top-Up Receipt
+                  </span>
+                </div>
               </div>
-              <div className="text-left">
-                <span className="block text-sm font-black text-[#172033] tracking-tight">
-                  Riel Topup
-                </span>
-                <span className="block text-[10px] font-semibold text-[#64748B] tracking-wider uppercase">
-                  Official Top-Up Receipt
-                </span>
-              </div>
+              <span className="shrink-0 rounded-full border border-[rgba(253,224,71,0.28)] bg-[rgba(253,224,71,0.08)] px-2.5 py-1 text-[10px] font-bold text-[#fde047]">
+                rieltopup.store
+              </span>
             </div>
 
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-[#22C55E] border border-[#22C55E]/30">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[rgba(34,197,94,0.14)] text-[#4ade80] border border-[rgba(74,222,128,0.42)] shadow-[0_0_22px_rgba(34,197,94,0.22)]">
               <CheckCircle2 className="h-7 w-7" />
             </div>
 
-            <div className="space-y-1">
-              <span className="inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-50 text-[#22C55E] border border-[#22C55E]/30">
+            <div className="space-y-1.5">
+              <span className="inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[rgba(34,197,94,0.14)] text-[#4ade80] border border-[rgba(74,222,128,0.38)]">
                 Payment Verified
               </span>
-              <h3 className="text-xl font-black text-[#172033]">Top-Up Dispatched!</h3>
-              <p className="text-xs text-[#64748B]">
+              <h3 className="text-xl font-black text-white">Top-Up Dispatched!</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
                 Your payment for{" "}
-                <strong className="text-[#16A34A]">{activeOrder.packageName}</strong> has been confirmed and queued for direct delivery.
+                <strong className="text-[#fde047]">{activeOrder.packageName}</strong> has been confirmed and queued for direct delivery.
               </p>
             </div>
 
-            <div className="public-order-details rounded-xl bg-[#F0FDF4] p-4 text-xs text-left space-y-2.5 border border-[#DCFCE7] font-mono">
-              <div className="flex justify-between items-center pb-1.5 border-b border-[#DCFCE7]">
-                <span className="text-[#64748B] font-sans">Store:</span>
-                <span className="text-[#172033] font-sans font-bold flex items-center gap-1.5">
+            <div className="public-order-details rounded-2xl bg-[#080b11] p-4 text-xs text-left space-y-2.5 border border-white/10 font-mono">
+              <div className="flex justify-between items-center pb-2 border-b border-dashed border-white/10">
+                <span className="text-slate-400 font-sans">Store:</span>
+                <span className="text-white font-sans font-bold flex items-center gap-1.5">
                   <Image
                     src="/images/riel-emblem-logo.png"
                     alt=""
@@ -935,17 +956,17 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               </div>
 
               <div className="flex justify-between items-center">
-                <span className="text-[#64748B] font-sans">Order Number:</span>
+                <span className="text-slate-400 font-sans">Order Number:</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[#16A34A] font-bold">{activeOrder.orderNumber}</span>
+                  <span className="text-[#fde047] font-bold">{activeOrder.orderNumber}</span>
                   <button
                     type="button"
                     onClick={handleCopyOrderNumber}
-                    className="p-1 text-[#64748B] hover:text-[#16A34A] active:text-[#22C55E] transition-colors"
+                    className="p-1 text-slate-400 hover:text-[#fde047] transition-colors cursor-pointer"
                     aria-label="Copy order number"
                   >
                     {copiedOrderNo ? (
-                      <Check className="h-3.5 w-3.5 text-[#22C55E]" />
+                      <Check className="h-3.5 w-3.5 text-[#4ade80]" />
                     ) : (
                       <Copy className="h-3.5 w-3.5" />
                     )}
@@ -954,51 +975,56 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               </div>
 
               <div className="flex justify-between">
-                <span className="text-[#64748B] font-sans">Game:</span>
-                <span className="text-[#172033] font-sans font-semibold">{game.name}</span>
+                <span className="text-slate-400 font-sans">Game:</span>
+                <span className="text-slate-100 font-sans font-semibold">{game.name}</span>
               </div>
 
               <div className="flex justify-between">
-                <span className="text-[#64748B] font-sans">Player ID:</span>
-                <span className="text-[#172033] font-bold">{activeOrder.playerId}</span>
+                <span className="text-slate-400 font-sans">Package:</span>
+                <span className="text-slate-100 font-sans font-semibold">{activeOrder.packageName}</span>
+              </div>
+
+              <div className="flex justify-between">
+                <span className="text-slate-400 font-sans">Player ID:</span>
+                <span className="text-white font-bold">{activeOrder.playerId}</span>
               </div>
 
               {activeOrder.serverId && (
                 <div className="flex justify-between">
-                  <span className="text-[#64748B] font-sans">Server / Zone:</span>
-                  <span className="text-[#172033]">{activeOrder.serverId}</span>
+                  <span className="text-slate-400 font-sans">Server / Zone:</span>
+                  <span className="text-white">{activeOrder.serverId}</span>
                 </div>
               )}
 
               {activeOrder.playerName && (
                 <div className="flex justify-between">
-                  <span className="text-[#64748B] font-sans">IGN:</span>
-                  <span className="text-[#22C55E] font-sans">{activeOrder.playerName}</span>
+                  <span className="text-slate-400 font-sans">IGN:</span>
+                  <span className="text-[#4ade80] font-sans font-semibold">{activeOrder.playerName}</span>
                 </div>
               )}
 
-              <div className="flex justify-between">
-                <span className="text-[#64748B] font-sans">Amount Paid:</span>
-                <span className="text-[#16A34A] font-bold text-sm">
+              <div className="flex justify-between pt-2 border-t border-dashed border-white/10">
+                <span className="text-slate-400 font-sans">Amount Paid:</span>
+                <span className="text-[#fde047] font-extrabold text-sm">
                   ${activeOrder.amount.toFixed(2)} USD
                 </span>
               </div>
 
-              <div className="flex justify-between pt-1 border-t border-[#DCFCE7]">
-                <span className="text-[#64748B] font-sans">Status:</span>
-                <span className="text-[#22C55E] font-bold">PAID (CONFIRMED)</span>
+              <div className="flex justify-between">
+                <span className="text-slate-400 font-sans">Status:</span>
+                <span className="text-[#4ade80] font-bold">PAID (CONFIRMED)</span>
               </div>
 
               <div className="flex justify-between">
-                <span className="text-[#64748B] font-sans">Delivery:</span>
-                <span className="text-[#16A34A] font-sans">Automated Direct API</span>
+                <span className="text-slate-400 font-sans">Delivery:</span>
+                <span className="text-slate-200 font-sans">Automated Direct API</span>
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 pt-2">
+            <div className="flex flex-col gap-2.5 pt-1">
               <Link
                 href={`/orders?orderNumber=${encodeURIComponent(activeOrder.orderNumber)}`}
-                className="w-full rounded-xl bg-[#16A34A] hover:bg-[#22C55E] active:bg-[#15803D] py-3 text-xs font-bold text-white transition-colors shadow-xs flex items-center justify-center gap-1.5"
+                className="w-full rounded-xl bg-gradient-to-r from-[#fde047] to-[#f59e0b] hover:brightness-105 py-3 text-xs font-extrabold text-[#0b0d12] transition-all shadow-xs flex items-center justify-center gap-1.5"
               >
                 <span>Track Live Order Status</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -1006,7 +1032,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               <button
                 type="button"
                 onClick={() => setCheckoutComplete(false)}
-                className="w-full rounded-xl border border-[#DCFCE7] bg-white py-2.5 text-xs font-semibold text-[#64748B] hover:text-[#16A34A] hover:bg-[#F0FDF4] active:text-[#22C55E] transition-colors shadow-xs cursor-pointer"
+                className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
                 Close & Return to Game
               </button>

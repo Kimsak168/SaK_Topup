@@ -7,6 +7,7 @@ import { MlbbDrawEntry, type IMlbbDrawEntry, type MlbbDrawDeliveryStatus } from 
 import { checkVngzzPlayer, checkVngzzOrder, createVngzzOrder, isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
 import { getNormalizedPackages } from "@/lib/services/gameService";
 import { GamePackage } from "@/models/GamePackage";
+import { buildVerifyCacheKey, getCachedVerifyResult, setCachedVerifyResult } from "./playerVerifyCache";
 
 export const MLBB_CAMPAIGN_KEY = "mobile-legends" as const;
 
@@ -205,17 +206,32 @@ export function chooseMlbbDrawReward(rewards: IMlbbDrawReward[]) {
 }
 
 async function verifyMlbbAccount(userId: string, zoneId: string) {
-  const campaign = await ensureMlbbDrawCampaign();
-  const products = await getMlbbPackages();
+  const wbCache = getCachedVerifyResult<{ success: true; playerName?: string }>(
+    buildVerifyCacheKey("webbuilder", "mlbb", userId, zoneId)
+  );
+  if (wbCache?.success && wbCache.playerName) {
+    return { success: true as const, playerName: wbCache.playerName };
+  }
+  const vngCache = getCachedVerifyResult<{ success: true; playerName?: string }>(
+    buildVerifyCacheKey("vngzz2", "mlbb", userId, zoneId)
+  );
+  if (vngCache?.success && vngCache.playerName) {
+    return { success: true as const, playerName: vngCache.playerName };
+  }
+
+  const [campaign, products] = await Promise.all([ensureMlbbDrawCampaign(), getMlbbPackages()]);
   const bySku = new Map(products.map((product) => [product.supplierProductCode, product]));
   const checkReward = campaign.rewards.find((reward) => reward.isActive && isUsableProduct(bySku.get(reward.productSku)));
   if (!isVngzzGameConfigured() || !checkReward) {
     return { success: false as const, unavailable: true, message: "Mobile Legends account verification is unavailable." };
   }
   const result = await checkVngzzPlayer("mlbb", userId, zoneId);
-  return result.valid
-    ? { success: true as const, playerName: result.username || "Verified Player" }
-    : { success: false as const, unavailable: false, message: result.message || "Could not verify this Mobile Legends User ID and Zone ID." };
+  if (result.valid) {
+    const playerName = result.username || "Verified Player";
+    setCachedVerifyResult(buildVerifyCacheKey("vngzz2", "mlbb", userId, zoneId), { success: true, playerName });
+    return { success: true as const, playerName };
+  }
+  return { success: false as const, unavailable: false, message: result.message || "Could not verify this Mobile Legends User ID and Zone ID." };
 }
 
 export async function verifyMlbbDrawAccount(userId: string, zoneId: string) {

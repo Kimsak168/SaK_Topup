@@ -1,34 +1,85 @@
-.section { width: 100%; margin: 10px auto 20px; }
-.heading { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: #fde047; font-family: var(--font-khmer), sans-serif; font-size: clamp(19px, 2.2vw, 26px); font-weight: 800; line-height: 1.7; }
+.section { width: 100%; margin: 16px auto 26px; }
+.heading { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: #fde047; font-family: var(--font-khmer), sans-serif; font-size: clamp(18px, 2.2vw, 25px); font-weight: 800; line-height: 1.6; }
 .heading svg { flex-shrink: 0; color: #fbbf24; }
-.grid { --card-gap: 14px; display: grid; width: min(100%, 660px); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--card-gap); margin-inline: 0; padding: 6px; }
-.gridTwo { width: min(100%, 440px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.card { display: flex; min-width: 0; flex-direction: column; align-items: center; overflow: hidden; padding: 0 0 12px; border: 1px solid rgba(251, 191, 36, 0.34); border-radius: 16px; outline: 1px solid rgba(251, 191, 36, 0.12); outline-offset: 2px; background: linear-gradient(180deg, #10131c 0%, #07080d 100%); color: #f5f5f7; cursor: pointer; transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease; }
-.card:hover { transform: translateY(-4px); border-color: rgba(253, 224, 71, 0.72); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), 0 0 22px rgba(251, 191, 36, 0.18); }
+.grid { --card-gap: 16px; display: grid; width: min(100%, 680px); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--card-gap); margin-inline: 0; padding: 2px 0; }
+.gridTwo { width: min(100%, 452px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 0 14px;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #111520 0%, #08090f 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(253, 224, 71, 0.08);
+  color: #f5f5f7;
+  cursor: pointer;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease;
+}
+.card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(253, 224, 71, 0.72);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.58), 0 0 22px rgba(251, 191, 36, 0.18);
+}
 .card:active { transform: translateY(-1px) scale(0.98); }
 .card:focus-visible { outline: 2px solid #fde047; outline-offset: 3px; }
-.artwork { display: block; width: 100%; height: 175px; overflow: hidden; }
+.artwork {
+  display: block;
+  width: 100%;
+  height: 176px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.14);
+}
 .artwork img { transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
 .card:hover .artwork img { transform: scale(1.05); }
 .artwork > div { border: 0; border-radius: 0; }
-.cardTitle { margin: 10px 8px 0; color: #fde047; font-family: var(--font-khmer), sans-serif; font-size: 16px; font-weight: 800; line-height: 1.6; }
-.game { margin-top: 2px; color: #f3d38c; font: 650 11px/1.4 var(--font-inter), sans-serif; }
-.price { display: grid; min-width: 88px; min-height: 34px; margin-top: 8px; padding: 5px 14px; place-items: center; border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 10px; background: rgba(251, 191, 36, 0.08); color: #fde047; font: 850 16px/1.3 var(--font-inter), sans-serif; transition: background 200ms ease, border-color 200ms ease; }
-.card:hover .price { background: rgba(251, 191, 36, 0.15); border-color: rgba(253, 224, 71, 0.55); }
+.cardTitle {
+  margin: 12px 8px 0;
+  padding-inline: 4px;
+  color: #fde047;
+  font-family: var(--font-khmer), sans-serif;
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: center;
+}
+.game { margin-top: 3px; color: #e9cc8c; font: 650 11.5px/1.4 var(--font-inter), sans-serif; }
+.price {
+  display: grid;
+  min-width: 92px;
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 5px 14px;
+  place-items: center;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde047;
+  font: 850 15.5px/1.3 var(--font-inter), sans-serif;
+  transition: background 200ms ease, border-color 200ms ease;
+}
+.card:hover .price { background: rgba(251, 191, 36, 0.18); border-color: rgba(253, 224, 71, 0.62); }
 .notice { margin: 16px 0 0; color: var(--storefront-muted, #a9b8c8); font-size: 11px; line-height: 1.5; text-align: center; }
 @media (max-width: 600px) {
-  .grid { --card-gap: 10px; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; }
-  .gridTwo { width: min(100%, 340px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .card { padding: 0 0 10px; border-radius: 12px; outline-width: 1.5px; outline-offset: 2px; }
-  .artwork { height: 108px; }
-  .cardTitle { margin: 7px 4px 0; font-size: 12px; line-height: 1.4; text-align: center; }
-  .game { font-size: 9.5px; }
-  .price { min-width: 64px; min-height: 26px; margin-top: 6px; padding: 3px 8px; border-radius: 8px; font-size: 12px; }
+  .section { margin: 14px auto 22px; }
+  .heading { margin: 0 0 11px; gap: 8px; }
+  .grid { --card-gap: 9px; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; }
+  .gridTwo { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card { padding: 0 0 12px; border-radius: 14px; }
+  .artwork { height: 112px; }
+  .gridTwo .artwork { height: 128px; }
+  .cardTitle { margin: 9px 4px 0; font-size: 12px; line-height: 1.4; }
+  .game { margin-top: 2px; font-size: 10px; }
+  .price { min-width: 70px; min-height: 28px; margin-top: 8px; padding: 3px 10px; border-radius: 9px; font-size: 13px; }
 }
 @media (max-width: 360px) {
-  .grid { --card-gap: 8px; }
-  .artwork { height: 92px; }
+  .grid { --card-gap: 7px; }
+  .gridTwo { gap: 9px; }
+  .artwork { height: 96px; }
+  .gridTwo .artwork { height: 114px; }
   .cardTitle { font-size: 11px; }
-  .price { min-width: 56px; padding-inline: 6px; font-size: 11px; }
+  .price { min-width: 62px; padding-inline: 8px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .card { transition: none; } }

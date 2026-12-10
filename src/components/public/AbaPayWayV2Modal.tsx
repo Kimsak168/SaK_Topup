@@ -7,6 +7,25 @@ import QRCode from "qrcode";
 import { getKhqrMerchantName } from "@/lib/khqr";
 import styles from "./AbaPayWayV2Modal.module.css";
 
+let cachedBakongMarkPromise: Promise<HTMLImageElement | null> | null = null;
+function loadBakongMark(): Promise<HTMLImageElement | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  if (!cachedBakongMarkPromise) {
+    cachedBakongMarkPromise = new Promise<HTMLImageElement | null>((resolve) => {
+      const logo = new window.Image();
+      logo.crossOrigin = "anonymous";
+      logo.src = "/payments/bakong-mark.png";
+      if (logo.complete && logo.naturalWidth > 0) {
+        resolve(logo);
+        return;
+      }
+      logo.onload = () => resolve(logo.naturalWidth > 0 ? logo : null);
+      logo.onerror = () => resolve(null);
+    });
+  }
+  return cachedBakongMarkPromise;
+}
+
 export interface AbaPayWayV2ModalData {
   orderNumber: string;
   transactionId: string;
@@ -145,7 +164,11 @@ function KhqrPaymentDialog({
     return () => clearInterval(timer);
   }, [deadline, paymentEnded]);
 
-  // Render QR code with the centered Bakong logo badge
+  // Render QR code with the centered Bakong logo badge (preload mark immediately even while QR loads)
+  useEffect(() => {
+    void loadBakongMark();
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const fallback = data.qrImage || data.qrPngUrl || null;
@@ -160,54 +183,42 @@ function KhqrPaymentDialog({
           return;
         }
 
-        // Render at 840x840 with Error Correction H (30%)
+        // Render at 520x520 with Error Correction H (30%) for fast mobile encoding
         const canvas = document.createElement("canvas");
-        canvas.width = 840;
-        canvas.height = 840;
-        await QRCode.toCanvas(canvas, data.qrString, {
-          errorCorrectionLevel: "H",
-          margin: 4,
-          width: 840,
-          color: { dark: "#000000", light: "#ffffff" },
-        });
+        canvas.width = 520;
+        canvas.height = 520;
+        const [, logo] = await Promise.all([
+          QRCode.toCanvas(canvas, data.qrString, {
+            errorCorrectionLevel: "H",
+            margin: 3,
+            width: 520,
+            color: { dark: "#000000", light: "#ffffff" },
+          }),
+          loadBakongMark(),
+        ]);
 
         const ctx = canvas.getContext("2d");
-        if (ctx) {
-          const logo = new window.Image();
-          logo.crossOrigin = "anonymous";
-          logo.src = "/payments/bakong-mark.png";
+        if (ctx && logo && logo.naturalWidth > 0) {
+          const size = 80;
+          const radius = size / 2;
+          const ring = 4;
+          const cx = canvas.width / 2;
+          const cy = canvas.height / 2;
 
-          await new Promise<void>((resolve) => {
-            if (logo.complete && logo.naturalWidth > 0) {
-              resolve();
-            } else {
-              logo.onload = () => resolve();
-              logo.onerror = () => resolve();
-            }
-          });
+          // Smooth white circular ring
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.fill();
 
-          if (logo.complete && logo.naturalWidth > 0) {
-            const size = 128;
-            const radius = size / 2;
-            const ring = 6;
-            const cx = canvas.width / 2;
-            const cy = canvas.height / 2;
-
-            // Smooth white circular ring
-            ctx.fillStyle = "#ffffff";
-            ctx.beginPath();
-            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Inner Bakong mark
-            const innerRadius = radius - ring;
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(cx, cy, innerRadius, 0, Math.PI * 2);
-            ctx.clip();
-            ctx.drawImage(logo, cx - innerRadius, cy - innerRadius, innerRadius * 2, innerRadius * 2);
-            ctx.restore();
-          }
+          // Inner Bakong mark
+          const innerRadius = radius - ring;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, innerRadius, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(logo, cx - innerRadius, cy - innerRadius, innerRadius * 2, innerRadius * 2);
+          ctx.restore();
         }
 
         const url = canvas.toDataURL("image/png");

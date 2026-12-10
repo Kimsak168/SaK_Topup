@@ -7,6 +7,7 @@ import { FreeFireDrawEntry, type IFreeFireDrawEntry } from "@/models/FreeFireDra
 import { GamePackage } from "@/models/GamePackage";
 import { checkWebBuilderPlayer, createWebBuilderOrder, getWebBuilderOrder } from "@/lib/suppliers/webbuilder";
 import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, type FreeFireBoxType, type FreeFireRewardKey } from "@/lib/freeFireBoxConfig";
+import { buildVerifyCacheKey, getCachedVerifyResult, setCachedVerifyResult } from "./playerVerifyCache";
 
 export const FREE_FIRE_CAMPAIGN_KEY = "free-fire";
 export const FREE_FIRE_REWARD_KEYS = ["weekly", "weekly-lite", "monthly", "3-in-1"] as const;
@@ -160,10 +161,16 @@ export function chooseFreeFireDrawReward(rewards: IFreeFireDrawReward[]) {
 }
 
 let cachedVerifyProductId: { id: string; expiresAt: number } | null = null;
+const DEFAULT_FF_VERIFY_PRODUCT_ID = "web_product_9c49381bdfe8553e36e8e506";
 
 export async function verifyFreeFirePlayer(playerId: string) {
   if (!process.env.WEBBUILDER_API_KEY?.trim()) {
     return { success: false as const, unavailable: true, message: "Account verification is temporarily unavailable." };
+  }
+  const cacheKey = buildVerifyCacheKey("webbuilder", "freefire_khsgmy", playerId);
+  const cached = getCachedVerifyResult<{ success: true; playerName: string }>(cacheKey);
+  if (cached?.success && cached.playerName) {
+    return { success: true as const, playerName: cached.playerName };
   }
   let productId =
     process.env.NODE_ENV !== "test" && cachedVerifyProductId && cachedVerifyProductId.expiresAt > Date.now()
@@ -176,18 +183,18 @@ export async function verifyFreeFirePlayer(playerId: string) {
     const firstReward = campaign.rewards.find((reward) =>
       reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode))
     );
-    productId = firstReward?.supplierProductCode;
+    productId = firstReward?.supplierProductCode || DEFAULT_FF_VERIFY_PRODUCT_ID;
     if (productId && process.env.NODE_ENV !== "test") {
       cachedVerifyProductId = { id: productId, expiresAt: Date.now() + 5 * 60_000 };
     }
   }
-  if (!productId) {
-    return { success: false as const, unavailable: true, message: "Account verification is temporarily unavailable." };
-  }
   const result = await checkWebBuilderPlayer(productId, playerId);
-  return result.success
-    ? { success: true as const, playerName: result.username || "Verified Player" }
-    : { success: false as const, unavailable: Boolean(result.isUnavailable), message: result.message || "Could not verify this Free Fire Player ID." };
+  if (result.success) {
+    const playerName = result.username || "Verified Player";
+    setCachedVerifyResult(cacheKey, { success: true, playerName });
+    return { success: true as const, playerName };
+  }
+  return { success: false as const, unavailable: Boolean(result.isUnavailable), message: result.message || "Could not verify this Free Fire Player ID." };
 }
 
 export async function createFreeFireDrawEntry(playerId: string, playerName: string) {

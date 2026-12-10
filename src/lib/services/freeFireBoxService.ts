@@ -109,9 +109,11 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
   if (checkout && (checkout.boxType || "standard") !== boxType) throw new FreeFireBoxError("This checkout belongs to another box type.", 409);
   if (!checkout) {
     if (!isVngZz2Configured()) throw new FreeFireBoxError("ABA KHQR is temporarily unavailable.", 503);
-    await ensureFreeFireDrawCampaign(boxType);
-    await releaseExpiredReservations();
-    const verification = await verifyFreeFirePlayer(playerId);
+    const [, , verification] = await Promise.all([
+      ensureFreeFireDrawCampaign(boxType),
+      releaseExpiredReservations(),
+      verifyFreeFirePlayer(playerId),
+    ]);
     if (!verification.success) throw new FreeFireBoxError(verification.message, verification.unavailable ? 503 : 400);
     const session = await mongoose.startSession();
     try {

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { toast } from "sonner";
 import {
   Search,
@@ -178,81 +179,103 @@ function OrderTrackingContent() {
               {orders.map((order) => (
                 <div
                   key={order.orderNumber}
-                  className="min-w-0 rounded-2xl border border-[#BBF7D0] bg-white p-4 sm:p-6 space-y-4 shadow-xs"
+                  className="min-w-0 rounded-2xl border border-[rgba(253,224,71,0.3)] bg-[#0e121b] p-4 sm:p-6 space-y-4 shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DCFCE7] pb-4">
+                  {/* Branded Website Receipt Header */}
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-white/15">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="relative size-9 shrink-0 overflow-hidden rounded-xl border border-[rgba(253,224,71,0.45)] bg-[#090b10] p-0.5">
+                        <Image
+                          src="/images/riel-emblem-logo.png"
+                          alt="Riel Topup"
+                          width={36}
+                          height={36}
+                          className="size-full object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block text-sm font-black text-[#fde047] tracking-tight">Riel Topup</span>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Official Order Receipt</span>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-[rgba(253,224,71,0.28)] bg-[rgba(253,224,71,0.08)] px-2.5 py-0.5 text-[10px] font-bold text-[#fde047]">
+                      rieltopup.store
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-all font-mono font-bold text-[#16A34A] text-base">
+                        <span className="break-all font-mono font-bold text-[#fde047] text-base">
                           {order.orderNumber}
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                             order.fulfillmentStatus === "completed"
-                              ? "bg-emerald-50 text-[#22C55E] border border-[#22C55E]/30"
+                              ? "bg-[rgba(34,197,94,0.14)] text-[#4ade80] border border-[rgba(74,222,128,0.38)]"
                               : order.fulfillmentStatus === "failed"
-                              ? "bg-rose-50 text-[#EF4444] border border-[#EF4444]/30"
-                              : "bg-amber-50 text-[#F59E0B] border border-[#F59E0B]/30"
+                              ? "bg-rose-500/15 text-[#f87171] border border-rose-400/35"
+                              : "bg-amber-500/15 text-[#fbbf24] border border-amber-400/35"
                           }`}
                         >
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${
                               order.fulfillmentStatus === "completed"
-                                ? "bg-[#22C55E]"
+                                ? "bg-[#4ade80]"
                                 : order.fulfillmentStatus === "failed"
-                                ? "bg-[#EF4444]"
-                                : "bg-[#F59E0B]"
+                                ? "bg-[#f87171]"
+                                : "bg-[#fbbf24]"
                             }`}
                           />
                           Fulfillment: {order.fulfillmentStatus}
                         </span>
                       </div>
-                      <p className="text-xs text-[#64748B] mt-0.5">
+                      <p className="text-xs text-slate-400 mt-1">
                         Placed on {new Date(order.createdAt).toLocaleString()}
                       </p>
                     </div>
 
                     <div className="text-left sm:text-right">
-                      <span className="text-[10px] uppercase font-bold text-[#64748B]">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">
                         Paid Amount
                       </span>
-                      <div className="text-lg font-black text-[#172033]">
+                      <div className="text-lg font-black text-[#fde047]">
                         ${order.amount.toFixed(2)} {order.currency}
                       </div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs [&>div]:min-w-0 [&_p]:break-words">
-                    <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#DCFCE7]">
-                      <span className="text-[#64748B] text-[10px]">Game & Denomination:</span>
-                      <p className="font-bold text-[#172033] mt-0.5">{order.gameName}</p>
-                      <p className="text-[#16A34A] text-[11px] font-semibold">{order.packageName}</p>
+                    <div className="p-3 rounded-xl bg-[#080b11] border border-white/10">
+                      <span className="text-slate-400 text-[10px]">Game & Denomination:</span>
+                      <p className="font-bold text-white mt-0.5">{order.gameName}</p>
+                      <p className="text-[#fde047] text-[11px] font-semibold">{order.packageName}</p>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#DCFCE7]">
-                      <span className="text-[#64748B] text-[10px]">Target Account:</span>
-                      <p className="font-mono font-bold text-[#172033] mt-0.5">
+                    <div className="p-3 rounded-xl bg-[#080b11] border border-white/10">
+                      <span className="text-slate-400 text-[10px]">Target Account:</span>
+                      <p className="font-mono font-bold text-white mt-0.5">
                         UID: {order.playerId}
                       </p>
                       {order.serverId && (
-                        <p className="font-mono text-[#64748B] text-[10px]">
+                        <p className="font-mono text-slate-400 text-[10px]">
                           Zone: {order.serverId}
                         </p>
                       )}
                       {order.playerName && (
-                        <p className="text-[#22C55E] font-semibold text-[11px]">
+                        <p className="text-[#4ade80] font-semibold text-[11px]">
                           IGN: {order.playerName}
                         </p>
                       )}
                     </div>
 
-                    <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#DCFCE7]">
-                      <span className="text-[#64748B] text-[10px]">Payment Status:</span>
-                      <p className="font-bold text-[#172033] uppercase mt-0.5">
+                    <div className="p-3 rounded-xl bg-[#080b11] border border-white/10">
+                      <span className="text-slate-400 text-[10px]">Payment Status:</span>
+                      <p className="font-bold text-white uppercase mt-0.5">
                         {order.paymentMethod} (
-                        <span className="text-[#22C55E]">{order.paymentStatus}</span>)
+                        <span className="text-[#4ade80]">{order.paymentStatus}</span>)
                       </p>
-                      <p className="text-[#64748B] text-[11px] mt-0.5">
+                      <p className="text-slate-400 text-[11px] mt-0.5">
                         Automated Direct API Delivery
                       </p>
                     </div>
