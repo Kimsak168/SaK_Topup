@@ -18,4 +18,4 @@ scripts:
     language: text/javascript
     code: |-
       pm.test('VIP pending purchase can resume', () => pm.response.to.have.status(200));
-      pm.test('VIP remains locked before settlement', () => { pm.expect(pm.response.json().isPaid).to.eql(false); pm.expect(pm.response.json().price).to.eql(2); });
+      pm.test('VIP remains locked before settlement', () => { pm.expect(pm.response.json().isPaid).to.eql(false); pm.expect(pm.response.json().price).to.eql(1.99); });

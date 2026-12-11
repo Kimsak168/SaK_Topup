@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Free Fire paid Lucky Box
   version: 1.2.0
-  description: Server-priced checkouts cost USD 0.69 for standard or USD 2 for VIP. Settlement is verified before redemption; a token cannot switch box types. VIP has its own campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1. Authenticated Free Fire campaign administration accepts boxType (standard by default) as a GET query parameter and PATCH body field, with independent odds, inventory and paidBoxEnabled settings. Omitted paidBoxEnabled preserves its value. Free promotion settings are independent of paid checkout.
+  description: Server-priced checkouts cost USD 0.69 for standard or USD 1.99 for VIP. Settlement is verified before redemption; a token cannot switch box types. VIP has its own campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1. Authenticated Free Fire campaign administration accepts boxType (standard by default) as a GET query parameter and PATCH body field, with independent odds, inventory and paidBoxEnabled settings. Omitted paidBoxEnabled preserves its value. Free promotion settings are independent of paid checkout.
 servers:
   - url: http://localhost:3000
 paths:
@@ -16,12 +16,12 @@ paths:
             type: string
             enum: [standard, vip]
             default: standard
-          description: Standard costs 0.69 USD; VIP costs 2 USD and has a separate campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1 rewards.
+          description: Standard costs 0.69 USD; VIP costs 1.99 USD and has a separate campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1 rewards.
       summary: Check paid Lucky Box availability independently of the free promotion
       description: All four rewards must be configured and deliverable. Zero-weight rewards are allowed and can never win. At least one reward must have positive weight. A single reward weighted 100 with the others 0 guarantees that reward for new purchases. Existing reserved or paid purchases retain their original saved reward. Free promotion and paid availability switches are independent.
       responses:
         '200':
-          description: success, boxType, isOpen, server price (0.69 standard or 2 VIP), currency (USD), four rewards, entriesRemaining, and notice or null
+          description: success, boxType, isOpen, server price (0.69 standard or 1.99 VIP), currency (USD), four rewards, entriesRemaining, and notice or null
         '400':
           $ref: '#/components/responses/BadRequest'
         '503':
@@ -52,7 +52,7 @@ paths:
         '200':
           description: Checkout resumed; contains orderNumber, paymentStatus, and payment dialog data when a QR exists
         '201':
-          description: Checkout created; amount is 0.69 USD for standard or 2 USD for VIP. Response includes boxType and price. Existing purchases retain their original amount and reward.
+          description: Checkout created; amount is 0.69 USD for standard or 1.99 USD for VIP. Response includes boxType and price. Existing purchases retain their original amount and reward.
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':

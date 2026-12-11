@@ -171,8 +171,30 @@ export async function createMlbbBox(userId: string, token: string, zoneId: strin
     }
     if (qr.transactionId.startsWith("SANDBOX-") || qr.transactionId.startsWith("TXN-SANDBOX-") || Math.round(qr.amount * 100) !== Math.round(checkout.amount * 100) || qr.currency !== "USD") throw new MlbbBoxError("Payment provider returned invalid checkout details.", 503);
     checkout = await MlbbBoxCheckout.findOneAndUpdate({ _id: checkout._id, transactionId: { $exists: false } }, { $set: { transactionId: qr.transactionId, qr, qrCreationStatus: "ready" } }, { returnDocument: "after" }) || await findMlbbBox(token);
+    const watchOrderNum = checkout.orderNumber;
+    try {
+      after(async () => { await watchMlbbBoxUntilSettled(watchOrderNum); });
+    } catch {
+      void watchMlbbBoxUntilSettled(watchOrderNum).catch(() => {});
+    }
   }
   return { checkout, created };
+}
+
+export async function watchMlbbBoxUntilSettled(orderNumber: string, maxWaitMs = 52_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    try {
+      await prepare();
+      const doc = await MlbbBoxCheckout.findOne({ orderNumber });
+      if (!doc || doc.paidAt || doc.paymentStatus === "FAILED") return;
+      const updated = await reconcileMlbbBoxCheckout(doc);
+      if (updated.paidAt || updated.paymentStatus === "FAILED") return;
+    } catch {
+      // Transient provider inquiry error; retry on next tick
+    }
+  }
 }
 
 export function matchesBoxPayment(checkout: Pick<IMlbbBoxCheckout, "transactionId" | "amount" | "currency">, payment: CheckTransactionResult) {
@@ -181,8 +203,9 @@ export function matchesBoxPayment(checkout: Pick<IMlbbBoxCheckout, "transactionI
     Math.round(payment.amount * 100) === Math.round(checkout.amount * 100) && payment.currency === checkout.currency;
 }
 
-export async function checkMlbbBox(token: string) {
-  let checkout = await findMlbbBox(token);
+export async function reconcileMlbbBoxCheckout(initial: IMlbbBoxCheckout): Promise<IMlbbBoxCheckout> {
+  await prepare();
+  let checkout = initial;
   if (checkout.paidAt) return checkout;
   if (!checkout.transactionId) {
     if (checkout.expiresAt.getTime() <= Date.now()) {
@@ -199,7 +222,7 @@ export async function checkMlbbBox(token: string) {
     if (payment.state === "EXPIRED" || payment.state === "FAILED") {
       await MlbbBoxCheckout.updateOne({ _id: checkout._id, paidAt: { $exists: false } }, { $set: { paymentStatus: payment.state } });
     }
-    return findMlbbBox(token);
+    return (await MlbbBoxCheckout.findById(checkout._id)) || checkout;
   }
   let newlyPaid = false;
   const session = await mongoose.startSession();
@@ -225,7 +248,7 @@ export async function checkMlbbBox(token: string) {
       await Payment.updateOne({ paymentId: checkout.orderNumber }, { $setOnInsert: { paymentId: checkout.orderNumber, orderNumber: checkout.orderNumber, gateway: "aba_payway_v2", transactionId: checkout.transactionId, amount: checkout.amount, currency: checkout.currency, status: "PAID", paidAt: checkout.paidAt } }, { upsert: true, session });
     });
   } finally { await session.endSession(); }
-  const saved = await findMlbbBox(token);
+  const saved = (await MlbbBoxCheckout.findById(checkout._id)) || checkout;
   if (newlyPaid && saved.paymentStatus === "PAID") {
     const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
     await sendTelegramNotification({
@@ -250,6 +273,10 @@ export async function checkMlbbBox(token: string) {
     }).catch(() => {});
   }
   return saved;
+}
+
+export async function checkMlbbBox(token: string) {
+  return reconcileMlbbBoxCheckout(await findMlbbBox(token));
 }
 
 export async function boxCheckoutResponse(checkout: IMlbbBoxCheckout) {

@@ -1,0 +1,139 @@
+@property --promotion-rotation {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.carousel,
+.empty {
+  width: 100%;
+  max-width: 1100px;
+  margin-inline: auto;
+}
+
+.empty {
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.stage {
+  --card-width: clamp(180px, 72cqw, 660px);
+  --radius: clamp(125px, 39cqw, 410px);
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 2;
+  max-height: 540px;
+  min-height: 200px;
+  overflow: hidden;
+}
+
+.stage[data-single="true"] {
+  aspect-ratio: 16 / 9;
+  max-height: 560px;
+  min-height: 0;
+}
+
+.viewport {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  perspective: 1500px;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.stage[data-single="false"] .viewport {
+  cursor: grab;
+  animation: rise 650ms ease-out both;
+}
+
+.viewport:active {
+  cursor: grabbing;
+}
+
+.ring {
+  position: relative;
+  width: var(--card-width);
+  aspect-ratio: 16 / 9;
+  transform: rotateX(-5deg);
+  transform-style: preserve-3d;
+  transition: --promotion-rotation 850ms cubic-bezier(.22, .65, .28, 1);
+}
+
+.ring[data-dragging="true"] {
+  transition: none;
+}
+
+.placeholder {
+  width: var(--card-width);
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #3b2913;
+}
+
+.card {
+  --orbit-angle: calc(var(--angle) + var(--promotion-rotation));
+  --orbit-x: sin(var(--orbit-angle));
+  --orbit-depth: cos(var(--orbit-angle));
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #110d08;
+  box-shadow: 0 15px 36px #0008;
+  backface-visibility: hidden;
+  transform:
+    translate3d(calc(var(--orbit-x) * var(--radius)), 0, calc((var(--orbit-depth) - 1) * var(--radius)))
+    rotateY(calc(var(--orbit-x) * 48deg));
+  opacity: clamp(0, calc((var(--orbit-depth) + .8) * 2), 1);
+  filter: brightness(clamp(.45, calc(.7 + var(--orbit-depth) * .3), 1));
+}
+
+.card img {
+  object-fit: contain;
+}
+
+.card a,
+.card button,
+.unavailable {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: #fff4d8;
+}
+
+.card button {
+  cursor: pointer;
+}
+
+.card a:focus-visible {
+  outline: 2px solid #ffe099;
+  outline-offset: -3px;
+}
+
+.unavailable {
+  padding: 1rem;
+  text-align: center;
+}
+
+.stage[data-single="true"] .ring {
+  width: 100%;
+  height: 100%;
+  transform: none;
+}
+
+.stage[data-single="true"] .card {
+  transform: none;
+  filter: none;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-single="false"] .viewport { animation: none; }
+  .ring, .card { transition: none; }
+}

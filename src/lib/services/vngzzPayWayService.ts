@@ -359,9 +359,52 @@ export async function generateVngZz2Qr(params: GenerateQrParams): Promise<Genera
 
 const inFlightChecks = new Map<string, Promise<CheckTransactionResult>>();
 
+async function fetchVngZz2StoredTransaction(
+  config: VngZz2Config,
+  cleanTxnId: string,
+  timeoutMs: number
+): Promise<CheckTransactionResult | null> {
+  try {
+    const res = await fetch(`${config.baseUrl}/v1/transactions/${encodeURIComponent(cleanTxnId)}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "X-API-Key": config.apiKey,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || body.success === false) return null;
+    const data = ((body.data && typeof body.data === "object" ? body.data : body) || {}) as Record<string, unknown>;
+    if (typeof data.transaction_id !== "string" || data.transaction_id !== cleanTxnId) return null;
+    const rawState = String(data.state || "").toUpperCase();
+    if (rawState !== "PAID" || (data.is_paid !== undefined && data.is_paid !== true)) return null;
+    const amount = typeof data.amount === "number" ? data.amount : parseFloat(String(data.amount || 0));
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return {
+      success: true,
+      transactionId: cleanTxnId,
+      state: "PAID",
+      isPaid: true,
+      amount,
+      currency: String(data.currency || "USD").toUpperCase(),
+      action: "approved",
+      code: data.code ? String(data.code) : undefined,
+      paywayTransactionId: data.payway_transaction_id ? String(data.payway_transaction_id) : undefined,
+      receiptUrl: data.receipt_url ? String(data.receipt_url) : undefined,
+      checkedAt: new Date().toISOString(),
+      message: "Transaction settled via VngZz2 record.",
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 2. Check payment status for a transaction
- * POST /v1/check_transaction
+ * POST /v1/check_transaction (with GET /v1/transactions/:id fallback for post-expiry grace settlements)
  */
 export async function checkVngZz2Transaction(
   transactionId: string,
@@ -434,6 +477,8 @@ export async function checkVngZz2Transaction(
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err: unknown) {
+      const stored = await fetchVngZz2StoredTransaction(config, cleanTxnId, Math.min(timeoutMs, 5000));
+      if (stored) return stored;
       const isTimeout = Boolean(
         err && typeof err === "object" && "name" in err && (err.name === "TimeoutError" || err.name === "AbortError")
       );
@@ -448,10 +493,14 @@ export async function checkVngZz2Transaction(
     try {
       body = await response.json();
     } catch {
+      const stored = await fetchVngZz2StoredTransaction(config, cleanTxnId, Math.min(timeoutMs, 5000));
+      if (stored) return stored;
       throw new VngZz2ApiError(`Transaction check returned non-JSON HTTP ${response.status}`, response.status);
     }
 
     if (!response.ok || body.success === false) {
+      const stored = await fetchVngZz2StoredTransaction(config, cleanTxnId, Math.min(timeoutMs, 5000));
+      if (stored) return stored;
       const errorMsg = (body.message as string) || "Failed to check transaction";
       const code = (body.code as string) || "CHECK_ERROR";
       // A failed status inquiry is not evidence that the payment failed.
@@ -462,6 +511,14 @@ export async function checkVngZz2Transaction(
     const rawState = String(data.state || "PENDING").toUpperCase();
     const state: CheckTransactionResult["state"] =
       rawState === "PAID" ? "PAID" : rawState === "FAILED" ? "FAILED" : rawState === "EXPIRED" ? "EXPIRED" : "PENDING";
+
+    // VngZz2's POST /v1/check_transaction returns EXPIRED once the 3-minute timer passes,
+    // even when VngZz2's 15-minute PayWay grace sweeper settled the transaction as PAID
+    // in GET /v1/transactions/:id. Always check the stored record before accepting EXPIRED/FAILED.
+    if (rawState === "EXPIRED" || rawState === "FAILED") {
+      const stored = await fetchVngZz2StoredTransaction(config, cleanTxnId, Math.min(timeoutMs, 5000));
+      if (stored) return stored;
+    }
 
     // The documented transaction state is authoritative. Transport result codes,
     // truthy strings and API acceptance never establish settlement.

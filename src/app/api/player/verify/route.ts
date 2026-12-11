@@ -214,11 +214,11 @@ export async function POST(req: NextRequest) {
       targetSupplier === "webbuilder" ? DEFAULT_PRODUCT_IDS[gameIdentifier] : undefined;
     const bodyProductId = String(body.productId || body.product_id || body.packageId || "").trim();
     const canSpeculateWebBuilder =
-      Boolean(defaultProductId || bodyProductId) && (!serverRequiredDefault || Boolean(cleanServerId));
+      Boolean(defaultProductId) && !bodyProductId && (!serverRequiredDefault || Boolean(cleanServerId));
 
     const speculativeWbPromise =
       targetSupplier === "webbuilder" && canSpeculateWebBuilder
-        ? verifyWebBuilder(bodyProductId || defaultProductId!, cleanUserId, cleanServerId)
+        ? verifyWebBuilder(defaultProductId!, cleanUserId, cleanServerId)
         : null;
 
     let game = null;
@@ -250,11 +250,12 @@ export async function POST(req: NextRequest) {
     // ==========================================
     if (targetSupplier === "webbuilder" || isHonorOfKings || isFreeFire) {
       let productId = bodyProductId;
-      if (!productId && (regionalCode || targetCode === "zepeto")) {
+      if (regionalCode || (!productId && targetCode === "zepeto")) {
         const dbProduct = await timed("db_pkg", () =>
           GamePackage.findOne({
             supplier: "webbuilder",
             gameCode: regionalCode || targetCode,
+            ...(productId ? { supplierProductCode: productId } : {}),
             isActive: true,
             supplierAvailable: { $ne: false },
           })
@@ -266,7 +267,9 @@ export async function POST(req: NextRequest) {
           productId = dbProduct.supplierProductCode;
         } else {
           const products = await timed("catalogue", () => getWebBuilderProducts({ gameCode: regionalCode || targetCode }));
-          const product = products.find(isWebBuilderProductAvailable);
+          const product = products.find((candidate) =>
+            (!productId || candidate.id === productId) && isWebBuilderProductAvailable(candidate)
+          );
           if (!product) return respond({ success: false, isUnavailable: true, message: "The selected package is unavailable for this game and region." });
           productId = product.id;
         }

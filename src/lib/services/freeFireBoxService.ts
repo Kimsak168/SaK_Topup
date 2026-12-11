@@ -168,8 +168,30 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
     }
     if (qr.transactionId.startsWith("SANDBOX-") || qr.transactionId.startsWith("TXN-SANDBOX-") || Math.round(qr.amount * 100) !== Math.round(checkout.amount * 100) || qr.currency !== "USD") throw new FreeFireBoxError("Payment provider returned invalid checkout details.", 503);
     checkout = await FreeFireBoxCheckout.findOneAndUpdate({ _id: checkout._id, transactionId: { $exists: false } }, { $set: { transactionId: qr.transactionId, qr, qrCreationStatus: "ready" } }, { returnDocument: "after" }) || await findFreeFireBox(token);
+    const watchOrderNum = checkout.orderNumber;
+    try {
+      after(async () => { await watchFreeFireBoxUntilSettled(watchOrderNum); });
+    } catch {
+      void watchFreeFireBoxUntilSettled(watchOrderNum).catch(() => {});
+    }
   }
   return { checkout, created };
+}
+
+export async function watchFreeFireBoxUntilSettled(orderNumber: string, maxWaitMs = 52_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    try {
+      await prepare();
+      const doc = await FreeFireBoxCheckout.findOne({ orderNumber });
+      if (!doc || doc.paidAt || doc.paymentStatus === "FAILED") return;
+      const updated = await reconcileFreeFireBoxCheckout(doc);
+      if (updated.paidAt || updated.paymentStatus === "FAILED") return;
+    } catch {
+      // Transient provider inquiry error; retry on next tick
+    }
+  }
 }
 
 export function matchesBoxPayment(checkout: Pick<IFreeFireBoxCheckout, "transactionId" | "amount" | "currency">, payment: CheckTransactionResult) {
@@ -178,8 +200,9 @@ export function matchesBoxPayment(checkout: Pick<IFreeFireBoxCheckout, "transact
     Math.round(payment.amount * 100) === Math.round(checkout.amount * 100) && payment.currency === checkout.currency;
 }
 
-export async function checkFreeFireBox(token: string) {
-  let checkout = await findFreeFireBox(token);
+export async function reconcileFreeFireBoxCheckout(initial: IFreeFireBoxCheckout): Promise<IFreeFireBoxCheckout> {
+  await prepare();
+  let checkout = initial;
   if (checkout.paidAt) return checkout;
   if (!checkout.transactionId) {
     if (checkout.expiresAt.getTime() <= Date.now()) {
@@ -196,7 +219,7 @@ export async function checkFreeFireBox(token: string) {
     if (payment.state === "EXPIRED" || payment.state === "FAILED") {
       await FreeFireBoxCheckout.updateOne({ _id: checkout._id, paidAt: { $exists: false } }, { $set: { paymentStatus: payment.state } });
     }
-    return findFreeFireBox(token);
+    return (await FreeFireBoxCheckout.findById(checkout._id)) || checkout;
   }
   let newlyPaid = false;
   const session = await mongoose.startSession();
@@ -222,7 +245,7 @@ export async function checkFreeFireBox(token: string) {
       await Payment.updateOne({ paymentId: checkout.orderNumber }, { $setOnInsert: { paymentId: checkout.orderNumber, orderNumber: checkout.orderNumber, gateway: "aba_payway_v2", transactionId: checkout.transactionId, amount: checkout.amount, currency: checkout.currency, status: "PAID", paidAt: checkout.paidAt } }, { upsert: true, session });
     });
   } finally { await session.endSession(); }
-  const saved = await findFreeFireBox(token);
+  const saved = (await FreeFireBoxCheckout.findById(checkout._id)) || checkout;
   if (newlyPaid && saved.paymentStatus === "PAID") {
     const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
     await sendTelegramNotification({
@@ -246,6 +269,10 @@ export async function checkFreeFireBox(token: string) {
     }).catch(() => {});
   }
   return saved;
+}
+
+export async function checkFreeFireBox(token: string) {
+  return reconcileFreeFireBoxCheckout(await findFreeFireBox(token));
 }
 
 export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {

@@ -286,15 +286,15 @@ test('MLBB regional fallback preserves success and shares one deadline across su
   const res = await route(verificationRequest('mlbb', 'test-zone'));
   assert.equal((await res.json()).success, true);
   assert.deepEqual(calls, ['mlbb', 'mlbb_global']);
-  assert.deepEqual(deadlines.map(d => d.ms), [8000, 5000, 5000]);
+  assert.deepEqual(deadlines.map(d => d.ms), [7000, 4800, 4800]);
   deadlines[0].controller.abort();
   assert.ok(signals.every(signal => signal.aborted));
 });
 
-test('verification timeout is a shared eight-second budget, not a new ten-second wait per fallback', async () => {
+test('verification timeout is a shared seven-second budget, not a new ten-second wait per fallback', async () => {
   const budgets = [];
-  // Accelerated real aborts exercise the route without waiting eight seconds.
-  const signals = { any: signals => AbortSignal.any(signals), timeout: ms => { budgets.push(ms); return AbortSignal.timeout(ms === 8000 ? 80 : 15); } };
+  // Accelerated real aborts exercise the route without waiting seven seconds.
+  const signals = { any: signals => AbortSignal.any(signals), timeout: ms => { budgets.push(ms); return AbortSignal.timeout(ms === 7000 ? 80 : 15); } };
   const unavailable = { success: false, isUnavailable: true };
   let fallbackHadTime = false;
   const route = verificationRoute(
@@ -312,7 +312,7 @@ test('verification timeout is a shared eight-second budget, not a new ten-second
     const body = await res.json();
     assert.equal(body.isUnavailable, true);
     assert.equal(body.isInvalidId, undefined);
-    assert.deepEqual(budgets, [8000, 5000, 5000]);
+    assert.deepEqual(budgets, [7000, 4800, 4800]);
     assert.equal(fallbackHadTime, true);
   } finally { clearTimeout(keepAlive); }
 });
@@ -552,7 +552,7 @@ function checkout(sellingPrice, isActive = true, existing = false) {
   const pkg = { _id: 'p', sellingPrice, isActive, name: 'Package', supplierProductCode: 'product', buyingPrice: 1 };
   const order = { supplier: 'g2bulk', supplierProductCode: 'product', gameSlug: 'free-fire', paymentStatus: 'PENDING', amount: 1, save: async () => writes.push('save') };
   const route = loader({
-    'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
+    'next/server': { after: () => {}, NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
     '@/lib/mongodb': { connectDB: async () => {} },
     '@/models/Game': { Game: { findOne: () => ({ lean: async () => ({ name: 'Free Fire', requiresServer: false, checkoutSupported: true, supplier: 'g2bulk' }) }) } },
     '@/models/GamePackage': { GamePackage: { findOne: () => ({ lean: async () => pkg }) } },
@@ -561,7 +561,7 @@ function checkout(sellingPrice, isActive = true, existing = false) {
     '@/lib/services/vngzzPayWayService': {
       isVngZz2Configured: () => true,
       VngZz2ConfigError: class extends Error {},
-      generateVngZz2Qr: async data => { writes.push({ signedAmount: data.amount }); return { qrString: 'khqr', md5: 'test-hash' }; },
+      generateVngZz2Qr: async data => { writes.push({ signedAmount: data.amount }); return { transactionId: 'fixture-transaction', qrString: 'khqr', md5: 'test-hash' }; },
     },
   })('src/app/api/payment/vngzz2/create/route.ts');
   return { writes, call: () => route.POST({ json: async () => existing ? { orderNumber: 'existing' } : { gameSlug: 'free-fire', supplier: 'g2bulk', supplierProductCode: 'product', playerId: 'test', amount: 0.01, sellingPrice: 0.01 } }) };
@@ -569,9 +569,11 @@ function checkout(sellingPrice, isActive = true, existing = false) {
 
 test('checkout ignores submitted price and signs the current database price', async () => {
   const flow = checkout(9.25);
-  assert.equal((await flow.call()).body.amount, 9.25);
-  assert.equal(flow.writes[0].amount, 9.25);
-  assert.equal(flow.writes[1].signedAmount, 9.25);
+  const result = await flow.call();
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.amount, 9.25);
+  assert.equal(flow.writes.find(write => write.orderNumber)?.amount, 9.25);
+  assert.equal(flow.writes.find(write => write.signedAmount !== undefined)?.signedAmount, 9.25);
 });
 
 test('unavailable or unpriced packages cannot create or resume a payment', async () => {
@@ -1132,6 +1134,7 @@ test('regional verification uses its own product and never falls back to an unre
   const { POST } = loader({
     'next/server': { NextResponse: Response },
     '@/lib/services/verificationGameService': { getVerificationGame: async () => ({ supplier: 'webbuilder', supplierGameCode: 'mlbb_global', requiresServer: false }) },
+    '@/models/GamePackage': { GamePackage: { findOne: () => ({ select: () => ({ lean: async () => null }) }) } },
     '@/lib/suppliers/g2bulk': { checkG2BulkPlayer: () => assert.fail('A regional verification must not use the KH fallback') },
     '@/lib/suppliers/webbuilder': {
       getWebBuilderProducts: async options => { assert.equal(options.gameCode, 'mlbb_global'); return [{ id: 'fixture-global-product' }]; },

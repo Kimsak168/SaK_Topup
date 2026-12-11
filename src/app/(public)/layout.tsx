@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { CustomerNavbar } from "@/components/public/CustomerNavbar";
 import { CustomerFooter } from "@/components/public/CustomerFooter";
-import { FallingFlowersBackground } from "@/components/public/FallingFlowersBackground";
-import { RareBearPatternBackground } from "@/components/public/RareBearPatternBackground";
+import SplashCursor from "@/components/public/SplashCursor";
 import { TelegramSupportWidget } from "@/components/public/TelegramSupportWidget";
 import { LuckyDrawModal } from "@/components/public/LuckyDrawModal";
 import { getPublicLogoUrl } from "@/lib/services/publicSettingsService";
@@ -20,8 +19,7 @@ export default async function PublicCustomerLayout({
 }) {
   return (
     <div className="public-theme relative min-h-screen flex flex-col bg-black text-[#F8F5FF] selection:bg-[#7C3AED] selection:text-white">
-      <RareBearPatternBackground />
-      <FallingFlowersBackground />
+      <SplashCursor />
 
       <div className="relative z-10 flex flex-col flex-1 w-full min-w-0">
         {/* Customer Top Navigation */}

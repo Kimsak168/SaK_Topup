@@ -394,8 +394,30 @@ export async function createRobuxBox(playerId: string, token: string, boxType: R
         { $set: { transactionId: qr.transactionId, qr, qrCreationStatus: "ready" } },
         { returnDocument: "after" }
       )) || (await findRobuxBox(token));
+    const watchOrderNum = checkout.orderNumber;
+    try {
+      after(async () => { await watchRobuxBoxUntilSettled(watchOrderNum); });
+    } catch {
+      void watchRobuxBoxUntilSettled(watchOrderNum).catch(() => {});
+    }
   }
   return { checkout, created };
+}
+
+export async function watchRobuxBoxUntilSettled(orderNumber: string, maxWaitMs = 52_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    try {
+      await prepare();
+      const doc = await RobuxBoxCheckout.findOne({ orderNumber });
+      if (!doc || doc.paidAt || doc.paymentStatus === "FAILED") return;
+      const updated = await reconcileRobuxBoxCheckout(doc);
+      if (updated.paidAt || updated.paymentStatus === "FAILED") return;
+    } catch {
+      // Transient provider inquiry error; retry on next tick
+    }
+  }
 }
 
 export function matchesRobuxBoxPayment(
@@ -413,8 +435,9 @@ export function matchesRobuxBoxPayment(
   );
 }
 
-export async function checkRobuxBox(token: string) {
-  let checkout = await findRobuxBox(token);
+export async function reconcileRobuxBoxCheckout(initial: IRobuxBoxCheckout): Promise<IRobuxBoxCheckout> {
+  await prepare();
+  let checkout = initial;
   if (checkout.paidAt) return checkout;
   if (!checkout.transactionId) {
     if (checkout.expiresAt.getTime() <= Date.now()) {
@@ -434,7 +457,7 @@ export async function checkRobuxBox(token: string) {
         { $set: { paymentStatus: payment.state } }
       );
     }
-    return findRobuxBox(token);
+    return (await RobuxBoxCheckout.findById(checkout._id)) || checkout;
   }
 
   let newlyPaid = false;
@@ -490,7 +513,7 @@ export async function checkRobuxBox(token: string) {
     await session.endSession();
   }
 
-  const saved = await findRobuxBox(token);
+  const saved = (await RobuxBoxCheckout.findById(checkout._id)) || checkout;
   if (newlyPaid && saved.paymentStatus === "PAID") {
     const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
     await sendTelegramNotification({
@@ -514,6 +537,10 @@ export async function checkRobuxBox(token: string) {
     }).catch(() => {});
   }
   return saved;
+}
+
+export async function checkRobuxBox(token: string) {
+  return reconcileRobuxBoxCheckout(await findRobuxBox(token));
 }
 
 export async function submitRobuxDrawDelivery(

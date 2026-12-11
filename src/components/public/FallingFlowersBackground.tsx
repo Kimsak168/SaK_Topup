@@ -122,6 +122,7 @@ export function FallingFlowersBackground({ debug = false }: { debug?: boolean })
       className="falling-flowers-background fixed inset-0 pointer-events-none overflow-hidden z-[1] select-none"
       style={{
         zIndex: 1,
+        contain: "strict",
         ...(debug ? { outline: "2px dashed rgba(56, 189, 248, 0.35)", outlineOffset: "-2px" } : {}),
       }}
     >
@@ -146,12 +147,12 @@ export function FallingFlowersBackground({ debug = false }: { debug?: boolean })
 
         const shadowClass =
           particle.type === "snow"
-            ? "drop-shadow-[0_0_8px_rgba(125,211,252,0.65)]"
+            ? "md:drop-shadow-[0_0_8px_rgba(125,211,252,0.65)]"
             : particle.type === "star"
-              ? "drop-shadow-[0_0_10px_rgba(250,204,21,0.65)]"
+              ? "md:drop-shadow-[0_0_10px_rgba(250,204,21,0.65)]"
               : particle.type === "gift"
-                ? "drop-shadow-[0_2px_8px_rgba(255,110,196,0.55)]"
-                : "drop-shadow-[0_0_8px_rgba(192,132,252,0.6)]";
+                ? "md:drop-shadow-[0_2px_8px_rgba(255,110,196,0.55)]"
+                : "md:drop-shadow-[0_0_8px_rgba(192,132,252,0.6)]";
 
         return (
           <span

@@ -12,7 +12,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const require = createRequire(import.meta.url);
-let mongo, fixture, base, Campaign, Checkout, Entry, Payment, service, routes, providerEnv, dbPath;
+let mongo, fixture, base, Campaign, Checkout, Entry, Payment, service, reconcileRecentBoxCheckoutsBatch, routes, providerEnv, dbPath;
 let forcedRoll;
 const temporaryRoot = resolve(".local-backups/free-fire-box-tests");
 before(async () => {
@@ -32,7 +32,12 @@ before(async () => {
   const env = { NODE_ENV: "test", VNGZZ2_PRIMARY_API_KEY: "fixture-key", VNGZZ2_PAYMENT_BASE_URL: base, WEBBUILDER_API_KEY: "fixture-key", WEBBUILDER_BASE_URL: base };
   providerEnv = env;
   const cryptoModule = require("node:crypto");
-  const load = loadTestModules({ crypto: { ...cryptoModule, randomInt: (...args) => forcedRoll ?? cryptoModule.randomInt(...args) }, "@/lib/mongodb": { connectDB: async () => mongoose }, "@/lib/auth": { requireAdminAuth: async () => ({ authorized: true }) } }, { process: { env } });
+  const load = loadTestModules({
+    crypto: { ...cryptoModule, randomInt: (...args) => forcedRoll ?? cryptoModule.randomInt(...args) },
+    "next/server": { ...require("next/server"), after: () => {} },
+    "@/lib/mongodb": { connectDB: async () => mongoose },
+    "@/lib/auth": { requireAdminAuth: async () => ({ authorized: true }) },
+  }, { process: { env } });
   Campaign = load("src/models/FreeFireDrawCampaign").FreeFireDrawCampaign;
   Checkout = load("src/models/FreeFireBoxCheckout").FreeFireBoxCheckout;
   Entry = load("src/models/FreeFireDrawEntry").FreeFireDrawEntry;
@@ -43,6 +48,7 @@ before(async () => {
   await Package.create(keys.map((key, index) => ({ gameSlug: "free-fire-khsgmy", gameCode: "freefire_khsgmy", supplier: "webbuilder", supplierProductCode: key, name: ["Weekly", "Weekly Lite", "Monthly", "3 in 1"][index], sellingPrice: 1, isActive: true, supplierAvailable: true })));
   await Campaign.create({ key: "free-fire", campaignId: "fixture-paid-box", isEnabled: false, maxEntries: 100, entriesIssued: 0, rewards: keys.map((key) => ({ key, label: key, supplierProductCode: key, probability: 25, inventoryLimit: 100, awardedCount: 0, isEnabled: true })) });
   service = load("src/lib/services/freeFireBoxService");
+  ({ reconcileRecentBoxCheckoutsBatch } = load("src/lib/services/boxPaymentReconciler"));
   routes = {
     create: load("src/app/api/free-fire-draw/checkout/route").POST,
     availability: load("src/app/api/free-fire-draw/checkout/route").GET,
@@ -251,29 +257,6 @@ test("an accepted delivery with a lost response recovers the same order and rewa
   assert.equal(await Entry.countDocuments({ providerReference: orderNumber }), 1);
 });
 
-test("saved Postman collection exercises real route handlers and MongoDB over local HTTP", async () => {
-  await Campaign.updateOne({}, { $set: { isEnabled: false, maxEntries: 100 } });
-  const app = createServer(async (req, res) => {
-    try {
-      let input = "";
-      for await (const chunk of req) input += chunk;
-      if (req.url === "/__fixture/pay") {
-        await updatePayment(JSON.parse(input).checkoutToken, { state: "PAID" });
-        res.writeHead(200, { "Content-Type": "application/json" }); res.end('{}'); return;
-      }
-      const route = req.url.split("?")[0] === "/api/free-fire-draw/checkout" ? (req.method === "GET" ? "availability" : "create") : req.url.endsWith("/check") ? "check" : "draw";
-      const result = await routes[route](new Request(`http://localhost${req.url}`, { method: req.method, headers: { "Content-Type": "application/json" }, ...(req.method !== "GET" ? { body: input } : {}) }));
-      res.writeHead(result.status, { "Content-Type": "application/json" }); res.end(await result.text());
-    } catch { res.writeHead(500); res.end('{}'); }
-  });
-  await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
-  try {
-    const { stdout, stderr } = await promisify(execFile)("postman", ["collection", "run", "postman/collections/Free Fire paid Lucky Box", "--env-var", `baseUrl=http://127.0.0.1:${app.address().port}`, "--no-report-events"], { windowsHide: true, timeout: 45_000 });
-    console.log(stdout);
-    assert.equal(stderr.includes("Error"), false, stderr);
-  } finally { await new Promise((resolve) => app.close(resolve)); }
-});
-
 test("100 percent Weekly Lite excludes every other reward while keeping an existing purchase unchanged", async () => {
   const original = await Campaign.findOne({ key: "free-fire" });
   const previousOdds = original.rewards.map(reward => ({ key: reward.key, probability: reward.probability }));
@@ -301,13 +284,13 @@ test("100 percent Weekly Lite excludes every other reward while keeping an exist
   }
 });
 
-test("VIP enforces USD 2, isolates purchases, verifies settlement and automatically delivers 11500 Diamonds once", async () => {
+test("VIP enforces USD 1.99, isolates purchases, verifies settlement and automatically delivers 11500 Diamonds once", async () => {
   const Package = mongoose.models.GamePackage;
   await Package.create({ gameSlug: "free-fire-khsgmy", gameCode: "freefire_khsgmy", supplier: "webbuilder", supplierProductCode: "vip-11500", name: "11500 Diamonds", sellingPrice: 90, isActive: true, supplierAvailable: true });
   const before = (await Campaign.findOne({ key: "free-fire" })).entriesIssued;
   const availability = await routes.availability(new Request("http://localhost/api/free-fire-draw/checkout?boxType=vip"));
   const state = await availability.json();
-  assert.equal(state.price, 2);
+  assert.equal(state.price, 1.99);
   assert.equal(state.isOpen, true);
   assert.deepEqual(state.rewards.map(reward => reward.key), ["weekly", "diamonds-11500", "monthly", "3-in-1"]);
   assert.equal((await routes.availability(new Request("http://localhost/api/free-fire-draw/checkout?boxType=invalid"))).status, 400);
@@ -318,7 +301,7 @@ test("VIP enforces USD 2, isolates purchases, verifies settlement and automatica
   try { created = await call("create", { boxType: "vip", playerId: "12345678", checkoutToken, amount: 0.69, rewardKey: "weekly" }); }
   finally { forcedRoll = undefined; }
   assert.equal(created.status, 201, JSON.stringify(created));
-  assert.equal(created.data.payment.amount, 2);
+  assert.equal(created.data.payment.amount, 1.99);
   assert.equal(created.data.boxType, "vip");
   assert.equal(created.data.entry, null);
   assert.equal((await Campaign.findOne({ key: "free-fire" })).entriesIssued, before);
@@ -327,7 +310,7 @@ test("VIP enforces USD 2, isolates purchases, verifies settlement and automatica
   assert.equal((await call("draw", { checkoutToken })).status, 402);
   await updatePayment(checkoutToken, { state: "PAID", amount: 0.69 });
   assert.equal((await call("draw", { checkoutToken })).status, 503);
-  await updatePayment(checkoutToken, { amount: 2 });
+  await updatePayment(checkoutToken, { amount: 1.99 });
   const draws = await Promise.all([call("draw", { checkoutToken }), call("draw", { checkoutToken })]);
   draws.forEach(result => assert.equal(result.status, 200, JSON.stringify(result)));
   assert.equal(draws[0].data.entry.id, draws[1].data.entry.id);
@@ -337,8 +320,50 @@ test("VIP enforces USD 2, isolates purchases, verifies settlement and automatica
   const deliveries = provider.deliveries.filter(order => order.reference === created.data.orderNumber);
   assert.equal(deliveries.length, 1);
   assert.equal(deliveries[0].product_id, "vip-11500");
-  assert.equal(await Payment.countDocuments({ orderNumber: created.data.orderNumber, amount: 2, status: "PAID" }), 1);
+  assert.equal(await Payment.countDocuments({ orderNumber: created.data.orderNumber, amount: 1.99, status: "PAID" }), 1);
   const saved = await call("check", { checkoutToken });
-  assert.equal(saved.data.price, 2);
+  assert.equal(saved.data.price, 1.99);
   assert.equal(saved.data.boxType, "vip");
+});
+
+test("background reconciliation rotates pending purchases across sweeps", async () => {
+  const first = await create();
+  const second = await create();
+  await Checkout.collection.updateOne({ orderNumber: first.orderNumber }, {
+    $set: { createdAt: new Date(Date.now() - 39 * 60_000) },
+  });
+  await Checkout.collection.updateOne({ orderNumber: second.orderNumber }, {
+    $set: { createdAt: new Date(Date.now() - 38 * 60_000) },
+  });
+  await updatePayment(second.checkoutToken, { state: "PAID" });
+
+  assert.deepEqual({ ...await reconcileRecentBoxCheckoutsBatch(1) }, { checked: 1, paid: 0 });
+  assert.deepEqual({ ...await reconcileRecentBoxCheckoutsBatch(1) }, { checked: 1, paid: 1 });
+  assert.equal((await service.findFreeFireBox(first.checkoutToken)).paymentStatus, "PENDING");
+  assert.equal((await service.findFreeFireBox(second.checkoutToken)).paymentStatus, "PAID");
+});
+
+test("saved Postman collection exercises real route handlers and MongoDB over local HTTP", async () => {
+  await Campaign.updateOne({}, { $set: { isEnabled: false, maxEntries: 100 } });
+  const app = createServer(async (req, res) => {
+    try {
+      let input = "";
+      for await (const chunk of req) input += chunk;
+      if (req.url === "/__fixture/pay") {
+        await updatePayment(JSON.parse(input).checkoutToken, { state: "PAID" });
+        res.writeHead(200, { "Content-Type": "application/json" }); res.end('{}'); return;
+      }
+      const route = req.url.split("?")[0] === "/api/free-fire-draw/checkout" ? (req.method === "GET" ? "availability" : "create") : req.url.endsWith("/check") ? "check" : "draw";
+      const result = await routes[route](new Request(`http://localhost${req.url}`, { method: req.method, headers: { "Content-Type": "application/json" }, ...(req.method !== "GET" ? { body: input } : {}) }));
+      res.writeHead(result.status, { "Content-Type": "application/json" }); res.end(await result.text());
+    } catch { res.writeHead(500); res.end('{}'); }
+  });
+  await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
+  try {
+    for (const name of ["Free Fire paid Lucky Box", "Free Fire VIP Lucky Box"]) {
+      const { stdout, stderr } = await promisify(execFile)("postman", ["collection", "run", `postman/collections/${name}`, "--env-var", `baseUrl=http://127.0.0.1:${app.address().port}`, "--no-report-events"], { windowsHide: true, timeout: 45_000 });
+      console.log(stdout);
+      assert.equal(stderr.includes("Error"), false, stderr);
+    }
+  } finally { await new Promise((resolve) => app.close(resolve)); }
 });

@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Order } from "@/models/Order";
 import { reconcileOrderPayment, PaymentVerificationError } from "@/lib/services/paymentReconciliationService";
+import { reconcileRecentBoxCheckoutsBatch } from "@/lib/services/boxPaymentReconciler";
 import { acquireJobLease, releaseJobLease } from "@/lib/services/backgroundJobLease";
 import { logCronEvent } from "@/lib/cronLogger";
 
@@ -43,14 +44,25 @@ export async function reconcilePendingPaymentsBatch(limit = 10, maxDurationMs = 
       const now = new Date();
       const token = randomUUID();
 
-      // Atomic record claim using token fencing & exponential backoff check
+      // Atomic record claim using token fencing & fresh-first priority so active
+      // checkouts are never starved behind old expired carts.
       const order = await Order.findOneAndUpdate(
         {
-          createdAt: { $gte: new Date(Date.now() - 48 * 3600_000) },
           transactionId: { $type: "string", $ne: "" },
           paymentGateway: { $in: ["aba_payway_v2", "vngzz2", "khqr"] },
-          paymentStatus: { $in: ["PENDING", "pending", "EXPIRED", "expired"] },
           $and: [
+            {
+              $or: [
+                {
+                  paymentStatus: { $in: ["PENDING", "pending"] },
+                  createdAt: { $gte: new Date(Date.now() - 24 * 3600_000) },
+                },
+                {
+                  paymentStatus: { $in: ["EXPIRED", "expired"] },
+                  createdAt: { $gte: new Date(Date.now() - 40 * 60_000) },
+                },
+              ],
+            },
             { $or: [{ paymentPollNextAt: { $exists: false } }, { paymentPollNextAt: { $lte: now } }] },
             { $or: [{ paymentPollLockedUntil: { $exists: false } }, { paymentPollLockedUntil: { $lte: now } }] },
             { $or: [{ paymentPollAttempts: { $exists: false } }, { paymentPollAttempts: { $lt: 48 } }] },
@@ -58,12 +70,12 @@ export async function reconcilePendingPaymentsBatch(limit = 10, maxDurationMs = 
         },
         {
           $set: {
-            paymentPollLockedUntil: new Date(Date.now() + 120_000),
+            paymentPollLockedUntil: new Date(Date.now() + 25_000),
             paymentPollToken: token,
           },
           $inc: { paymentPollAttempts: 1 },
         },
-        { returnDocument: 'after', sort: { paymentPollNextAt: 1, createdAt: 1 } }
+        { returnDocument: 'after', sort: { createdAt: -1 } }
       );
 
       if (!order) break;
@@ -116,8 +128,14 @@ export async function reconcilePendingPaymentsBatch(limit = 10, maxDurationMs = 
         }
       } finally {
         const attempts = order.paymentPollAttempts || 1;
-        // Exponential backoff: 60s, 120s, 240s... up to 3600s
-        const delaySeconds = Math.min(3600, 60 * 2 ** Math.min(6, Math.max(0, attempts - 1)));
+        const ageMs = order.createdAt ? Date.now() - new Date(order.createdAt).getTime() : 0;
+        // Fast re-check during active 6m checkout window & 40m PayWay QR grace window
+        const delaySeconds =
+          ageMs < 6 * 60_000
+            ? 15
+            : ageMs < 40 * 60_000
+              ? 45
+              : Math.min(3600, 60 * 2 ** Math.min(6, Math.max(0, attempts - 1)));
         const isSettled = outcome === "PAID" || outcome === "FAILED";
 
         await Order.updateOne(
@@ -132,6 +150,16 @@ export async function reconcilePendingPaymentsBatch(limit = 10, maxDurationMs = 
           }
         );
       }
+    }
+
+    const remainingMs = maxDurationMs - (Date.now() - started);
+    if (remainingMs > 1200) {
+      const boxStats = await reconcileRecentBoxCheckoutsBatch(
+        Math.max(2, Math.min(5, limit)),
+        Math.min(6000, remainingMs)
+      ).catch(() => ({ checked: 0, paid: 0 }));
+      summary.checked += boxStats.checked;
+      summary.paid += boxStats.paid;
     }
 
     summary.durationMs = Date.now() - started;

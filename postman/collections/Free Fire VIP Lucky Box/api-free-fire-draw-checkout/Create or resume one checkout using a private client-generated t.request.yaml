@@ -24,5 +24,5 @@ scripts:
     code: |-
       pm.test('VIP purchase created', () => pm.response.to.have.status(201));
       const data = pm.response.json();
-      pm.test('Server enforces VIP price', () => { pm.expect(data.boxType).to.eql('vip'); pm.expect(data.payment.amount).to.eql(2); pm.expect(data.payment.currency).to.eql('USD'); });
+      pm.test('Server enforces VIP price', () => { pm.expect(data.boxType).to.eql('vip'); pm.expect(data.payment.amount).to.eql(1.99); pm.expect(data.payment.currency).to.eql('USD'); });
       pm.test('Prize stays private before opening', () => { pm.expect(data.entry).to.eql(null); pm.expect(data.reward).to.eql(undefined); });

@@ -1,13 +1,13 @@
+import bannerStyles from "./PromotionalBanner.module.css";
+
 export function BannerSkeleton() {
   return (
-    <div role="status" aria-label="Loading promotions" className="mx-auto w-full max-w-[1100px] space-y-1.5">
-      <div
-        className="relative w-full aspect-video overflow-hidden rounded-[10px] md:rounded-[12px] border border-[#282E3D] shadow-xs"
-        style={{ aspectRatio: "16 / 9" }}
-      >
-        <div className="absolute inset-0 bg-gradient-to-r from-[#12151E] via-[#1C2232] to-[#12151E] animate-pulse" />
+    <div role="status" aria-label="Loading promotions" className={bannerStyles.carousel}>
+      <div className={bannerStyles.stage}>
+        <div className={bannerStyles.viewport}>
+          <div className={bannerStyles.placeholder} />
+        </div>
       </div>
-      <div aria-hidden="true" className="h-3" />
     </div>
   );
 }

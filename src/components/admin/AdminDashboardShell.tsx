@@ -424,7 +424,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
           }`}
         >
           {/* Brand Header */}
-          <div className={`admin-sidebar-header shrink-0 flex items-center border-b border-[#243047] ${collapsed ? "gap-1 px-1 h-[58px] justify-center" : "h-[58px] justify-between px-3.5"}`}>
+          <div className={`admin-sidebar-header shrink-0 flex items-center border-b border-[#243047] ${collapsed ? "gap-1 px-1 h-[64px] justify-center" : "h-[64px] justify-between px-4"}`}>
             <Link
               href="/admin"
               className="flex min-w-0 items-center gap-2.5 overflow-hidden group"
@@ -433,15 +433,15 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               <Image
                 src="/images/riel-emblem-logo.png"
                 alt="Riel Topup Admin Logo"
-                width={30}
-                height={30}
+                width={34}
+                height={34}
                 preload
-                className="h-7 w-7 shrink-0 object-contain"
+                className="h-8 w-8 shrink-0 rounded-full border border-white/10 bg-white/[0.04] object-contain p-0.5"
               />
               {!collapsed && (
                 <div className="min-w-0 leading-tight">
-                  <strong className="block truncate text-sm font-bold tracking-tight text-[#F8FAFC]">Riel Topup</strong>
-                  <p className="text-[11px] font-medium text-[#64748B]">Store management</p>
+                  <strong className="block truncate text-[14px] font-bold tracking-tight text-[#F8FAFC]">Riel Topup</strong>
+                  <p className="text-[10px] font-medium tracking-wide text-[#8190A8]">ADMIN WORKSPACE</p>
                 </div>
               )}
             </Link>
@@ -450,7 +450,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               onClick={() => setCollapsed(!collapsed)}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              className={`shrink-0 p-1 rounded-md text-[#94A3B8] hover:text-[#F8FAFC] transition-colors cursor-pointer ${
+              className={`admin-sidebar-toggle shrink-0 h-8 w-8 rounded-lg flex items-center justify-center text-[#94A3B8] transition-colors cursor-pointer ${
                 isDarkMode ? "hover:bg-[#151F31]" : "hover:bg-slate-100"
               }`}
             >
@@ -463,9 +463,9 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
           </div>
 
           {/* Navigation Items */}
-          <nav aria-label="Admin sections" className="admin-sidebar-nav min-h-0 flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3">
+          <nav aria-label="Admin sections" className="admin-sidebar-nav min-h-0 flex-1 overflow-y-auto px-3 py-3 space-y-3">
             {NAV_GROUPS.map((group) => (
-              <div key={group.title} className="space-y-0.5">
+              <div key={group.title} className="admin-nav-group space-y-0.5">
                 {collapsed ? (
                   <div className="my-1.5 border-t border-[#243047]" aria-hidden="true" />
                 ) : (
@@ -486,18 +486,14 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
                       data-tooltip={collapsed ? item.label : undefined}
                       aria-label={collapsed ? item.label : undefined}
                       aria-current={isActive ? "page" : undefined}
-                      className={`admin-nav-link group relative flex h-[40px] items-center gap-2.5 rounded-xl px-2.5 transition-all duration-150 ${
+                      className={`admin-nav-link group relative flex h-10 items-center gap-3 rounded-xl px-2.5 transition-all duration-150 ${
                         collapsed ? "justify-center px-0" : ""
                       } ${
-                        isActive
-                          ? "bg-[rgba(34,197,94,0.08)] text-[#22C55E] font-semibold"
-                          : "text-[#94A3B8] hover:bg-[#151F31] hover:text-[#F8FAFC]"
+                        isActive ? "font-semibold" : "text-[#A7B2C5]"
                       }`}
                     >
                       <span
-                        className={`admin-nav-icon flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg ${
-                          isActive ? item.badge.active : item.badge.inactive
-                        }`}
+                        className={`admin-nav-icon flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] ${isActive ? "is-active" : ""}`}
                       >
                         <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
                       </span>
@@ -510,11 +506,11 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
           </nav>
 
           {/* Sidebar Footer */}
-          <div className={`admin-sidebar-footer shrink-0 border-t border-[#243047] ${collapsed ? "p-2 space-y-2" : "px-3 py-2.5 space-y-2"}`}>
+          <div className={`admin-sidebar-footer shrink-0 border-t border-[#243047] ${collapsed ? "p-2 space-y-2" : "px-3 py-3 space-y-2.5"}`}>
             {/* Compact Supplier APIs row */}
             <Link
               href="/admin/suppliers"
-              className={`group flex items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors duration-150 ${
+              className={`admin-supplier-card group flex items-center gap-2.5 rounded-xl px-3 py-2 transition-colors duration-150 ${
                 collapsed ? "justify-center px-0 py-2" : ""
               } ${
                 isDarkMode ? "bg-[#111A2B] hover:bg-[#151F31] border border-[#243047]" : "bg-slate-50 hover:bg-slate-100 border border-slate-200"
@@ -550,9 +546,9 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
             </Link>
 
             {/* Admin Profile Row */}
-            <div className={`admin-sidebar-profile flex items-center justify-between gap-2 px-1 py-0.5 ${collapsed ? "flex-col justify-center gap-1.5" : ""}`}>
+            <div className={`admin-sidebar-profile flex items-center justify-between gap-2 px-1 py-1 ${collapsed ? "flex-col justify-center gap-1.5" : ""}`}>
               <div className="flex min-w-0 items-center gap-2">
-                <div className="h-7 w-7 rounded-lg bg-[#151F31] border border-[#243047] flex items-center justify-center text-[10px] font-semibold text-[#94A3B8] shrink-0">
+                <div className="admin-profile-avatar h-8 w-8 rounded-xl flex items-center justify-center text-[10px] font-bold shrink-0">
                   AD
                 </div>
                 {!collapsed && (
@@ -710,9 +706,9 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               </button>
             </div>
 
-            <nav aria-label="Admin sections" className="admin-sidebar-nav min-h-0 flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3">
+            <nav aria-label="Admin sections" className="admin-sidebar-nav min-h-0 flex-1 overflow-y-auto px-3 py-3 space-y-3">
               {NAV_GROUPS.map((group) => (
-                <div key={group.title} className="space-y-0.5">
+                <div key={group.title} className="admin-nav-group space-y-0.5">
                   <p className="admin-nav-heading select-none">{group.title}</p>
                   {group.items.map((item) => {
                     const Icon = item.icon;
@@ -723,22 +719,12 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
                         href={item.href}
                         aria-current={isActive ? "page" : undefined}
                         onClick={() => setMobileOpen(false)}
-                        className={`admin-nav-link group relative flex h-[40px] items-center gap-2.5 rounded-xl px-2.5 transition-all duration-150 ${
-                          isActive
-                            ? "bg-[rgba(34,197,94,0.08)] text-[#22C55E] font-semibold"
-                            : "text-[#94A3B8] hover:bg-[#151F31] hover:text-[#F8FAFC]"
+                        className={`admin-nav-link group relative flex h-10 items-center gap-3 rounded-xl px-2.5 transition-all duration-150 ${
+                          isActive ? "font-semibold" : "text-[#A7B2C5]"
                         }`}
                       >
-                        {isActive && (
-                          <span
-                            className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full ${item.badge.indicator}`}
-                            aria-hidden="true"
-                          />
-                        )}
                         <span
-                        className={`admin-nav-icon flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg ${
-                            isActive ? item.badge.active : item.badge.inactive
-                          }`}
+                          className={`admin-nav-icon flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] ${isActive ? "is-active" : ""}`}
                         >
                           <Icon className="h-3.5 w-3.5" strokeWidth={2.2} />
                         </span>

@@ -379,7 +379,7 @@ export default function AdminOverviewPage() {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3 flex items-center justify-between gap-2"
+                className="admin-summary-card px-4 py-3 flex items-center justify-between gap-2"
               >
                 <div>
                   <div className="text-[11px] font-medium text-[#94A3B8]">{item.label}</div>
@@ -391,7 +391,7 @@ export default function AdminOverviewPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-            <div className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3.5 flex items-center justify-between gap-3">
+            <div className="admin-summary-card px-4 py-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] font-medium text-[#94A3B8]">Robux Profit Today (Direct + Lucky Box)</div>
                 <div className={`mt-0.5 text-lg font-bold ${(data.stats.robuxProfitToday ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
@@ -404,7 +404,7 @@ export default function AdminOverviewPage() {
               <TrendingUp size={18} className="text-[#22C55E]/70 shrink-0" aria-hidden="true" />
             </div>
 
-            <div className="rounded-xl border border-[#243047] bg-[#111827] px-4 py-3.5 flex items-center justify-between gap-3">
+            <div className="admin-summary-card px-4 py-3.5 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] font-medium text-[#94A3B8]">Lucky Draw Today (FF · MLBB · Robux)</div>
                 <div className="mt-0.5 text-lg font-bold text-[#FDE047]">
@@ -453,9 +453,9 @@ export default function AdminOverviewPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={data.salesChart} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="adminRevenueGreen" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#22C55E" stopOpacity={0.25} />
-                        <stop offset="100%" stopColor="#22C55E" stopOpacity={0.0} />
+                      <linearGradient id="adminRevenueFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--admin-accent)" stopOpacity={0.25} />
+                        <stop offset="100%" stopColor="var(--admin-accent)" stopOpacity={0.0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid vertical={false} stroke="var(--admin-border)" strokeDasharray="3 3" />
@@ -505,9 +505,9 @@ export default function AdminOverviewPage() {
                       yAxisId="revenue"
                       type="monotone"
                       dataKey="revenue"
-                      stroke="#22C55E"
+                      stroke="var(--admin-accent)"
                       strokeWidth={2}
-                      fill="url(#adminRevenueGreen)"
+                      fill="url(#adminRevenueFill)"
                     />
                     <Line
                       name="orders"
@@ -516,6 +516,7 @@ export default function AdminOverviewPage() {
                       dataKey="orders"
                       stroke="#94A3B8"
                       strokeWidth={1.5}
+                      strokeDasharray="5 4"
                       dot={false}
                     />
                   </AreaChart>
@@ -532,7 +533,7 @@ export default function AdminOverviewPage() {
             {!rangeLoading && (
               <div className="admin-chart-legend">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[#22C55E]" />
+                  <span className="admin-legend-dot" />
                   <span>Paid Revenue</span>
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -643,7 +644,7 @@ export default function AdminOverviewPage() {
                 return (
                   <div
                     key={key}
-                    className="min-w-0 rounded-xl border border-[#243047] bg-[#151F31]/70 p-4 space-y-3"
+                    className="min-w-0 admin-summary-card p-4 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>

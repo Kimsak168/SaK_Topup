@@ -20,10 +20,10 @@ import { dispatchOrderNotifications } from "@/lib/services/telegramNotificationS
 export async function watchOrderPaymentUntilSettled(
   orderNumber: string,
   transactionId: string,
-  maxWaitMs = 50_000
+  maxWaitMs = 54_000
 ): Promise<void> {
   const started = Date.now();
-  const pollIntervalMs = 3500;
+  const pollIntervalMs = 2500;
 
   try {
     await connectDB();

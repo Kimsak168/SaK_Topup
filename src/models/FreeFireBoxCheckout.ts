@@ -19,6 +19,7 @@ export interface IFreeFireBoxCheckout extends Document {
   qrCreationStatus: "new" | "creating" | "unknown" | "ready";
   qr?: GenerateQrResult;
   paidAt?: Date;
+  lastBackgroundPaymentCheckAt?: Date;
   entryId?: string;
   createdAt: Date;
 }
@@ -53,6 +54,7 @@ const schema = new Schema<IFreeFireBoxCheckout>({
   qrCreationStatus: { type: String, enum: ["new", "creating", "unknown", "ready"], default: "new" },
   qr: { type: Schema.Types.Mixed },
   paidAt: { type: Date },
+  lastBackgroundPaymentCheckAt: { type: Date },
   entryId: { type: String },
 }, { timestamps: true });
 
