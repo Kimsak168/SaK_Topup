@@ -59,6 +59,13 @@ interface KPIStats {
 const formatSignedProfit = (value: number) =>
   value >= 0 ? `+$${value.toFixed(2)}` : `-$${Math.abs(value).toFixed(2)}`;
 
+function fulfillmentLabel(order: AdminOrder) {
+  if (order.fulfillmentStatus.toLowerCase() === "pending" &&
+      order.paymentStatus.toUpperCase() === "PAID" &&
+      order.gameSlug.endsWith("-lucky-box")) return "Awaiting box opening";
+  return order.fulfillmentStatus;
+}
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -552,7 +559,7 @@ export default function AdminOrdersPage() {
                               : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
                           }`}
                         >
-                          {order.fulfillmentStatus}
+                          {fulfillmentLabel(order)}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-slate-400 text-[11px] font-mono leading-tight space-y-0.5">
@@ -656,7 +663,7 @@ export default function AdminOrdersPage() {
                             : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
                         }`}
                       >
-                        {order.fulfillmentStatus}
+                        {fulfillmentLabel(order)}
                       </span>
                     </div>
 

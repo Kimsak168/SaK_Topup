@@ -796,10 +796,14 @@ export async function createWebBuilderOrder(params: {
 /**
  * Get order by ID
  */
-export async function getWebBuilderOrder(orderId: string): Promise<WebBuilderOrderResponse> {
+export async function getWebBuilderOrder(
+  orderId: string,
+  options?: Pick<RequestOptions, "timeoutMs" | "maxRetries">,
+): Promise<WebBuilderOrderResponse> {
   const res = await executeRequest<WebBuilderOrderResponse | { order: WebBuilderOrderResponse; data?: WebBuilderOrderResponse }>({
     method: "GET",
     path: `/orders/${encodeURIComponent(orderId)}`,
+    ...options,
   });
 
   if ("id" in res.data && "status" in res.data) {

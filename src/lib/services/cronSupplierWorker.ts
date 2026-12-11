@@ -1,6 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Order } from "@/models/Order";
+import { FreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
+import { refreshFreeFireDrawDelivery } from "@/lib/services/freeFireDrawService";
 import { reconcileSupplierFulfillment } from "@/lib/services/fulfillmentService";
 import { dispatchOrderNotifications } from "@/lib/services/telegramOutboxService";
 import { acquireJobLease, releaseJobLease } from "@/lib/services/backgroundJobLease";
@@ -38,6 +40,26 @@ export async function reconcileSupplierOrdersBatch(limit = 10, maxDurationMs = 2
   logCronEvent({ tag: "CRON_SUPPLIER", event: "start", details: { limit, maxDurationMs } });
 
   try {
+    const boxCheckTimeout = Math.floor(Math.min(4000, maxDurationMs / 4));
+    if (limit > 0 && boxCheckTimeout >= 100) {
+      const pendingBoxes = await FreeFireDrawEntry.find({
+        campaignId: /^paid:/,
+        deliveryStatus: "processing",
+        providerOrderId: { $gt: "" },
+        createdAt: { $gte: new Date(started - 7 * 86400_000) },
+      }).sort({ updatedAt: 1 }).limit(Math.min(5, limit));
+      await Promise.all(pendingBoxes.map(async (entry) => {
+        const refreshed = await refreshFreeFireDrawDelivery(entry, { timeoutMs: boxCheckTimeout, maxRetries: 0 });
+        if (refreshed.deliveryStatus === "processing") {
+          // Rotate pending entries even when the supplier lookup times out.
+          await FreeFireDrawEntry.updateOne(
+            { _id: entry._id, deliveryStatus: "processing", updatedAt: entry.updatedAt },
+            { $set: { updatedAt: new Date() } },
+          );
+        }
+      }));
+    }
+
     while (summary.checked < limit && Date.now() - started < maxDurationMs) {
       const now = new Date();
       const token = randomUUID();

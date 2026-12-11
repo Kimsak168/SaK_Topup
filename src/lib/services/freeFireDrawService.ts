@@ -314,15 +314,29 @@ export async function submitFreeFireDrawDelivery(entryId: string) {
   }
 }
 
-export async function refreshFreeFireDrawDelivery(entry: IFreeFireDrawEntry) {
+export async function refreshFreeFireDrawDelivery(
+  entry: IFreeFireDrawEntry,
+  options?: Parameters<typeof getWebBuilderOrder>[1],
+) {
   if (!entry.providerOrderId || entry.deliveryStatus === "delivered") return entry;
   try {
-    const providerOrder = await getWebBuilderOrder(entry.providerOrderId);
-    entry.providerStatus = providerOrder.status;
-    entry.deliveryStatus = statusFromProvider(providerOrder.status);
-    entry.deliveryError = providerOrder.failure_reason || undefined;
-    if (entry.deliveryStatus === "delivered") entry.deliveredAt = new Date();
-    await entry.save();
+    const providerOrder = await getWebBuilderOrder(entry.providerOrderId, options);
+    const deliveryStatus = statusFromProvider(providerOrder.status);
+    const deliveryError = providerOrder.failure_reason;
+    const updated = await FreeFireDrawEntry.findOneAndUpdate(
+      { _id: entry._id, providerOrderId: entry.providerOrderId, deliveryStatus: entry.deliveryStatus },
+      {
+        $set: {
+          providerStatus: providerOrder.status,
+          deliveryStatus,
+          ...(deliveryError ? { deliveryError } : {}),
+          ...(deliveryStatus === "delivered" ? { deliveredAt: new Date() } : {}),
+        },
+        ...(!deliveryError ? { $unset: { deliveryError: "" } } : {}),
+      },
+      { returnDocument: "after" },
+    );
+    return updated ?? await FreeFireDrawEntry.findById(entry._id) ?? entry;
   } catch {
     // Keep the last verified provider state if status lookup is temporarily unavailable.
   }

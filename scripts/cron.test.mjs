@@ -8,12 +8,13 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { loadTestModules } from "./lib/load-test-module.mjs";
 
 const require = createRequire(import.meta.url);
-let mongo, fixture, base, load, Order, Payment, BackgroundJobLease;
+let mongo, fixture, base, load, Order, Payment, BackgroundJobLease, FreeFireDrawEntry;
 let paymentWorker, supplierWorker, telegramWorker, masterCronRoute, paymentsRoute, supplierRoute, telegramRoute;
 
 const env = {
   NODE_ENV: "test",
   VNGZZ2_PRIMARY_API_KEY: "fixture-key",
+  WEBBUILDER_API_KEY: "fixture-key",
   TELEGRAM_BOT_TOKEN: "fixture-token",
   TELEGRAM_ADMIN_CHAT_ID: "-1001234567890",
   VNGZZ2_PAYMENT_WEBHOOK_SECRET: "fixture-signing-secret",
@@ -43,13 +44,20 @@ before(async () => {
     },
     {
       process: { env },
-      fetch: (url, options) => fetch(String(url).replace("https://api.telegram.org", `${base}/telegram`), options),
+      fetch: (url, options) => {
+        if (String(url) === "https://webbuilderservice.dev/v1/orders/vip-cron-success") {
+          assert.equal(options.method, "GET");
+          return Promise.resolve(Response.json({ id: "vip-cron-success", status: "succeeded" }));
+        }
+        return fetch(String(url).replace("https://api.telegram.org", `${base}/telegram`), options);
+      },
     }
   );
 
   ({ Order } = load("src/models/Order.ts"));
   ({ Payment } = load("src/models/Payment.ts"));
   ({ BackgroundJobLease } = load("src/models/BackgroundJobLease.ts"));
+  ({ FreeFireDrawEntry } = load("src/models/FreeFireDrawEntry.ts"));
   await Order.createIndexes();
   await Payment.createIndexes();
   await BackgroundJobLease.createIndexes();
@@ -183,6 +191,27 @@ test("reconcileSupplierOrdersBatch queries documented VngZz check_order endpoint
   const updated = await Order.findOne({ orderNumber: order.orderNumber }).lean();
   assert.equal(updated.fulfillmentStatus, "completed");
   assert.ok(updated.fulfilledAt, "fulfilledAt timestamp recorded");
+});
+
+test("supplier reconciliation delivers a VIP box after a missed webhook", async () => {
+  const entry = await FreeFireDrawEntry.create({
+    campaignId: "paid:VIPBOX-cron",
+    providerReference: "VIPBOX-cron",
+    providerOrderId: "vip-cron-success",
+    playerId: "12345678",
+    rewardKey: "weekly",
+    rewardLabel: "Weekly",
+    supplierProductCode: "weekly",
+    probability: 25,
+    deliveryStatus: "processing",
+    providerStatus: "pending",
+  });
+
+  await supplierWorker.reconcileSupplierOrdersBatch(10, 10000);
+  const refreshed = await FreeFireDrawEntry.findById(entry._id);
+  assert.equal(refreshed.deliveryStatus, "delivered");
+  assert.equal(refreshed.providerStatus, "succeeded");
+  assert.ok(refreshed.deliveredAt);
 });
 
 test("supplier reconciliation preserves processing status during provider timeout / 503", async () => {

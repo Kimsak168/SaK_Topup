@@ -276,10 +276,12 @@ export async function checkFreeFireBox(token: string) {
 }
 
 export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
-  const entry = checkout.entryId ? await FreeFireDrawEntry.findById(checkout.entryId) : null;
+  let entry: Awaited<ReturnType<typeof refreshFreeFireDrawDelivery>> | null =
+    checkout.entryId ? await FreeFireDrawEntry.findById(checkout.entryId) : null;
   const prevStatus = entry?.deliveryStatus;
   if (entry && entry.deliveryStatus === "processing" && entry.providerOrderId) {
     const refreshed = await refreshFreeFireDrawDelivery(entry);
+    entry = refreshed;
     if (refreshed.deliveryStatus !== prevStatus && ["delivered", "failed", "manual_review"].includes(refreshed.deliveryStatus)) {
       const profit = await calculateBoxProfit(checkout.amount, refreshed.supplierProductCode);
       await sendTelegramNotification({
