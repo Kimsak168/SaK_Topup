@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { getClientGames } from "@/lib/services/gameService";
-import { getPublicBanners, type PublicBanner } from "@/lib/services/bannerService";
+import { type PublicBanner } from "@/lib/services/bannerService";
 import { PromotionalBanner } from "@/components/public/PromotionalBanner";
 import { HomeCatalogue } from "@/components/public/HomeCatalogue";
 import { HomeFeaturedPackages } from "@/components/public/HomeFeaturedPackages";
 import { HomePlatforms } from "@/components/public/HomePlatforms";
-import { BannerSkeleton, CatalogueSkeleton, PlatformsSkeleton } from "@/components/public/HomeSkeletons";
+import { CatalogueSkeleton, PlatformsSkeleton } from "@/components/public/HomeSkeletons";
 import { Metadata } from "next";
 
 // Cache at Vercel Edge with ISR (Incremental Static Regeneration).
@@ -19,57 +19,38 @@ export const metadata: Metadata = {
   description: "Riel Topup — Game top-up and social media services for Cambodia.",
 };
 
-const pubgBannerImage = "/images/pubgm-banner.webp";
-const previousPubgBannerImage = "https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fd1e1c9a0ebbec6fc16-395q5oqpwnh.webp";
-
-const previousHomepageBanners = [
+const homepageBanners = [
   {
-    id: "6b12fcc41c9a0ebbec6fc15e",
-    title: "Free fire",
+    id: "riel-welcome",
+    title: "Welcome to Riel Topup",
     subtitle: "",
     badge: "",
-    targetUrl: "/game",
+    imageUrl: "/images/riel-welcome-banner.webp",
+    targetUrl: "",
     ctaText: "",
-    accentColor: "green",
-    imageUrl: "/images/freefire.webp"
+    accentColor: "pink",
   },
   {
-    id: "6b12fcdc1c9a0ebbec6fc160",
-    title: "Mobile",
+    id: "blue-eyes",
+    title: "Blue lightning eyes",
     subtitle: "",
     badge: "",
-    targetUrl: "/game",
+    imageUrl: "/images/blue-eyes-banner.webp",
+    targetUrl: "",
     ctaText: "",
-    accentColor: "green",
-    imageUrl: "/images/mlbb.webp"
+    accentColor: "cyan",
   },
   {
-    id: "6b12fd1e1c9a0ebbec6fc164",
-    title: "Pubg",
+    id: "riel-store-gold",
+    title: "Riel Store",
     subtitle: "",
     badge: "",
-    targetUrl: "/game",
+    imageUrl: "/images/riel-store-gold-banner.webp",
+    targetUrl: "",
     ctaText: "",
-    accentColor: "green",
-    imageUrl: pubgBannerImage
-  }
+    accentColor: "gold",
+  },
 ] satisfies PublicBanner[];
-
-const bundledBannerImages = new Map([
-  ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fcc41c9a0ebbec6fc15-sgyx3c89jv.webp", previousHomepageBanners[0].imageUrl],
-  ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/12257984_4945797-ka5y18tn2zc.png", previousHomepageBanners[0].imageUrl],
-  ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fcdc1c9a0ebbec6fc16-iws9sv4en9g.webp", previousHomepageBanners[1].imageUrl],
-  [previousPubgBannerImage, pubgBannerImage],
-]);
-
-async function HomeBanners() {
-  const banners = await getPublicBanners().catch(() => previousHomepageBanners);
-  const homepageBanners = banners.map((banner) => ({
-    ...banner,
-    imageUrl: bundledBannerImages.get(banner.imageUrl) ?? banner.imageUrl,
-  }));
-  return <PromotionalBanner banners={homepageBanners} />;
-}
 
 async function HomeGames() {
   const games = await getClientGames(undefined, undefined, { throwOnError: true }).catch(() => null);
@@ -88,9 +69,7 @@ export default function HomePage() {
     <div className="storefront-home storefront-container">
       {/* 1. Promotional Banner */}
       <div className="storefront-banner-wrap mb-3 sm:mb-4">
-        <Suspense fallback={<BannerSkeleton />}>
-          <HomeBanners />
-        </Suspense>
+        <PromotionalBanner banners={homepageBanners} />
       </div>
 
       {/* 2. Games Section with Game Icons */}
