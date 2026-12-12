@@ -57,6 +57,7 @@ const previousHomepageBanners = [
 
 const bundledBannerImages = new Map([
   ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fcc41c9a0ebbec6fc15-sgyx3c89jv.webp", previousHomepageBanners[0].imageUrl],
+  ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/12257984_4945797-ka5y18tn2zc.png", previousHomepageBanners[0].imageUrl],
   ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fcdc1c9a0ebbec6fc16-iws9sv4en9g.webp", previousHomepageBanners[1].imageUrl],
   [previousPubgBannerImage, pubgBannerImage],
 ]);
