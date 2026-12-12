@@ -4,16 +4,10 @@
   initial-value: 0deg;
 }
 
-.carousel,
-.empty {
+.carousel {
   width: 100%;
   max-width: 1100px;
   margin-inline: auto;
-}
-
-.empty {
-  padding: 2rem 1rem;
-  text-align: center;
 }
 
 .stage {
@@ -95,6 +89,11 @@
 }
 
 .card a,
+.card button {
+  position: relative;
+}
+
+.card a,
 .card button,
 .unavailable {
   display: grid;
@@ -116,6 +115,87 @@
 .unavailable {
   padding: 1rem;
   text-align: center;
+}
+
+.luckyDraw {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  align-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse at 83% 70%, #9d431676, transparent 47%),
+    radial-gradient(ellipse at 74% 25%, #6641ae88, transparent 50%),
+    linear-gradient(125deg, #161128 5%, #21112c 57%, #100910);
+  color: #fff0c9;
+  text-align: start;
+}
+
+.luckyDrawCopy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  gap: clamp(5px, 1.2cqw, 14px);
+  padding-inline-start: clamp(8px, 4cqw, 44px);
+  font-family: var(--font-khmer), sans-serif;
+  font-size: clamp(10px, 1.8cqw, 17px);
+  line-height: 1.45;
+}
+
+.luckyDrawGames {
+  color: #e2c5ff;
+  font-size: .76em;
+  font-weight: 750;
+  letter-spacing: .06em;
+}
+
+.luckyDrawCopy strong {
+  color: #ffe39c;
+  font-size: clamp(16px, 4.5cqw, 49px);
+  font-weight: 800;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.luckyDrawCta {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  padding: .45em .72em;
+  border-radius: .45em;
+  background: linear-gradient(110deg, #ffe9a6, #f4b74f);
+  color: #281706;
+  font-weight: 750;
+}
+
+.luckyDrawCta svg { width: 1em; height: 1em; }
+.card a:hover .luckyDrawCta { background: #fff0b5; }
+
+.luckyDrawArt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+}
+
+.freeFireArt,
+.mobileLegendsArt {
+  position: absolute;
+  display: block;
+  mix-blend-mode: screen;
+}
+
+.freeFireArt {
+  inset: 7% 35% 30% 0;
+  transform: rotate(-9deg);
+}
+
+.mobileLegendsArt {
+  inset: 24% 1% 4% 28%;
+  transform: rotate(5deg);
 }
 
 .stage[data-single="true"] .ring {

@@ -21,11 +21,11 @@ let pollTimer;
 let pollInProgress = false;
 let shuttingDown = false;
 
-async function pollLarastockOrders() {
+async function pollOrderStatuses() {
   if (!orderCronEnabled || shuttingDown || pollInProgress) return;
   pollInProgress = true;
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/cron/larastock-orders`, {
+    const response = await fetch(`http://127.0.0.1:${port}/api/cron/order-status`, {
       headers: { Authorization: `Bearer ${cronSecret}` },
       signal: AbortSignal.timeout(55_000),
     });
@@ -39,7 +39,7 @@ async function pollLarastockOrders() {
     );
   } finally {
     pollInProgress = false;
-    if (!shuttingDown) pollTimer = setTimeout(pollLarastockOrders, cronIntervalMs);
+    if (!shuttingDown) pollTimer = setTimeout(pollOrderStatuses, cronIntervalMs);
   }
 }
 
@@ -62,4 +62,4 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-if (orderCronEnabled) pollTimer = setTimeout(pollLarastockOrders, 30_000);
+if (orderCronEnabled) pollTimer = setTimeout(pollOrderStatuses, 30_000);

@@ -4,14 +4,22 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import type { PublicBanner } from "@/lib/services/bannerService";
+import { FREE_FIRE_BOX_CONFIG } from "@/lib/freeFireBoxConfig";
 import styles from "./PromotionalBanner.module.css";
 
 const DRAG_THRESHOLD = 8;
 const DEGREES_PER_PIXEL = 0.38;
+const luckyDrawSlide = {
+  id: "storefront-lucky-draw",
+  title: "ប្រអប់សំណាង",
+  targetUrl: "#lucky-boxes-heading",
+  imageUrl: undefined,
+};
 
 export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
-  const slides = banners.slice(0, 4);
+  const slides = [luckyDrawSlide, ...banners.slice(0, 4)];
   const count = slides.length;
   const step = 360 / Math.max(count, 1);
   const [position, setPosition] = useState(0);
@@ -60,14 +68,6 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
     setDragOffset(0);
   }
 
-  if (!count) {
-    return (
-      <div role="status" className={styles.empty}>
-        No promotional banners are available right now.
-      </div>
-    );
-  }
-
   return (
     <div
       role="region"
@@ -114,18 +114,38 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
             {slides.map((banner, index) => {
               const active = index === activeIndex;
               const title = banner.title || `Promotion ${index + 1}`;
-              const artwork = !banner.imageUrl || failedImages[banner.imageUrl] ? (
+              const imageUrl = banner.imageUrl;
+              const artwork = imageUrl === undefined ? (
+                <span className={styles.luckyDraw}>
+                  <span className={styles.luckyDrawCopy} lang="km">
+                    <span className={styles.luckyDrawGames} lang="en">Free Fire · Mobile Legends</span>
+                    <strong>{title}</strong>
+                    <span>បើកប្រអប់ដើម្បីឈ្នះពេជ្រ ប័ណ្ណ ឬសមាជិកភាព។</span>
+                    <span className={styles.luckyDrawCta}>
+                      ចាប់ពី&nbsp;${FREE_FIRE_BOX_CONFIG.standard.price.toFixed(2)}
+                      <ArrowRight aria-hidden="true" />
+                    </span>
+                  </span>
+                  <span className={styles.luckyDrawArt} aria-hidden="true">
+                    <span className={styles.freeFireArt}>
+                      <Image src="/images/lucky-draw/free-fire-gift-box.webp" alt="" fill sizes="(max-width: 920px) 23vw, 220px" draggable={false} />
+                    </span>
+                    <span className={styles.mobileLegendsArt}>
+                      <Image src="/images/lucky-draw/mobile-legends-gift-box-black.webp" alt="" fill sizes="(max-width: 920px) 29vw, 310px" preload draggable={false} />
+                    </span>
+                  </span>
+                </span>
+              ) : !imageUrl || failedImages[imageUrl] ? (
                 <span className={styles.unavailable}>{title} image is temporarily unavailable.</span>
               ) : (
                 <Image
-                  src={banner.imageUrl}
+                  src={imageUrl}
                   alt={title}
                   fill
                   sizes={count === 1 ? "(max-width: 1100px) 100vw, 1100px" : "(max-width: 920px) 72vw, 660px"}
-                  preload={index === 0}
-                  loading={index === 0 ? undefined : "eager"}
+                  loading="eager"
                   draggable={false}
-                  onError={() => setFailedImages((previous) => ({ ...previous, [banner.imageUrl]: true }))}
+                  onError={() => setFailedImages((previous) => ({ ...previous, [imageUrl]: true }))}
                 />
               );
 
