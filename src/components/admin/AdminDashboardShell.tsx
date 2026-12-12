@@ -431,7 +431,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               aria-label="Admin Dashboard"
             >
               <Image
-                src="/images/riel-emblem-logo.png"
+                src="/images/riel-emblem-logo.webp"
                 alt="Riel Topup Admin Logo"
                 width={34}
                 height={34}
@@ -686,7 +686,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
             <div className="h-[58px] shrink-0 px-4 flex items-center justify-between border-b border-[#243047]">
               <div className="flex items-center gap-2.5">
                 <Image
-                  src="/images/riel-emblem-logo.png"
+                  src="/images/riel-emblem-logo.webp"
                   alt="Riel Topup Admin Logo"
                   width={28}
                   height={28}

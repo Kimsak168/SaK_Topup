@@ -176,7 +176,7 @@ function SuccessContent() {
         <div className="relative z-10 flex items-center justify-center gap-2.5 pb-2 border-b border-emerald-100/60 max-w-xs mx-auto">
           <div className="relative size-10 overflow-hidden rounded-xl border border-pink-200/60 bg-[#FDF2F8] shadow-2xs">
             <Image
-              src="/images/riel-emblem-logo.png"
+              src="/images/riel-emblem-logo.webp"
               alt="Riel Topup"
               width={40}
               height={40}
@@ -326,7 +326,7 @@ function SuccessContent() {
             <span className="text-[#64748B] font-sans">Store:</span>
             <span className="text-[#172033] font-sans font-bold flex items-center gap-1.5">
               <Image
-                src="/images/riel-emblem-logo.png"
+                src="/images/riel-emblem-logo.webp"
                 alt=""
                 width={16}
                 height={16}

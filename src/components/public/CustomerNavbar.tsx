@@ -212,7 +212,7 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
         <Link href="/" aria-label="Riel Topup Home" className={styles.brand}>
           <span className="relative inline-flex items-center">
             <Image
-              src={resolvedLogoUrl || "/images/riel-emblem-logo.png"}
+              src={resolvedLogoUrl || "/images/riel-emblem-logo.webp"}
               alt="Riel Topup"
               width={64}
               height={64}
@@ -303,7 +303,7 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
               <SpiderWebSvg className="pointer-events-none absolute top-0 right-0 size-16 text-sky-400/25 z-0" />
               <Link href="/" className={styles.drawerBrand} aria-label="Riel Topup Home" onClick={closeDrawer}>
                 <span className="relative inline-flex items-center">
-                  <Image src={resolvedLogoUrl || "/images/riel-emblem-logo.png"} alt="Riel Topup" width={48} height={48} sizes="48px" quality={100} />
+                  <Image src={resolvedLogoUrl || "/images/riel-emblem-logo.webp"} alt="Riel Topup" width={48} height={48} sizes="48px" quality={100} />
                 </span>
                 <span aria-hidden="true" className={styles.drawerWordmark}>
                   <span>Riel</span> <strong>Topup</strong>

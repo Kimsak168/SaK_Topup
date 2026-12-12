@@ -5,8 +5,8 @@ import { LuckyDrawPoster, type LuckyDrawCategory } from "./LuckyDrawPoster";
 import styles from "./HomeFeaturedPackages.module.css";
 
 const ROBUX_DRAW_CARDS: { category: LuckyDrawCategory; title: string; game: string; price: string }[] = [
-  { category: "robux", title: "ប្រអប់សំណាង Robux", game: "Robux Normal", price: "$0.49" },
-  { category: "robux-vip", title: "ប្រអប់សំណាង Robux VIP", game: "Robux VIP", price: "$1.99" },
+  { category: "robux", title: "ប្រអប់សំណាង", game: "Robux Normal", price: "$0.49" },
+  { category: "robux-vip", title: "ប្រអប់សំណាង VIP", game: "Robux VIP", price: "$1.99" },
 ];
 
 export function RobuxFeaturedBoxes() {
@@ -16,7 +16,7 @@ export function RobuxFeaturedBoxes() {
         <Gift size={22} aria-hidden="true" />
         <span lang="km">ប្រអប់សំណាង Robux</span>
       </h3>
-      <div className={`${styles.grid} ${styles.gridTwo}`}>
+      <div className={styles.grid}>
         {ROBUX_DRAW_CARDS.map((card) => (
           <button
             key={card.category}

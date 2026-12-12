@@ -10,12 +10,12 @@ export class BannerInputError extends Error {
   }
 }
 
-export async function readBannerImage(file: File) {
+export async function readBannerImage(file: File, preferWebp = false) {
   if (file.size === 0) {
     throw new BannerInputError("Choose a banner image.");
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    throw new BannerInputError("Images must be 4 MB or smaller. Use direct upload for larger images.", 413);
+    throw new BannerInputError("Images must be 4 MB or smaller.", 413);
   }
 
   const imageData = Buffer.from(await file.arrayBuffer());
@@ -50,13 +50,13 @@ export async function readBannerImage(file: File) {
   // Keep animation intact, while storing still artwork in a smaller, resized WebP.
   if (imageContentType !== "image/gif") {
     try {
-      const optimizedImage = await sharp(imageData, { limitInputPixels: MAX_IMAGE_PIXELS })
+      const optimizedImage = await sharp(imageData, { limitInputPixels: MAX_IMAGE_PIXELS, animated: preferWebp })
         .rotate()
         .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
         .webp({ quality: 85, alphaQuality: 100, effort: 4 })
         .toBuffer();
 
-      if (optimizedImage.byteLength < imageData.byteLength) {
+      if (optimizedImage.byteLength < imageData.byteLength || (preferWebp && optimizedImage.byteLength <= MAX_IMAGE_BYTES)) {
         return { imageData: optimizedImage, imageContentType: "image/webp" };
       }
     } catch {
@@ -67,10 +67,10 @@ export async function readBannerImage(file: File) {
   return { imageData, imageContentType };
 }
 
-export async function readBannerRequest(req: Request) {
+export async function readBannerRequest(req: Request, preferWebp = false) {
   // Allow a small amount of multipart overhead in addition to the image.
   if (Number(req.headers.get("content-length")) > MAX_IMAGE_BYTES + 64 * 1024) {
-    throw new BannerInputError("Images must be 4 MB or smaller. Use direct upload for larger images.", 413);
+    throw new BannerInputError("Images must be 4 MB or smaller.", 413);
   }
 
   try {
@@ -84,7 +84,7 @@ export async function readBannerRequest(req: Request) {
       if (file !== null && !(file instanceof File)) {
         throw new BannerInputError("Choose a valid banner image.");
       }
-      return { body, image: file ? await readBannerImage(file) : undefined };
+      return { body, image: file ? await readBannerImage(file, preferWebp) : undefined };
     }
 
     const body: unknown = await req.json();

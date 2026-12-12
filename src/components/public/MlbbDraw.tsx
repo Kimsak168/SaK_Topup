@@ -44,7 +44,7 @@ interface Campaign {
 }
 
 const SESSION_KEY = "riel-mlbb-draw-entry";
-const MLBB_PASS_ARTWORK = "/images/lucky-draw/mlbb-diamond-pass.png";
+const MLBB_PASS_ARTWORK = "/images/lucky-draw/mlbb-diamond-pass.webp";
 const REWARD_DEFAULTS: Reward[] = [
   { rewardId: "weekly-diamond-pass", rewardName: "Weekly Diamond Pass", productImage: "/images/packages/mlbb-diamond-pass.webp", probability: null, inventoryRemaining: null, isActive: true, available: true },
   { rewardId: "55-diamonds", rewardName: "55 Diamonds", productImage: "/images/mlbb-diamond.webp", probability: null, inventoryRemaining: null, isActive: true, available: true },

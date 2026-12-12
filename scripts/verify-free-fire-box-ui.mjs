@@ -42,7 +42,7 @@ const purchaseTypes = new Map();
 let paid = false, savedEntry = null, ws;
 let vipPaid = false, vipEntry = null;
 let mlbbPaid = false, mlbbEntry = null;
-const mlbbRewards = ["weekly-diamond-pass", "55-diamonds", "343-diamonds", "2987-diamonds"].map((rewardId, index) => ({ rewardId, rewardName: ["Weekly Diamond Pass", "55 Diamonds", "343 Diamonds", "2,987 Diamonds"][index], productImage: index === 0 ? "/images/lucky-draw/mlbb-diamond-pass.png" : "/images/mlbb-diamond.webp", probability: [0.34, 99, 0.33, 0.33][index], available: true, isActive: true, inventoryRemaining: null }));
+const mlbbRewards = ["weekly-diamond-pass", "55-diamonds", "343-diamonds", "2987-diamonds"].map((rewardId, index) => ({ rewardId, rewardName: ["Weekly Diamond Pass", "55 Diamonds", "343 Diamonds", "2,987 Diamonds"][index], productImage: index === 0 ? "/images/lucky-draw/mlbb-diamond-pass.webp" : "/images/mlbb-diamond.webp", probability: [0.34, 99, 0.33, 0.33][index], available: true, isActive: true, inventoryRemaining: null }));
 let failCampaignOnce = true;
 let freeDrawOpen = false;
 let freeEntry = null;

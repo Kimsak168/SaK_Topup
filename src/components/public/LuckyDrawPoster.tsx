@@ -11,7 +11,7 @@ export function LuckyDrawPoster({ category }: { category: LuckyDrawCategory }) {
         <span className={styles.robuxBadge}>{isVip ? "VIP" : "ROBUX"}</span>
         <div className={styles.robuxLogoWrap}>
           <Image
-            src="/images/lucky-draw/robux-blue-logo.png"
+            src="/images/lucky-draw/robux-blue-logo.webp"
             alt={isVip ? "Robux VIP Lucky Box" : "Robux Lucky Box"}
             fill
             sizes="(max-width: 600px) 120px, 160px"
@@ -33,7 +33,7 @@ export function LuckyDrawPoster({ category }: { category: LuckyDrawCategory }) {
   const src = isMlbb
     ? "/images/lucky-draw/mobile-legends-gift-box-black.webp"
     : category === "vip"
-      ? "/images/lucky-draw/free-fire-vip-gift-box.jpg"
+      ? "/images/lucky-draw/free-fire-vip-gift-box.webp"
       : "/images/lucky-draw/free-fire-gift-box.webp";
 
   return (

@@ -8,11 +8,7 @@ import { Banner } from "@/models/Banner";
 import { requireAdminAuth } from "@/lib/auth";
 import { isSameImageReference, versionImageUrl } from "@/lib/blob-shared";
 import { BannerInputError, readBannerFields, readBannerRequest } from "@/lib/bannerUpload";
-import {
-  hasBlobToken,
-  uploadToBlob,
-  safeDeleteBlobIfOrphaned,
-} from "@/lib/services/blobService";
+import { safeDeleteBlobIfOrphaned } from "@/lib/services/blobService";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -71,7 +67,7 @@ export async function POST(req: NextRequest) {
   if (!auth.authorized) return auth.response;
 
   try {
-    const { body, image } = await readBannerRequest(req);
+    const { body, image } = await readBannerRequest(req, true);
     const fields = readBannerFields(body, true);
 
     const explicitImageUrl = typeof fields.imageUrl === "string" ? fields.imageUrl.trim() : "";
@@ -81,29 +77,12 @@ export async function POST(req: NextRequest) {
     }
 
     const id = new Types.ObjectId();
-    let finalImageUrl = explicitImageUrl;
-
-    // If an image file was uploaded
-    if (image) {
-      if (hasBlobToken()) {
-        const ext = image.imageContentType?.split("/")[1] || "png";
-        const uploaded = await uploadToBlob({
-          file: image.imageData,
-          filename: `banner-${id}.${ext}`,
-          folder: "banners",
-          contentType: image.imageContentType,
-        });
-        finalImageUrl = uploaded.url;
-      } else {
-        // Fallback if token not set locally
-        finalImageUrl = `/api/banners/${id}/image?v=${randomUUID()}`;
-      }
-    }
+    const finalImageUrl = image ? `/api/banners/${id}/image?v=${randomUUID()}` : explicitImageUrl;
 
     await connectDB();
     const banner = await Banner.create({
       ...fields,
-      ...(image && !hasBlobToken() ? image : {}),
+      ...image,
       _id: id,
       imageUrl: finalImageUrl,
     });
@@ -120,7 +99,7 @@ export async function PATCH(req: NextRequest) {
   if (!auth.authorized) return auth.response;
 
   try {
-    const { body, image } = await readBannerRequest(req);
+    const { body, image } = await readBannerRequest(req, true);
     const bannerId = requireBannerId(body.bannerId);
     const fields = readBannerFields(body);
 
@@ -134,18 +113,7 @@ export async function PATCH(req: NextRequest) {
     let finalImageUrl: string | undefined;
 
     if (image) {
-      if (hasBlobToken()) {
-        const ext = image.imageContentType?.split("/")[1] || "png";
-        const uploaded = await uploadToBlob({
-          file: image.imageData,
-          filename: `banner-${bannerId}.${ext}`,
-          folder: "banners",
-          contentType: image.imageContentType,
-        });
-        finalImageUrl = uploaded.url;
-      } else {
-        finalImageUrl = `/api/banners/${bannerId}/image?v=${randomUUID()}`;
-      }
+      finalImageUrl = `/api/banners/${bannerId}/image?v=${randomUUID()}`;
     } else if (typeof fields.imageUrl === "string" && fields.imageUrl && !isSameImageReference(fields.imageUrl, oldImageUrl)) {
       finalImageUrl = fields.imageUrl.trim();
     }
@@ -155,7 +123,7 @@ export async function PATCH(req: NextRequest) {
     if (finalImageUrl) {
       update.imageUrl = finalImageUrl;
     }
-    if (image && !hasBlobToken()) {
+    if (image) {
       update.imageData = image.imageData;
       update.imageContentType = image.imageContentType;
     } else if (finalImageUrl) {

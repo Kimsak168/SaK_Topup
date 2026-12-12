@@ -903,7 +903,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative size-12 shrink-0 overflow-hidden rounded-2xl border border-[rgba(253,224,71,0.48)] bg-[#090b10] p-1 shadow-[0_0_20px_rgba(253,224,71,0.16)]">
                   <Image
-                    src="/images/riel-emblem-logo.png"
+                    src="/images/riel-emblem-logo.webp"
                     alt="Riel Topup"
                     width={48}
                     height={48}
@@ -945,7 +945,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                 <span className="text-slate-400 font-sans">Store:</span>
                 <span className="text-white font-sans font-bold flex items-center gap-1.5">
                   <Image
-                    src="/images/riel-emblem-logo.png"
+                    src="/images/riel-emblem-logo.webp"
                     alt=""
                     width={16}
                     height={16}

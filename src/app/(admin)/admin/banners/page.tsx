@@ -109,8 +109,8 @@ export default function AdminBannersPage() {
       event.target.value = "";
       return;
     }
-    if (file.size === 0 || file.size > 25 * 1024 * 1024) {
-      toast.error("Choose an image up to 25 MB.");
+    if (file.size === 0 || file.size > MAX_SERVER_UPLOAD_BYTES) {
+      toast.error("Choose an image up to 4 MB.");
       event.target.value = "";
       return;
     }
@@ -127,15 +127,7 @@ export default function AdminBannersPage() {
 
     setIsSaving(true);
     try {
-      let finalImageUrl = form.imageUrl || editingBanner?.imageUrl || "";
-
-      // Leave room for multipart fields when sending files through a function.
-      if (imageFile && imageFile.size > MAX_SERVER_UPLOAD_BYTES) {
-        toast.info("Uploading large banner directly to Vercel Blob...");
-        const { uploadAdminImage } = await import("@/lib/clientBlobUpload");
-        const blobResult = await uploadAdminImage(imageFile, "banners");
-        finalImageUrl = blobResult.url;
-      }
+      const finalImageUrl = form.imageUrl || editingBanner?.imageUrl || "";
 
       const payload = new FormData();
       for (const [key, value] of Object.entries(form)) {
@@ -143,7 +135,7 @@ export default function AdminBannersPage() {
       }
       if (finalImageUrl) payload.set("imageUrl", finalImageUrl);
       if (editingBanner) payload.set("bannerId", editingBanner.id);
-      if (imageFile && imageFile.size <= MAX_SERVER_UPLOAD_BYTES) {
+      if (imageFile) {
         payload.set("image", imageFile);
       }
 
@@ -212,7 +204,7 @@ export default function AdminBannersPage() {
               {banners.filter((b) => b.isActive).length} / 4 Slots Active
             </span>
           </div>
-          <p className="text-xs text-[#94A3B8]">Upload, replace, and order up to 4 homepage promotional banner slots stored in Vercel Blob.</p>
+          <p className="text-xs text-[#94A3B8]">Upload, replace, and order up to 4 homepage promotional banners.</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => void fetchBanners()} disabled={loading} aria-label="Refresh banners" className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#243047] bg-[#111A2B] text-[#94A3B8] transition hover:bg-[#151F31] hover:text-[#F8FAFC] disabled:opacity-50">
@@ -237,7 +229,7 @@ export default function AdminBannersPage() {
         <div className="rounded-xl border border-dashed border-[#243047] bg-[#111A2B] px-6 py-12 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[#151F31] text-[#94A3B8]"><ImageIcon className="h-5 w-5" /></div>
           <p className="text-sm font-semibold text-[#F8FAFC]">No promotional banners configured</p>
-          <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-[#64748B]">Upload your artwork to populate the four homepage banner slots with Vercel Blob.</p>
+          <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-[#64748B]">Upload your artwork to fill the homepage banner slots.</p>
           <button onClick={() => openEditor()} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#22C55E] px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-[#16A34A]"><Upload className="h-3.5 w-3.5" /> Upload first banner</button>
         </div>
       ) : (

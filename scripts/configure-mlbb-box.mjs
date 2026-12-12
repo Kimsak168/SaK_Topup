@@ -7,7 +7,7 @@ const oddsIndex = process.argv.indexOf("--odds");
 const odds = (oddsIndex < 0 ? "" : process.argv[oddsIndex + 1] || "").split(",").map(Number);
 if (odds.length !== 4 || odds.some(value => !Number.isFinite(value) || value <= 0 || Math.abs(value * 100 - Math.round(value * 100)) > 0.000001) || odds.reduce((sum, value) => sum + Math.round(value * 100), 0) !== 10000) throw new Error("Provide four positive odds with at most two decimal places totaling 100%.");
 const definitions = [
-  ["weekly-diamond-pass", "Weekly Diamond Pass", "MLBB_Diamond_Pass", "/images/lucky-draw/mlbb-diamond-pass.png"],
+  ["weekly-diamond-pass", "Weekly Diamond Pass", "MLBB_Diamond_Pass", "/images/lucky-draw/mlbb-diamond-pass.webp"],
   ["55-diamonds", "55 Diamonds", "MLBB_55", "/images/mlbb-diamond.webp"],
   ["343-diamonds", "343 Diamonds", "MLBB_343", "/images/mlbb-diamond.webp"],
   ["2987-diamonds", "2,987 Diamonds", "MLBB_2987", "/images/mlbb-diamond.webp"],

@@ -95,7 +95,7 @@ export function FreeFireRewardArtwork({ rewardKey, image, eager = false }: { rew
   if (rewardKey === "weekly-diamond-pass") {
     return (
       <div className={styles.membershipArtwork}>
-        <Image src="/images/packages/mlbb-weekly-transparent.png" alt="Mobile Legends Weekly Diamond Pass" fill sizes="220px" loading={loading} />
+        <Image src="/images/packages/mlbb-weekly-transparent.webp" alt="Mobile Legends Weekly Diamond Pass" fill sizes="220px" loading={loading} />
       </div>
     );
   }

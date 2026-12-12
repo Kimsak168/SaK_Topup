@@ -50,7 +50,7 @@ interface CampaignState {
 const SESSION_KEY = "riel-free-fire-draw-entry";
 const CHECKOUT_SESSION_KEY = "riel-free-fire-box-checkout";
 const FALLBACK_ART: Record<string, string> = {
-  "weekly-diamond-pass": "/images/packages/mlbb-weekly-transparent.png",
+  "weekly-diamond-pass": "/images/packages/mlbb-weekly-transparent.webp",
   "55-diamonds": "/images/mlbb-diamond.webp",
   "343-diamonds": "/images/mlbb-diamond.webp",
   "2987-diamonds": "/images/mlbb-diamond.webp",
@@ -556,7 +556,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
                     {!showCardBack && <span className={styles.artDrawLabel}>{reward.label}</span>}
                     {showCardBack && (
                       <div className={styles.cardBack} data-card-back="true">
-                        <Image src="/images/riel-emblem-logo.png" alt="Riel Topup mystery reward" width={110} height={110} priority />
+                        <Image src="/images/riel-emblem-logo.webp" alt="Riel Topup mystery reward" width={110} height={110} priority />
                       </div>
                     )}
                   </div>
@@ -591,7 +591,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
               >
                 <div className={styles.rewardArt}>
                   <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager={modalMode} />
-                  {paidReveal && ((entering && revealedKey !== reward.key) || (entry && entry.rewardKey !== reward.key)) && <div className={styles.cardBack} data-card-back="true"><Image src="/images/riel-emblem-logo.png" alt="Riel Topup mystery reward" width={110} height={110} /></div>}
+                  {paidReveal && ((entering && revealedKey !== reward.key) || (entry && entry.rewardKey !== reward.key)) && <div className={styles.cardBack} data-card-back="true"><Image src="/images/riel-emblem-logo.webp" alt="Riel Topup mystery reward" width={110} height={110} /></div>}
                   {!entering && entry?.rewardKey === reward.key && <span className={styles.winnerCheck}><Check size={17} /></span>}
                 </div>
                 <div className={styles.rewardInfo} hidden={paidReveal && (entering || Boolean(entry))}>

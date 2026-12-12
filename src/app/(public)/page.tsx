@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getClientGames } from "@/lib/services/gameService";
-import { getPublicBanners } from "@/lib/services/bannerService";
+import { getPublicBanners, type PublicBanner } from "@/lib/services/bannerService";
 import { PromotionalBanner } from "@/components/public/PromotionalBanner";
 import { HomeCatalogue } from "@/components/public/HomeCatalogue";
 import { HomeFeaturedPackages } from "@/components/public/HomeFeaturedPackages";
@@ -19,9 +19,55 @@ export const metadata: Metadata = {
   description: "Riel Topup — Game top-up and social media services for Cambodia.",
 };
 
+const pubgBannerImage = "/images/pubgm-banner.webp";
+const previousPubgBannerImage = "https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fd1e1c9a0ebbec6fc16-395q5oqpwnh.webp";
+
+const previousHomepageBanners = [
+  {
+    id: "6b12fcc41c9a0ebbec6fc15e",
+    title: "Free fire",
+    subtitle: "",
+    badge: "",
+    targetUrl: "/game",
+    ctaText: "",
+    accentColor: "green",
+    imageUrl: "/images/freefire.webp"
+  },
+  {
+    id: "6b12fcdc1c9a0ebbec6fc160",
+    title: "Mobile",
+    subtitle: "",
+    badge: "",
+    targetUrl: "/game",
+    ctaText: "",
+    accentColor: "green",
+    imageUrl: "/images/mlbb.webp"
+  },
+  {
+    id: "6b12fd1e1c9a0ebbec6fc164",
+    title: "Pubg",
+    subtitle: "",
+    badge: "",
+    targetUrl: "/game",
+    ctaText: "",
+    accentColor: "green",
+    imageUrl: pubgBannerImage
+  }
+] satisfies PublicBanner[];
+
+const bundledBannerImages = new Map([
+  ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fcc41c9a0ebbec6fc15-sgyx3c89jv.webp", previousHomepageBanners[0].imageUrl],
+  ["https://9bzwjnv1fayr5odz.public.blob.vercel-storage.com/banners/banner-6b12fcdc1c9a0ebbec6fc16-iws9sv4en9g.webp", previousHomepageBanners[1].imageUrl],
+  [previousPubgBannerImage, pubgBannerImage],
+]);
+
 async function HomeBanners() {
-  const banners = await getPublicBanners().catch(() => []);
-  return <PromotionalBanner banners={banners} />;
+  const banners = await getPublicBanners().catch(() => previousHomepageBanners);
+  const homepageBanners = banners.map((banner) => ({
+    ...banner,
+    imageUrl: bundledBannerImages.get(banner.imageUrl) ?? banner.imageUrl,
+  }));
+  return <PromotionalBanner banners={homepageBanners} />;
 }
 
 async function HomeGames() {

@@ -178,7 +178,7 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
           <div className="space-y-1">
             <div className="flex items-center gap-2 pb-1">
               <Image
-                src="/images/riel-emblem-logo.png"
+                src="/images/riel-emblem-logo.webp"
                 alt="Riel Topup"
                 width={28}
                 height={28}
@@ -306,7 +306,7 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
               <span className="text-[#64748B] font-sans">Store:</span>
               <span className="text-[#172033] font-sans font-bold flex items-center gap-1.5">
                 <Image
-                  src="/images/riel-emblem-logo.png"
+                  src="/images/riel-emblem-logo.webp"
                   alt=""
                   width={16}
                   height={16}

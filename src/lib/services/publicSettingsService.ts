@@ -3,7 +3,7 @@ import { Setting } from "@/models/Setting";
 import { cachePublicQuery, SETTINGS_TAG } from "./cacheService";
 import { catalogueQuery, withCatalogueTimeout } from "./catalogueTiming";
 
-const DEFAULT_PUBLIC_LOGO_URL = "/images/riel-emblem-logo.png";
+const DEFAULT_PUBLIC_LOGO_URL = "/images/riel-emblem-logo.webp";
 
 export const getPublicLogoUrl = cachePublicQuery("logo", SETTINGS_TAG, async () =>
   withCatalogueTimeout(catalogueQuery("logo", async () => {
@@ -15,7 +15,7 @@ export const getPublicLogoUrl = cachePublicQuery("logo", SETTINGS_TAG, async () 
     if (
       normalizedLogoUrl.includes("asura-store-logo.webp") ||
       normalizedLogoUrl.includes("/images/logo.webp") ||
-      normalizedLogoUrl.includes("riel-topup-logo.png")
+      /riel-topup-logo\.(?:png|webp)/.test(normalizedLogoUrl)
     ) {
       return DEFAULT_PUBLIC_LOGO_URL;
     }

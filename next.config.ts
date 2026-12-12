@@ -1,5 +1,16 @@
 import type { NextConfig } from "next";
 
+const legacyRasterImages = [
+  "/images/lucky-draw/free-fire-vip-gift-box.jpg",
+  "/images/lucky-draw/mlbb-diamond-pass.png",
+  "/images/lucky-draw/robux-blue-logo.png",
+  "/images/packages/mlbb-weekly-transparent.png",
+  "/images/riel-emblem-logo.png",
+  "/images/riel-topup-logo.png",
+  "/payments/bakong-mark.png",
+  "/payments/khqr-wordmark-transparent.png",
+];
+
 const nextConfig: NextConfig = {
   images: {
     // Disable Vercel server-side image transformation to stay within free plan (0 transformations used)
@@ -31,6 +42,12 @@ const nextConfig: NextConfig = {
         hostname: "localhost",
       },
     ],
+  },
+  async rewrites() {
+    return legacyRasterImages.map((source) => ({
+      source,
+      destination: source.replace(/\.(?:png|jpg)$/, ".webp"),
+    }));
   },
   async redirects() {
     return [

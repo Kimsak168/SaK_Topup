@@ -186,7 +186,7 @@ function OrderTrackingContent() {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="relative size-9 shrink-0 overflow-hidden rounded-xl border border-[rgba(253,224,71,0.45)] bg-[#090b10] p-0.5">
                         <Image
-                          src="/images/riel-emblem-logo.png"
+                          src="/images/riel-emblem-logo.webp"
                           alt="Riel Topup"
                           width={36}
                           height={36}

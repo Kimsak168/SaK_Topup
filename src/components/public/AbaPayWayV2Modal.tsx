@@ -365,7 +365,7 @@ function KhqrPaymentDialog({
       <section className={styles.abaV2Card}>
         <header className={styles.abaV2Header}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/payments/khqr-wordmark-transparent.png" alt="KHQR" />
+          <img src="/payments/khqr-wordmark-transparent.webp" alt="KHQR" />
         </header>
 
         {isSuccess ? (

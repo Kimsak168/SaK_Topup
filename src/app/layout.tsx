@@ -51,10 +51,7 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: "/favicon-riel-v2.ico", sizes: "any" },
-      { url: "/images/riel-emblem-logo.png", type: "image/png", sizes: "512x512" },
-    ],
-    apple: [
-      { url: "/images/riel-emblem-logo.png", sizes: "512x512" },
+      { url: "/images/riel-emblem-logo.webp", type: "image/webp", sizes: "512x512" },
     ],
   },
   openGraph: {
@@ -65,7 +62,7 @@ export const metadata: Metadata = {
     siteName: "Riel Topup",
     images: [
       {
-        url: "/images/riel-emblem-logo.png",
+        url: "/images/riel-emblem-logo.webp",
         width: 512,
         height: 512,
         alt: "Riel Topup",
