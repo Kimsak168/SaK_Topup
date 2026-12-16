@@ -3,13 +3,99 @@
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse at 17% 12%, #795019 0%, transparent 54%),
-    radial-gradient(ellipse at 89% 72%, #59330c 0%, transparent 60%),
-    #1e1308;
+  overflow: hidden;
+  background: #07142c;
+}
+
+/* Anchor each tree to its own edge so portrait screens keep both trees. */
+.background::before,
+.background::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/images/christmas-night.webp") left center / cover no-repeat;
+  mask-image: linear-gradient(to right, black 35%, transparent 65%);
+}
+
+.background::after {
+  background-position: right center;
+  mask-image: linear-gradient(to left, black 35%, transparent 65%);
+}
+
+@media (max-width: 1350px) {
+  .background::before,
+  .background::after {
+    opacity: .72;
+  }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .background::before,
+  .background::after {
+    opacity: .58;
+    mask-size: 60% 100%;
+    mask-repeat: no-repeat;
+  }
+
+  .background::after {
+    mask-position: right;
+  }
+}
+
+.snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* The public layout wraps its content in a z-10 stacking context. */
+  z-index: 11;
+}
+
+/* Keep payment codes and other dialogs free of moving flakes. */
+body:has([aria-modal="true"], dialog[open]) .snow {
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow {
+    z-index: 1;
+    background: url("/images/snowflakes.svg") repeat center / 400px 400px;
+    opacity: .6;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .snow::before,
+  .snow::after {
+    content: "";
+    --tile: 480px;
+    --drift: 26px;
+    position: absolute;
+    inset: calc(-1 * var(--tile)) -30px 0;
+    background: url("/images/snowflakes.svg") repeat center top / var(--tile) var(--tile);
+    opacity: .74;
+    animation: snowfall 7s linear infinite;
+  }
+
+  .snow::before {
+    --tile: 314px;
+    --drift: -18px;
+    opacity: .42;
+    animation-duration: 10s;
+    animation-delay: -4s;
+  }
+}
+
+/* Travel exactly one tile per cycle to keep the snowfall seamless. */
+@keyframes snowfall {
+  25% { transform: translate(var(--drift), calc(var(--tile) * .25)); }
+  75% { transform: translate(calc(-1 * var(--drift)), calc(var(--tile) * .75)); }
+  100% { transform: translateY(var(--tile)); }
 }
 
 .canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;

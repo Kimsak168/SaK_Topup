@@ -146,8 +146,11 @@ export default function SplashCursor() {
   }, []);
 
   return (
-    <div aria-hidden="true" className={styles.background}>
-      <canvas ref={canvasRef} className={styles.canvas} />
-    </div>
+    <>
+      <div aria-hidden="true" className={styles.background}>
+        <canvas ref={canvasRef} className={styles.canvas} />
+      </div>
+      <div aria-hidden="true" className={styles.snow} />
+    </>
   );
 }
