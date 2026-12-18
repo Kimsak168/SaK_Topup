@@ -1,0 +1,54 @@
+openapi: 3.0.3
+info:
+  title: Free Fire Likes verification
+  version: 1.0.0
+  description: Player verification for the manually fulfilled Likes product on the shared player endpoint.
+servers:
+  - url: http://127.0.0.1:3000
+paths:
+  /api/player/verify:
+    post:
+      operationId: verifyFreeFireLikes
+      summary: Verify a Free Fire Likes player
+      description: Check the Free Fire account independently of the selected Likes package. Retry with the backup supplier only when the primary check is unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              anyOf:
+                - required: [code]
+                - required: [slug]
+              properties:
+                userId: { type: string, minLength: 1 }
+                supplier: { type: string }
+                code: { type: string, enum: [free-fire-likes, freefire-likes] }
+                slug: { type: string, enum: [free-fire-likes, freefire-likes] }
+                packageId: { type: string }
+            example: { supplier: vngzz2, code: free-fire-likes, packageId: ff-likes-100, userId: '123456789' }
+      responses:
+        '200':
+          description: Verified player or temporarily unavailable verification service
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success: { type: boolean }
+                  playerName: { type: string }
+                  isUnavailable: { type: boolean }
+                  message: { type: string }
+        '400':
+          description: Missing input or invalid player ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success: { type: boolean, enum: [false] }
+                  isInvalidId: { type: boolean }
+                  message: { type: string }

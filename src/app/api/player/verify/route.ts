@@ -19,8 +19,6 @@ const DEFAULT_PRODUCT_IDS: Record<string, string> = {
   freefire: "web_product_9c49381bdfe8553e36e8e506",
   freefire_khsgmy: "web_product_9c49381bdfe8553e36e8e506",
   "free-fire-khsgmy": "web_product_9c49381bdfe8553e36e8e506",
-  "free-fire-likes": "web_product_9c49381bdfe8553e36e8e506",
-  "freefire-likes": "web_product_9c49381bdfe8553e36e8e506",
   mlbb: "web_product_bdd61202860568f9c8c564bc",
   "mobile-legends": "web_product_bdd61202860568f9c8c564bc",
   hok: "web_product_5d5a074e928d4dbff6bebd6f",
@@ -88,9 +86,13 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const { supplier, code, slug, userId, serverId } = body;
-
-    const gameIdentifier = String(code || slug || "").trim().toLowerCase();
+    const { code, slug, userId, serverId } = body;
+    const requestedGame = String(code || slug || "").trim().toLowerCase();
+    // Likes are delivered manually. Verify the underlying Free Fire account
+    // without sending the store's ff-likes-* package to a supplier.
+    const isFreeFireLikes = requestedGame === "free-fire-likes" || requestedGame === "freefire-likes";
+    const supplier = isFreeFireLikes ? "webbuilder" : body.supplier;
+    const gameIdentifier = isFreeFireLikes ? "freefire_khsgmy" : requestedGame;
     const cleanUserId = String(userId || "").trim();
     const cleanServerId = serverId ? String(serverId).trim() : undefined;
     cacheKey = buildVerifyCacheKey(String(supplier || ""), gameIdentifier, cleanUserId, cleanServerId);
@@ -99,8 +101,7 @@ export async function POST(req: NextRequest) {
       return respond(cached);
     }
 
-    // This provider's published game API has no nickname verification contract.
-    // Never verify its regional games against an unrelated supplier/product.
+    // Keep VNGZZ2 regional games on their own supplier and product.
     if (supplier === "vngzz2") {
       if (!gameIdentifier || !cleanUserId) return respond({ success: false, message: "Please enter your Player ID." }, { status: 400 });
       if (gameIdentifier === "roblox_giftscards" || gameIdentifier === "robux-code") {
@@ -212,7 +213,7 @@ export async function POST(req: NextRequest) {
       gameIdentifier === "magic-chess-gogo";
     const defaultProductId =
       targetSupplier === "webbuilder" ? DEFAULT_PRODUCT_IDS[gameIdentifier] : undefined;
-    const bodyProductId = String(body.productId || body.product_id || body.packageId || "").trim();
+    const bodyProductId = isFreeFireLikes ? "" : String(body.productId || body.product_id || body.packageId || "").trim();
     const canSpeculateWebBuilder =
       Boolean(defaultProductId) && !bodyProductId && (!serverRequiredDefault || Boolean(cleanServerId));
 

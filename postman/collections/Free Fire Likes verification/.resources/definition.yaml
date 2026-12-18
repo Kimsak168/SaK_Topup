@@ -1,0 +1,4 @@
+$kind: collection
+description: Player verification for the manually fulfilled Likes product on the shared player endpoint.
+variables:
+  baseUrl: http://127.0.0.1:3000

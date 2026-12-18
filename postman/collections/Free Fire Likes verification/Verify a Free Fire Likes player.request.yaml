@@ -1,0 +1,28 @@
+$kind: http-request
+description: Check the Free Fire account independently of the selected Likes package. Retry with the backup supplier only when the primary check is unavailable.
+url: "{{baseUrl}}/api/player/verify"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "supplier": "vngzz2",
+      "code": "free-fire-likes",
+      "packageId": "ff-likes-100",
+      "userId": "123456789"
+    }
+settings: {}
+examples: ./.resources/Verify a Free Fire Likes player.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Selected Likes package uses the Free Fire account', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json()).to.include({ success: true, playerName: 'Fixture' });
+        pm.response.to.have.header('Cache-Control', 'no-store');
+      });

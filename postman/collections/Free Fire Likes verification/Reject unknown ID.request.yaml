@@ -1,0 +1,18 @@
+$kind: http-request
+order: 3000
+method: POST
+url: '{{baseUrl}}/api/player/verify'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"supplier":"vngzz2","code":"free-fire-likes","userId":"111111111"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Reject unknown ID', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json()).to.include({ success: false, isInvalidId: true });
+      });

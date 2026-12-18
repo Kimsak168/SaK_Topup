@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/player/verify"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "supplier": "vngzz2",
+        "code": "free-fire-likes",
+        "packageId": "ff-likes-100",
+        "userId": "123456789"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": true,
+        "playerName": "string",
+        "isUnavailable": false,
+        "message": "string"
+      }
+order: 1000

@@ -1,0 +1,18 @@
+$kind: http-request
+order: 2000
+method: POST
+url: '{{baseUrl}}/api/player/verify'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"supplier":"vngzz2","slug":"free-fire-likes","userId":"123456789"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Check before package selection', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json()).to.include({ success: true, playerName: 'Fixture' });
+      });

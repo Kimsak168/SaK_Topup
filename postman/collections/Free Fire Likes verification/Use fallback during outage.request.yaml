@@ -1,0 +1,18 @@
+$kind: http-request
+order: 4000
+method: POST
+url: '{{baseUrl}}/api/player/verify'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"supplier":"webbuilder","code":"freefire-likes","packageId":"ff-likes-200","userId":"222222222"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Use fallback during outage', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json()).to.include({ success: true, playerName: 'Backup' });
+      });

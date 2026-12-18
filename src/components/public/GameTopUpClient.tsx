@@ -208,9 +208,14 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
         setVerifyStatusType("success");
         toast.success("Player verified", { id: "player-verification", description: data.playerName || "Verified Player" });
       } else if (data.isInvalidId) {
-        setVerifyError("Player account not found. Please double check your Player ID.");
+        const isLikes = game.slug === "free-fire-likes" || game.slug === "freefire-likes";
+        const regionHint = "Check your Free Fire ID. Verification supports Cambodia, Singapore and Malaysia.";
+        setVerifyError(isLikes ? regionHint : "Player account not found. Please double check your Player ID.");
         setVerifyStatusType("invalid");
-        toast.error("Player not found", { id: "player-verification", description: "Please check your Player ID and try again." });
+        toast.error(isLikes ? "Free Fire ID not verified" : "Player not found", {
+          id: "player-verification",
+          description: isLikes ? regionHint : "Please check your Player ID and try again.",
+        });
       } else if (data.isSupported === false) {
         setVerifyError("Live nickname verification is not available for this game.");
         setVerifyStatusType("unsupported");
