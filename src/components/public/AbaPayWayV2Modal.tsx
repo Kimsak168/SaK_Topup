@@ -413,6 +413,7 @@ function KhqrPaymentDialog({
                       setQrError(true);
                     }}
                   />
+                  <span className={styles.bakongMark} aria-hidden="true" />
                 </>
               ) : (
                 <div className={styles.abaV2QrLoading}>
