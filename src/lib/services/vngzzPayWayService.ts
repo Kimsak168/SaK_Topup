@@ -64,6 +64,7 @@ export interface GenerateQrParams {
   slot?: string;
   metadata?: Record<string, unknown>;
   timeoutMs?: number;
+  retryOnTimeout?: boolean;
 }
 
 export interface GenerateQrResult {
@@ -269,7 +270,7 @@ export async function generateVngZz2Qr(params: GenerateQrParams): Promise<Genera
   const canonicalAmount = formatVngZzAmount(params.amount);
   const currency = params.currency || config.currency || "USD";
   const slot = params.slot || config.slot;
-  const timeoutMs = params.timeoutMs || 10000;
+  const timeoutMs = params.timeoutMs || (params.retryOnTimeout ? 20_000 : 10_000);
 
   const idempotencyKey =
     params.idempotencyKey ||
@@ -293,39 +294,38 @@ export async function generateVngZz2Qr(params: GenerateQrParams): Promise<Genera
   const endpoint = `${config.baseUrl}/v1/generate_qr`;
   logRedacted("log", `Generating ABA PayWay QR for order ${params.orderNumber} ($${canonicalAmount} ${currency})`);
 
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "X-API-Key": config.apiKey,
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err: unknown) {
-    const isTimeout = Boolean(
-      err && typeof err === "object" && "name" in err && (err.name === "TimeoutError" || err.name === "AbortError")
-    );
-    if (isTimeout) {
-      throw new VngZz2TimeoutError(`Connection to VngZz2 timed out after ${timeoutMs}ms`);
+  // Reuse the exact payment identity even if the first request reached the gateway.
+  const requestBody = JSON.stringify(payload);
+  const requestQr = async (canRetry: boolean): Promise<{ response: Response; body: Record<string, unknown> }> => {
+    const signal = AbortSignal.timeout(timeoutMs);
+    let response: Response | undefined;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "X-API-Key": config.apiKey,
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: requestBody,
+        signal,
+      });
+      return { response, body: await response.json() };
+    } catch (err) {
+      const timedOut = signal.aborted || (err && typeof err === "object" && "name" in err && err.name === "TimeoutError");
+      if (timedOut && (!response || response.ok)) {
+        if (canRetry) return requestQr(false);
+        throw new VngZz2TimeoutError(`Connection to VngZz2 timed out after ${timeoutMs}ms per attempt`);
+      }
+      if (response) {
+        throw new VngZz2ApiError(`VngZz2 returned non-JSON response with HTTP ${response.status}`, response.status);
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      throw new VngZz2ApiError(`Failed to connect to VngZz2 API: ${message}`, 502);
     }
-    const message = err instanceof Error ? err.message : String(err);
-    throw new VngZz2ApiError(`Failed to connect to VngZz2 API: ${message}`, 502);
-  }
-
-  let body: Record<string, unknown>;
-  try {
-    body = await response.json();
-  } catch {
-    throw new VngZz2ApiError(
-      `VngZz2 returned non-JSON response with HTTP ${response.status}`,
-      response.status
-    );
-  }
+  };
+  const { response, body } = await requestQr(params.retryOnTimeout === true);
 
   if (!response.ok || body.success === false) {
     const errorMsg =

@@ -229,6 +229,7 @@ export async function POST(req: NextRequest) {
       // Generate the QR first so new checkouts only perform one parallel DB write roundtrip
       // and never leave orphan unpaid orders in MongoDB if QR creation fails.
       const qrResult = await generateVngZz2Qr({
+        retryOnTimeout: true,
         amount: pkg.sellingPrice,
         currency: "USD",
         orderNumber: generatedOrderNumber,
@@ -285,6 +286,7 @@ export async function POST(req: NextRequest) {
 
     // Existing orderNumber path: customer checkout must always use a provider-issued payment code.
     const qrResult = await generateVngZz2Qr({
+      retryOnTimeout: true,
       amount: targetOrder.amount,
       currency: "USD",
       orderNumber: targetOrder.orderNumber,
