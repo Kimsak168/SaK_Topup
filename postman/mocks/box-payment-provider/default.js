@@ -30,6 +30,23 @@ const server = http.createServer(async (req, res) => {
     if (deliveries.has(body.reference)) deliveries.get(body.reference).status = body.status;
     return reply(200, { success: true });
   }
+  if (path === "/api/v1/aba/create" && req.headers.authorization === "Bearer sk_checkout_fixture") {
+    const key = req.headers["idempotency-key"];
+    if (!keys.has(key)) {
+      const id = 847291036184 + payments.size;
+      keys.set(key, id);
+      payments.set("khqrpay-" + id, { id, transactionId: "khqrpay-" + id, amount: body.amount, state: "PENDING", currency: "USD" });
+    }
+    const id = keys.get(key);
+    return reply(200, { ok: true, id, amount: body.amount, qr: "SIMULATION-NOT-A-PAYABLE-QR" });
+  }
+  if (path === "/api/v1/payment") {
+    const payment = payments.get("khqrpay-" + url.searchParams.get("id"));
+    if (!payment) return reply(404, { ok: false });
+    if (payment.unavailable) return reply(503, { ok: false });
+    if (payment.html) { res.writeHead(502); return res.end("<html>Provider unavailable</html>"); }
+    return reply(200, { ok: true, payment: { ...payment, id: payment.mismatch ? 1 : payment.id, status: payment.state } });
+  }
   if (path === "/api/v1/aba/create") return reply(503, { ok: false, error: "Simulated uncertain QR creation" });
   if (path === "/v1/generate_qr") {
     const key = req.headers["idempotency-key"] || body.idempotency_key;

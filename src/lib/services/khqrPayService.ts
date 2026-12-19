@@ -89,16 +89,8 @@ export interface KhqrPayHealthResult {
   message?: string;
 }
 
-const PRODUCTION_KHQRPAY_API_KEY = "sk_39862b27213d1e204ef79f0430a37faab4282e98861ec2f6";
-
 function resolveKhqrPayKey(env: NodeJS.ProcessEnv): string {
-  const configured = env.KHQRPAY_API_KEY?.trim();
-  if (configured) return configured;
-  // On production / Vercel, fallback to the store's confirmed API key so checkout never fails
-  if (process.env.NODE_ENV === "production" || process.env.VERCEL === "1") {
-    return PRODUCTION_KHQRPAY_API_KEY;
-  }
-  return "";
+  return env.KHQRPAY_API_KEY?.trim() || "";
 }
 
 export function isKhqrPayConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -108,7 +100,7 @@ export function isKhqrPayConfigured(env: NodeJS.ProcessEnv = process.env): boole
 
 export function getKhqrPayConfig(env: NodeJS.ProcessEnv = process.env): KhqrPayConfig {
   const apiKey = resolveKhqrPayKey(env);
-  if (!apiKey) {
+  if (!isKhqrPayConfigured(env)) {
     throw new KhqrPayConfigError("KHQRPAY_API_KEY is not configured.");
   }
   const baseUrl = (env.KHQRPAY_BASE_URL || "https://khqrpay.site").trim().replace(/\/+$/, "");
@@ -119,7 +111,7 @@ export function getKhqrPayConfig(env: NodeJS.ProcessEnv = process.env): KhqrPayC
 
 export function formatKhqrAmount(amount: number | string): number {
   const val = typeof amount === "number" ? amount : parseFloat(String(amount));
-  if (isNaN(val) || val <= 0) {
+  if (!Number.isFinite(val) || val < 0.01 || val > 10000) {
     throw new KhqrPayConfigError(`Invalid amount for KHQR payment: ${amount}`);
   }
   return Math.round(val * 100) / 100;
@@ -135,6 +127,7 @@ export async function generateKhqrPayQr(
 ): Promise<GenerateKhqrQrResult> {
   const config = getKhqrPayConfig(env);
   const cleanAmount = formatKhqrAmount(params.amount);
+  if (params.currency && params.currency !== "USD") throw new KhqrPayConfigError("ABA requires USD");
   const timeoutMs = params.timeoutMs ?? 15000;
 
   const controller = new AbortController();
@@ -144,7 +137,7 @@ export async function generateKhqrPayQr(
     amount: cleanAmount,
   };
 
-  if (params.webhookUrl && params.webhookUrl.startsWith("https://")) {
+  if (config.webhookSecret && params.webhookUrl?.startsWith("https://")) {
     requestBody.webhook = params.webhookUrl;
   }
 
@@ -154,6 +147,7 @@ export async function generateKhqrPayQr(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "Idempotency-Key": crypto.createHash("sha256").update(JSON.stringify([params.orderNumber, cleanAmount])).digest("hex"),
         Accept: "application/json",
         Authorization: `Bearer ${config.apiKey}`,
       },
@@ -175,7 +169,10 @@ export async function generateKhqrPayQr(
       throw new KhqrPayApiError(errorMessage, response.status, code, data);
     }
 
-    const transactionId = String(data.id || data.aba_tran_id || `KHQR-${Date.now()}`);
+    const transactionId = String(data.id ?? "");
+    if (!/^\d{12}$/.test(transactionId) || Number(data.amount) !== cleanAmount || (!data.qr && !data.qr_image)) {
+      throw new KhqrPayApiError("Invalid ABA checkout response", 502, "INVALID_RESPONSE");
+    }
     const qrString = typeof data.qr === "string" ? data.qr : undefined;
     const qrImage = typeof data.qr_image === "string" ? data.qr_image : undefined;
     const payUrl = typeof data.checkout_url === "string" ? data.checkout_url : undefined;
@@ -197,7 +194,6 @@ export async function generateKhqrPayQr(
       state: "PENDING",
       qrString,
       qrImage,
-      qrPngUrl: payUrl ? `${payUrl}.png` : undefined,
       payUrl,
       deepLink,
       expireInSec,
@@ -208,7 +204,7 @@ export async function generateKhqrPayQr(
       throw err;
     }
     const isTimeout =
-      (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) ||
+      (err && typeof err === "object" && "name" in err && (err.name === "AbortError" || err.name === "TimeoutError")) ||
       controller.signal.aborted;
     if (isTimeout) {
       throw new KhqrPayTimeoutError(`KHQR PAY ABA creation timed out after ${timeoutMs}ms`);
@@ -260,24 +256,20 @@ export async function checkKhqrPayTransaction(
           : typeof data?.error_text === "string"
             ? data.error_text
             : `KHQR PAY status check failed with HTTP ${response.status}`;
-      return {
-        success: false,
-        transactionId: cleanId,
-        state: "FAILED",
-        isPaid: false,
-        amount: 0,
-        currency: "USD",
-        message: errorMessage,
-      };
+      // A rejected inquiry does not establish that a payment failed.
+      throw new KhqrPayApiError(errorMessage, response.status, "INQUIRY_FAILED");
     }
 
-    const payment = (data.payment || data) as Record<string, unknown>;
+    const payment = data.payment as Record<string, unknown> | undefined;
+    if (!payment || String(payment.id) !== cleanId) {
+      throw new KhqrPayApiError("Unexpected payment reference", 502, "INVALID_RESPONSE");
+    }
     const rawStatus = String(payment.status || "Pending").trim().toLowerCase();
 
     let state: "PENDING" | "PAID" | "FAILED" | "EXPIRED" = "PENDING";
     let isPaid = false;
 
-    if (rawStatus === "paid" || rawStatus === "success" || rawStatus === "completed") {
+    if (rawStatus === "paid") {
       state = "PAID";
       isPaid = true;
     } else if (rawStatus === "expired") {
@@ -291,17 +283,15 @@ export async function checkKhqrPayTransaction(
       transactionId: cleanId,
       state,
       isPaid,
-      amount: typeof payment.amount === "number" ? payment.amount : 0,
+      amount: typeof payment.amount === "string" || typeof payment.amount === "number" ? Number(payment.amount) : 0,
       currency: typeof payment.currency === "string" ? payment.currency : "USD",
       checkoutUrl: typeof payment.checkout_url === "string" ? payment.checkout_url : undefined,
       merchantName: typeof payment.merchant_name === "string" ? payment.merchant_name : undefined,
       checkedAt: new Date().toISOString(),
     };
   } catch (err: unknown) {
-    const isTimeout =
-      (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) ||
-      controller.signal.aborted;
-    if (isTimeout) {
+    if (err instanceof KhqrPayApiError) throw err;
+    if (controller.signal.aborted) {
       throw new KhqrPayTimeoutError(`KHQR PAY status check timed out for ID ${cleanId}`);
     }
     throw new KhqrPayApiError(
@@ -324,10 +314,10 @@ export function verifyKhqrPayWebhookSignature(params: {
   secret?: string;
 }): boolean {
   const secret = params.secret || process.env.KHQRPAY_WEBHOOK_SECRET?.trim();
-  if (!secret) return true; // If no secret is configured, accept the webhook
+  if (!secret) return false;
 
   const header = String(params.signature || "").trim();
-  if (!header.startsWith("sha256=")) return false;
+  if (!/^sha256=[a-f0-9]{64}$/.test(header)) return false;
 
   const expectedHash = header.slice(7);
   const calculatedHash = crypto.createHmac("sha256", secret).update(params.rawBody).digest("hex");
@@ -347,14 +337,16 @@ export function verifyKhqrPayWebhookSignature(params: {
  */
 export async function checkKhqrPayHealth(
   fetcher: typeof fetch = fetch,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  timeoutMs = 5000
 ): Promise<KhqrPayHealthResult> {
   const baseUrl = (env.KHQRPAY_BASE_URL || "https://khqrpay.site").trim().replace(/\/+$/, "");
   const started = Date.now();
 
   try {
     const res = await fetcher(`${baseUrl}/health`, {
-      signal: AbortSignal.timeout(5000),
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const latencyMs = Date.now() - started;
     return {

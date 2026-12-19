@@ -29,7 +29,7 @@ before(async () => {
   dbPath = await mkdtemp(join(temporaryRoot, "mongo-"));
   mongo = await MongoMemoryReplSet.create({ binary: { downloadDir: resolve("node_modules/.cache/mongodb-memory-server") }, replSet: { count: 1 }, instanceOpts: [{ dbName: "mlbb_box_test", dbPath }] });
   await mongoose.connect(mongo.getUri(), { dbName: "mlbb_box_test" });
-  const env = { NODE_ENV: "test", VNGZZ2_PRIMARY_API_KEY: "fixture-only", VNGZZ2_PAYMENT_BASE_URL: base, VNGZZ2_GAME_BASE_URL: base };
+  const env = { NODE_ENV: "test", VNGZZ2_PRIMARY_API_KEY: "fixture-only", KHQRPAY_API_KEY: "sk_checkout_fixture", KHQRPAY_BASE_URL: base, VNGZZ2_PAYMENT_BASE_URL: base, VNGZZ2_GAME_BASE_URL: base };
   const crypto = require("node:crypto");
   const load = loadTestModules({
     crypto: { ...crypto, randomInt: (...args) => forcedRoll ?? crypto.randomInt(...args) },

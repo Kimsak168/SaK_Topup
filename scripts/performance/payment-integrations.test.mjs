@@ -84,8 +84,8 @@ test("ABA PayWay V2: VngZz2 Configuration & Utility Functions", async (t) => {
   const load = createModuleLoader();
   const vngzz = load("src/lib/services/vngzzPayWayService.ts");
 
-  await t.test("isVngZz2Configured returns true with legacy API key set", () => {
-    assert.strictEqual(vngzz.isVngZz2Configured(), true);
+  await t.test("isVngZz2Configured rejects legacy API key for new payments", () => {
+    assert.strictEqual(vngzz.isVngZz2Configured(), false);
   });
 
   await t.test("getVngZz2Config parses configured settings and strips trailing slashes", () => {
@@ -97,10 +97,10 @@ test("ABA PayWay V2: VngZz2 Configuration & Utility Functions", async (t) => {
     assert.strictEqual(config.webhookSecret, "webhook_secret_hmac_123");
   });
 
-  await t.test("isVngZz2Configured and getVngZz2Config prioritize VNGZZ2_PRIMARY_API_KEY", () => {
+  await t.test("legacy key remains usable for historical checks only", () => {
     process.env.VNGZZ2_PRIMARY_API_KEY = "primary_key_abc_456";
     const vngzzPrimary = load("src/lib/services/vngzzPayWayService.ts");
-    assert.strictEqual(vngzzPrimary.isVngZz2Configured(), true);
+    assert.strictEqual(vngzzPrimary.isVngZz2Configured(), false);
     assert.strictEqual(vngzzPrimary.getVngZz2Config().apiKey, "primary_key_abc_456");
     delete process.env.VNGZZ2_PRIMARY_API_KEY;
   });
@@ -136,7 +136,7 @@ test("ABA PayWay V2: Unconfigured State & Error Handling", async (t) => {
         });
       },
       (err) => {
-        return err.name === "VngZz2ConfigError" && err.message.includes("VNGZZ2_PAYMENT_API_KEY");
+        return err.name === "VngZz2ConfigError" && err.message.includes("KHQRPAY_API_KEY");
       }
     );
   });
@@ -167,71 +167,25 @@ test("ABA PayWay V2: Unconfigured State & Error Handling", async (t) => {
   process.env = origEnv;
 });
 
-test("ABA PayWay V2: Successful QR Generation with Official VngZz2 Contract", async () => {
-  const origEnv = { ...process.env };
-  process.env.VNGZZ2_PAYMENT_API_KEY = "valid_api_key_123";
-  process.env.VNGZZ2_PAYMENT_BASE_URL = "https://www.vngzz2game.site/api";
-
-  const mockQrResponse = {
-    success: true,
-    status: 201,
-    message: "QR generated successfully.",
-    data: {
-      transaction_id: "TXN-PAYWAY-2026-9999",
-      amount: "2.00",
-      currency: "USD",
-      state: "PENDING",
-      expires_at: "2026-10-26T12:33:00.000Z",
-      qr_string: "00020101021229300016com.ababank.payway...",
-      qr_image: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
-      qr_png_url: "https://www.vngzz2game.site/pay/2ZEf4syOpIEM/qr.png",
-      pay_url: "https://www.vngzz2game.site/pay/2ZEf4syOpIEM",
-      deep_link: "abamobilebank://ababank.com?type=payway&qrcode=000201010212...",
-      expire_in_sec: 180,
+test("Checkout accepts the KHQRPay ABA response", async () => {
+  const api = createModuleLoader({}, {
+    process: { env: { KHQRPAY_API_KEY: "sk_fixture" } },
+    fetch: async (url, options) => {
+      assert.equal(url, "https://khqrpay.site/api/v1/aba/create");
+      assert.equal(options.method, "POST");
+      assert.equal(options.headers.Authorization, "Bearer sk_fixture");
+      return Response.json({ ok: true, id: 847291036184, amount: 2, qr_image: "data:image/svg+xml;base64,fixture", aba_deeplink: "https://example.com/aba" });
     },
-  };
-
-  const mockFetch = async (url, options) => {
-    assert.ok(url.toString().includes("/v1/generate_qr"), `Expected generate_qr url, got: ${url}`);
-    assert.strictEqual(options.method, "POST");
-    assert.strictEqual(options.headers["X-API-Key"], "valid_api_key_123");
-
-    const body = JSON.parse(options.body);
-    assert.strictEqual(body.amount, "2.00");
-    assert.strictEqual(body.currency, "USD");
-    assert.strictEqual(body.slot, "USD");
-    assert.strictEqual(body.idempotency_key, "ord:ORD-2026-TEST-001-200");
-
-    return new Response(JSON.stringify(mockQrResponse), {
-      status: 201,
-      headers: { "Content-Type": "application/json" },
-    });
-  };
-
-  const load = createModuleLoader({}, { fetch: mockFetch });
-  const vngzz = load("src/lib/services/vngzzPayWayService.ts");
-
-  const result = await vngzz.generateVngZz2Qr({
-    amount: 2.0,
-    currency: "USD",
-    orderNumber: "ORD-2026-TEST-001",
-    metadata: { game: "Honor of Kings", playerId: "10029384" },
-  });
-
-  assert.strictEqual(result.transactionId, "TXN-PAYWAY-2026-9999");
-  assert.strictEqual(result.amount, 2.0);
-  assert.strictEqual(result.currency, "USD");
-  assert.strictEqual(result.state, "PENDING");
-  assert.ok(result.qrImage?.startsWith("data:image/png;base64,"));
-  assert.ok(result.deepLink?.startsWith("abamobilebank://"));
-  assert.strictEqual(result.expireInSec, 180);
-
-  process.env = origEnv;
+  })("src/lib/services/vngzzPayWayService.ts");
+  const qr = await api.generateVngZz2Qr({ amount: 2, orderNumber: "fixture" });
+  assert.equal(qr.transactionId, "khqrpay-847291036184");
+  assert.equal(qr.deepLink, "https://example.com/aba");
+  assert.equal(qr.expireInSec, 600);
 });
 
 test("ABA PayWay V2: Invalid API Key (401 Unauthorized) Handling", async () => {
   const origEnv = { ...process.env };
-  process.env.VNGZZ2_PAYMENT_API_KEY = "invalid_expired_api_key";
+  process.env.KHQRPAY_API_KEY = "sk_invalid";
 
   const mockFetch = async () => {
     return new Response(
@@ -239,7 +193,7 @@ test("ABA PayWay V2: Invalid API Key (401 Unauthorized) Handling", async () => {
         success: false,
         status: 401,
         code: "INVALID_API_KEY",
-        message: "Wrong key in path or header",
+        msg: "Wrong key in path or header",
       }),
       { status: 401, headers: { "Content-Type": "application/json" } }
     );
@@ -258,7 +212,7 @@ test("ABA PayWay V2: Invalid API Key (401 Unauthorized) Handling", async () => {
     },
     (err) => {
       return (
-        err.name === "VngZz2ApiError" &&
+        err.name === "KhqrPayApiError" &&
         err.status === 401 &&
         err.message.includes("Wrong key in path or header")
       );
@@ -270,7 +224,7 @@ test("ABA PayWay V2: Invalid API Key (401 Unauthorized) Handling", async () => {
 
 test("ABA PayWay V2: Network Timeout Handling", async () => {
   const origEnv = { ...process.env };
-  process.env.VNGZZ2_PAYMENT_API_KEY = "valid_api_key_123";
+  process.env.KHQRPAY_API_KEY = "sk_fixture";
 
   const mockFetch = async () => {
     const error = new Error("The operation was aborted due to timeout");
@@ -290,7 +244,7 @@ test("ABA PayWay V2: Network Timeout Handling", async () => {
       });
     },
     (err) => {
-      return err.name === "VngZz2TimeoutError" && err.status === 504;
+      return err.name === "KhqrPayTimeoutError" && err.status === 504;
     }
   );
 
@@ -412,7 +366,7 @@ function healthFixture() {
   let mode = "healthy";
   let release;
   const gate = new Promise(resolve => { release = resolve; });
-  const env = { VNGZZ2_PRIMARY_API_KEY: "health-test-only", VNGZZ2_PAYMENT_BASE_URL: "http://provider.test/api" };
+  const env = { KHQRPAY_API_KEY: "sk_fixture", KHQRPAY_BASE_URL: "http://provider.test/api" };
   const requests = [];
   const api = createModuleLoader({}, {
     process: { env },
@@ -466,12 +420,12 @@ test("health snapshots are isolated by provider and timeout and never bypass mis
   const fixture = healthFixture();
   fixture.release();
   await fixture.api.checkVngZz2Health();
-  fixture.env.VNGZZ2_PAYMENT_BASE_URL = "http://another-provider.test/api/v1/";
+  fixture.env.KHQRPAY_BASE_URL = "http://another-provider.test/api/v1/";
   await fixture.api.checkVngZz2Health();
-  assert.equal(fixture.requests[1].url, "http://another-provider.test/api/v1/status");
+  assert.equal(fixture.requests[1].url, "http://another-provider.test/api/v1/health");
   await fixture.api.checkVngZz2Health(100);
   assert.equal(fixture.calls(), 3);
-  delete fixture.env.VNGZZ2_PRIMARY_API_KEY;
-  assert.equal((await fixture.api.checkVngZz2Health()).state, "SANDBOX_OPERATIONAL");
+  delete fixture.env.KHQRPAY_API_KEY;
+  assert.equal((await fixture.api.checkVngZz2Health()).state, "UNAVAILABLE");
   assert.equal(fixture.calls(), 3);
 });

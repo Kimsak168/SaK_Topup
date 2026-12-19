@@ -30,7 +30,7 @@ before(async () => {
   const env = {
     NODE_ENV: "test",
     VNGZZ2_PRIMARY_API_KEY: "fixture-only",
-    VNGZZ2_PAYMENT_BASE_URL: base,
+    KHQRPAY_API_KEY: "sk_checkout_fixture", KHQRPAY_BASE_URL: base, VNGZZ2_PAYMENT_BASE_URL: base,
     VNGZZ2_GAME_BASE_URL: base,
   };
   const load = loadTestModules(

@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Empty webhook payload" }, { status: 400 });
     }
 
-    // Verify signature if secret configured
+    // Verify the exact body before parsing the event.
     const isValid = verifyKhqrPayWebhookSignature({
       rawBody,
       signature,
@@ -42,14 +42,14 @@ export async function POST(req: NextRequest) {
     const paymentId = String(payload.id || "").trim();
     const status = String(payload.status || "").trim().toLowerCase();
 
-    if (!paymentId) {
-      return NextResponse.json({ ok: false, error: "Missing payment id" }, { status: 400 });
+    if (payload.event !== "payment.update" || !/^\d{12}$/.test(paymentId) || !["paid", "failed", "expired"].includes(status)) {
+      return NextResponse.json({ ok: false, error: "Invalid payment event" }, { status: 400 });
     }
 
     console.log(`[KHQR Pay Webhook] Received update for payment ${paymentId}: ${status}`);
 
     await connectDB();
-    const order = await Order.findOne({ transactionId: paymentId });
+    const order = await Order.findOne({ transactionId: `khqrpay-${paymentId}` });
 
     if (!order) {
       console.warn(`[KHQR Pay Webhook] No order found matching transactionId ${paymentId}`);
@@ -59,6 +59,9 @@ export async function POST(req: NextRequest) {
 
     if (status === "paid") {
       const settledOrder = await reconcileOrderPayment(order, true);
+      if (settledOrder.paymentStatus !== "PAID") {
+        return NextResponse.json({ ok: false, error: "Verification incomplete" }, { status: 503 });
+      }
 
       // Dispatch order notifications to Telegram
       void dispatchOrderNotifications(settledOrder.orderNumber).catch((err) => {
@@ -67,11 +70,10 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ ok: true, orderNumber: settledOrder.orderNumber, status: "PAID" });
     } else if (status === "expired" || status === "failed") {
-      if (String(order.paymentStatus).toUpperCase() === "PENDING") {
-        order.paymentStatus = status === "expired" ? "EXPIRED" : "FAILED";
-        order.updatedAt = new Date();
-        await order.save();
-      }
+      await Order.updateOne(
+        { _id: order._id, transactionId: order.transactionId, paymentStatus: "PENDING" },
+        { $set: { paymentStatus: status === "expired" ? "EXPIRED" : "FAILED", updatedAt: new Date() } }
+      );
       return NextResponse.json({ ok: true, orderNumber: order.orderNumber, status });
     }
 

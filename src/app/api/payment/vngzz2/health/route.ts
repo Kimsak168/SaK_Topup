@@ -8,10 +8,10 @@ export async function GET() {
   if (!isConfigured) {
     return NextResponse.json({
       success: true,
-      available: true,
+      available: false,
       isConfigured: false,
-      mode: "sandbox",
-      message: "ABA PayWay V2 is operating in Sandbox mode. Add VNGZZ2_PRIMARY_API_KEY to .env.local to activate Live gateway.",
+      mode: "unconfigured",
+      message: "KHQRPay ABA is not configured.",
     }, { headers: { "Cache-Control": "no-store" } });
   }
 

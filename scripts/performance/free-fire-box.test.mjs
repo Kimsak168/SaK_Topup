@@ -29,7 +29,7 @@ before(async () => {
   dbPath = await mkdtemp(join(temporaryRoot, "mongo-"));
   mongo = await MongoMemoryReplSet.create({ binary: { downloadDir: resolve("node_modules/.cache/mongodb-memory-server") }, replSet: { count: 1 }, instanceOpts: [{ dbName: "free_fire_box_test", dbPath }] });
   await mongoose.connect(mongo.getUri(), { dbName: "free_fire_box_test" });
-  const env = { NODE_ENV: "test", VNGZZ2_PRIMARY_API_KEY: "fixture-key", VNGZZ2_PAYMENT_BASE_URL: base, WEBBUILDER_API_KEY: "fixture-key", WEBBUILDER_BASE_URL: base };
+  const env = { NODE_ENV: "test", VNGZZ2_PRIMARY_API_KEY: "fixture-key", KHQRPAY_API_KEY: "sk_checkout_fixture", KHQRPAY_BASE_URL: base, VNGZZ2_PAYMENT_BASE_URL: base, WEBBUILDER_API_KEY: "fixture-key", WEBBUILDER_BASE_URL: base };
   providerEnv = env;
   const cryptoModule = require("node:crypto");
   const load = loadTestModules({
@@ -217,7 +217,7 @@ test("fallback provider with uncertain creation cannot generate a second payment
     assert.equal((await service.findFreeFireBox(checkoutToken)).qrCreationStatus, "unknown");
     const current = await (await fetch(`${base}/test/state`)).json();
     assert.equal(current.requests.filter((entry) => entry.path === "/api/v1/aba/create").length - prior.requests.filter((entry) => entry.path === "/api/v1/aba/create").length, 1);
-  } finally { providerEnv.VNGZZ2_PRIMARY_API_KEY = "fixture-key"; }
+  } finally { providerEnv.KHQRPAY_API_KEY = "sk_checkout_fixture"; providerEnv.VNGZZ2_PRIMARY_API_KEY = "fixture-key"; }
 });
 
 test("failed and review deliveries retain the paid reward without claiming delivery or submitting twice", async () => {

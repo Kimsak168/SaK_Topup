@@ -2,6 +2,7 @@ import crypto from "crypto";
 import QRCode from "qrcode";
 import {
   isKhqrPayConfigured,
+  KhqrPayTimeoutError,
   generateKhqrPayQr,
   checkKhqrPayTransaction,
   checkKhqrPayHealth,
@@ -120,14 +121,12 @@ let healthSnapshot: HealthSnapshot | undefined;
 const HEALTH_CACHE_MS = 15_000;
 const UNAVAILABLE_HEALTH_CACHE_MS = 3_000;
 
-/**
- * Check if VngZz2 environment configuration is provided.
- */
+function hasVngzzKey() {
+  return Boolean((process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY)?.trim());
+}
+
 export function isVngZz2Configured(): boolean {
-  if (isKhqrPayConfigured()) return true;
-  return Boolean(
-    (process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY)?.trim()
-  );
+  return isKhqrPayConfigured();
 }
 
 /**
@@ -137,7 +136,7 @@ export function isVngZz2Configured(): boolean {
 export function getVngZz2Config(): VngZz2Config {
   const apiKey = (process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY)?.trim();
   const rawBase = (process.env.VNGZZ2_PAYMENT_BASE_URL || "https://www.vngzz2game.site/api").trim();
-  // Strip trailing slashes and any trailing /v1 so endpoint paths (/v1/generate_qr) don't become /v1/v1
+  // Strip trailing slashes and any trailing /v1 so endpoint paths for historical transaction checks don't become /v1/v1
   const baseUrl = rawBase.replace(/\/+$/, "").replace(/\/v1$/, "");
   const slot = (process.env.VNGZZ2_PAYMENT_SLOT || process.env.VNGZZ2_PAYMENT_SLOT_ID || "USD").trim();
   const currency = (process.env.VNGZZ2_PAYMENT_CURRENCY || "USD").toUpperCase();
@@ -171,33 +170,7 @@ export function formatVngZzAmount(amount: number | string): string {
 }
 
 /**
- * Redacted audit logger preventing sensitive credentials, API keys, or full card data from leaking.
- */
-function logRedacted(level: "log" | "warn" | "error", message: string, meta?: Record<string, unknown>): void {
-  const sanitizedMeta: Record<string, unknown> = {};
-  if (meta) {
-    for (const [k, v] of Object.entries(meta)) {
-      const lower = k.toLowerCase();
-      if (lower.includes("key") || lower.includes("secret") || lower.includes("token") || lower.includes("auth")) {
-        sanitizedMeta[k] = "[REDACTED]";
-      } else {
-        sanitizedMeta[k] = v;
-      }
-    }
-  }
-
-  if (level === "error") {
-    console.error(`[VngZz2 PayWay] ${message}`, sanitizedMeta);
-  } else if (level === "warn") {
-    console.warn(`[VngZz2 PayWay] ${message}`, sanitizedMeta);
-  } else {
-    console.log(`[VngZz2 PayWay] ${message}`, sanitizedMeta);
-  }
-}
-
-/**
  * Generate a realistic ABA PayWay KHQR simulation for testing/sandbox environments.
- * Used when VNGZZ2_PAYMENT_API_KEY is not configured or in development mode.
  */
 export function generateVngZz2SandboxQr(params: GenerateQrParams): GenerateQrResult {
   const canonicalAmount = formatVngZzAmount(params.amount);
@@ -227,134 +200,22 @@ export function generateVngZz2SandboxQr(params: GenerateQrParams): GenerateQrRes
   };
 }
 
-/**
- * 1. Generate ABA PayWay KHQR via VngZz2 API
- * POST /v1/generate_qr
- */
+// Keep the checkout interface stable for existing clients. Only KHQRPay issues new QRs.
 export async function generateVngZz2Qr(params: GenerateQrParams): Promise<GenerateQrResult> {
-  const hasVngzzKey = Boolean((process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY)?.trim());
-
-  if (!hasVngzzKey && isKhqrPayConfigured()) {
-    const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
-    const storeUrl =
-      rawAppUrl.startsWith("https://") && !rawAppUrl.includes(".vercel.app")
-        ? rawAppUrl.replace(/\/+$/, "")
-        : "https://www.rieltopup.store";
-    const webhookUrl = `${storeUrl}/api/webhooks/khqrpay`;
-
-    const res = await generateKhqrPayQr({
-      amount: params.amount,
-      currency: params.currency,
-      orderNumber: params.orderNumber,
-      webhookUrl,
-      timeoutMs: params.timeoutMs,
-    });
-
-    return {
-      success: true,
-      transactionId: res.transactionId,
-      amount: res.amount,
-      currency: res.currency,
-      state: res.state,
-      qrString: res.qrString,
-      qrImage: res.qrImage,
-      qrPngUrl: res.qrPngUrl,
-      payUrl: res.payUrl,
-      deepLink: res.deepLink,
-      expireInSec: res.expireInSec,
-      expiresAt: res.expiresAt,
-    };
-  }
-
-  const config = getVngZz2Config();
-  const canonicalAmount = formatVngZzAmount(params.amount);
-  const currency = params.currency || config.currency || "USD";
-  const slot = params.slot || config.slot;
-  const timeoutMs = params.timeoutMs || (params.retryOnTimeout ? 20_000 : 10_000);
-
-  const idempotencyKey =
-    params.idempotencyKey ||
-    `ord:${String(params.orderNumber).trim()}-${Math.round(parseFloat(canonicalAmount) * 100)}`;
-
-  const payload: Record<string, unknown> = {
-    amount: canonicalAmount,
-    currency,
-    idempotency_key: idempotencyKey,
-    metadata: {
-      orderNumber: params.orderNumber,
-      platform: "Riel Topup",
-      ...(params.metadata || {}),
-    },
+  if (!isKhqrPayConfigured()) throw new VngZz2ConfigError("KHQRPAY_API_KEY is not configured.");
+  const site = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
+  const request = {
+    amount: params.amount,
+    currency: params.currency,
+    orderNumber: params.orderNumber,
+    webhookUrl: site?.startsWith("https://") ? site + "/api/webhooks/khqrpay" : undefined,
+    timeoutMs: params.timeoutMs ?? (params.retryOnTimeout ? 20_000 : 15_000),
   };
-
-  if (slot) {
-    payload.slot = slot;
-  }
-
-  const endpoint = `${config.baseUrl}/v1/generate_qr`;
-  logRedacted("log", `Generating ABA PayWay QR for order ${params.orderNumber} ($${canonicalAmount} ${currency})`);
-
-  // Reuse the exact payment identity even if the first request reached the gateway.
-  const requestBody = JSON.stringify(payload);
-  const requestQr = async (canRetry: boolean): Promise<{ response: Response; body: Record<string, unknown> }> => {
-    const signal = AbortSignal.timeout(timeoutMs);
-    let response: Response | undefined;
-    try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-API-Key": config.apiKey,
-          "Idempotency-Key": idempotencyKey,
-        },
-        body: requestBody,
-        signal,
-      });
-      return { response, body: await response.json() };
-    } catch (err) {
-      const timedOut = signal.aborted || (err && typeof err === "object" && "name" in err && err.name === "TimeoutError");
-      if (timedOut && (!response || response.ok)) {
-        if (canRetry) return requestQr(false);
-        throw new VngZz2TimeoutError(`Connection to VngZz2 timed out after ${timeoutMs}ms per attempt`);
-      }
-      if (response) {
-        throw new VngZz2ApiError(`VngZz2 returned non-JSON response with HTTP ${response.status}`, response.status);
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      throw new VngZz2ApiError(`Failed to connect to VngZz2 API: ${message}`, 502);
-    }
-  };
-  const { response, body } = await requestQr(params.retryOnTimeout === true);
-
-  if (!response.ok || body.success === false) {
-    const errorMsg =
-      (body.message as string) || (body.error as string) || `VngZz2 rejected request with HTTP ${response.status}`;
-    const code = (body.code as string) || "PAYWAY_ERROR";
-    logRedacted("error", `Payment creation failed: ${errorMsg}`, { status: response.status, code });
-    throw new VngZz2ApiError(errorMsg, response.status, code, body);
-  }
-
-  const data = ((body.data && typeof body.data === "object" ? body.data : body) || {}) as Record<string, unknown>;
-  const transactionId = String(data.transaction_id || "").trim();
-  if (!transactionId) {
-    throw new VngZz2ApiError("VngZz2 response did not include a valid transaction_id", 502, "MALFORMED_RESPONSE", body);
-  }
-
-  return {
-    success: true,
-    transactionId,
-    amount: parseFloat(String(data.amount || canonicalAmount)),
-    currency: String(data.currency || currency).toUpperCase(),
-    state: (String(data.state || "PENDING").toUpperCase() as GenerateQrResult["state"]),
-    qrString: data.qr_string ? String(data.qr_string) : undefined,
-    qrImage: data.qr_image ? String(data.qr_image) : undefined,
-    qrPngUrl: data.qr_png_url ? String(data.qr_png_url) : undefined,
-    payUrl: data.pay_url ? String(data.pay_url) : undefined,
-    deepLink: data.deep_link ? String(data.deep_link) : undefined,
-    expireInSec: typeof data.expire_in_sec === "number" ? data.expire_in_sec : 180,
-    expiresAt: data.expires_at ? String(data.expires_at) : undefined,
-  };
+  const result = await generateKhqrPayQr(request).catch(error => {
+    if (params.retryOnTimeout && error instanceof KhqrPayTimeoutError) return generateKhqrPayQr(request);
+    throw error;
+  });
+  return { ...result, transactionId: "khqrpay-" + result.transactionId };
 }
 
 const inFlightChecks = new Map<string, Promise<CheckTransactionResult>>();
@@ -433,12 +294,13 @@ export async function checkVngZz2Transaction(
     };
   }
 
-  const hasVngzzKey = Boolean((process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY)?.trim());
-  if (!hasVngzzKey && isKhqrPayConfigured()) {
-    const res = await checkKhqrPayTransaction(cleanTxnId);
+  // New references identify their gateway independently of the current checkout setting.
+  const khqrId = /^khqrpay-(\d{12})$/.exec(cleanTxnId)?.[1];
+  if (khqrId || (!hasVngzzKey() && isKhqrPayConfigured() && /^\d{12}$/.test(cleanTxnId))) {
+    const res = await checkKhqrPayTransaction(khqrId || cleanTxnId);
     return {
       success: res.success,
-      transactionId: res.transactionId,
+      transactionId: cleanTxnId,
       state: res.state,
       isPaid: res.isPaid,
       amount: res.amount,
@@ -457,7 +319,7 @@ export async function checkVngZz2Transaction(
   if (existing) return existing;
 
   const checkPromise = (async (): Promise<CheckTransactionResult> => {
-    if (!isVngZz2Configured()) throw new VngZz2ConfigError("VngZz2 payment verification is not configured.");
+    if (!hasVngzzKey()) throw new VngZz2ConfigError("VngZz2 payment verification is not configured.");
 
     const config = getVngZz2Config();
 
@@ -551,40 +413,9 @@ export async function checkVngZz2Transaction(
   }
 }
 
-/**
- * 3. Health & Liveness check
- * GET /v1/status or GET /v1/ping
- */
 export async function checkVngZz2Health(timeoutMs = 5000): Promise<VngZz2HealthResult> {
-  const hasVngzzKey = Boolean((process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY)?.trim());
-  if (!hasVngzzKey && isKhqrPayConfigured()) {
-    const khqrHealth = await checkKhqrPayHealth();
-    return {
-      available: khqrHealth.available,
-      state: khqrHealth.available ? "HEALTHY" : "UNAVAILABLE",
-      latencyMs: khqrHealth.latencyMs,
-      service: "khqrpay-site",
-      version: "1.0.0-khqrpay",
-      capabilities: ["aba", "bakong", "khqr"],
-      message: khqrHealth.message,
-    };
-  }
-
-  if (!isVngZz2Configured()) {
-    return {
-      available: true,
-      state: "SANDBOX_OPERATIONAL",
-      latencyMs: 1,
-      service: "vngzz2-sandbox-gateway",
-      version: "2.0.0-sandbox",
-      capabilities: ["khqr", "sandbox_simulation"],
-      message: "Operating in Sandbox mode. Set VNGZZ2_PRIMARY_API_KEY in .env.local to activate Live gateway.",
-    };
-  }
-
-  const rawBase = (process.env.VNGZZ2_PAYMENT_BASE_URL || "https://www.vngzz2game.site/api").trim();
-  const baseUrl = rawBase.replace(/\/+$/, "").replace(/\/v1$/, "");
-
+  if (!isKhqrPayConfigured()) return { available: false, state: "UNAVAILABLE", message: "Missing KHQRPay key" };
+  const baseUrl = process.env.KHQRPAY_BASE_URL || "https://khqrpay.site";
   const key = JSON.stringify([baseUrl, timeoutMs]);
   if (healthSnapshot?.key === key) {
     if (healthSnapshot.pending) return healthSnapshot.pending;
@@ -595,55 +426,14 @@ export async function checkVngZz2Health(timeoutMs = 5000): Promise<VngZz2HealthR
 
   const snapshot: HealthSnapshot = { key, expiresAt: 0, result: null, pending: null };
   healthSnapshot = snapshot;
-  snapshot.pending = probeVngZz2Health(baseUrl, timeoutMs)
+  snapshot.pending = checkKhqrPayHealth(fetch, process.env, timeoutMs)
     .then((result) => {
-      snapshot.result = result;
+      snapshot.result = { ...result, state: result.available ? "HEALTHY" : "UNAVAILABLE", service: "khqrpay-site", capabilities: ["aba", "khqr"] };
       snapshot.expiresAt = Date.now() + (result.available ? HEALTH_CACHE_MS : UNAVAILABLE_HEALTH_CACHE_MS);
-      return result;
+      return snapshot.result;
     })
     .finally(() => { snapshot.pending = null; });
   return snapshot.pending;
-}
-
-async function probeVngZz2Health(baseUrl: string, timeoutMs: number): Promise<VngZz2HealthResult> {
-  const startTime = Date.now();
-  try {
-    const res = await fetch(`${baseUrl}/v1/status`, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-
-    const latencyMs = Date.now() - startTime;
-    if (!res.ok) {
-      return {
-        available: false,
-        latencyMs,
-        message: `HTTP ${res.status} from VngZz2 status probe`,
-      };
-    }
-
-    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    const data = (json.data || {}) as Record<string, unknown>;
-
-    return {
-      available: true,
-      latencyMs,
-      state: String(data.state || "OPERATIONAL"),
-      service: String(data.service || "vngzz2game-api"),
-      version: String(data.version || "1.0.0"),
-      capabilities: Array.isArray(data.capabilities) ? (data.capabilities as string[]) : ["khqr", "pay_links"],
-    };
-  } catch (err: unknown) {
-    const latencyMs = Date.now() - startTime;
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      available: false,
-      latencyMs,
-      message: `Connection failed: ${msg}`,
-    };
-  }
 }
 
 /**

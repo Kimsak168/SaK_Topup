@@ -56,17 +56,15 @@ export async function GET(req: NextRequest) {
 
     const totalVolume = successfulVolumeAgg[0]?.total || 0;
 
-    const vngKey = (process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY)?.trim();
-    const vngSlot = process.env.VNGZZ2_PAYMENT_SLOT || "USD";
     const vngConfigured = typeof isVngZz2Configured === "function" ? isVngZz2Configured() : false;
 
     const gateways = [
       {
         id: "aba_payway_v2",
-        name: "ABA PayWay V2 (KHQR)",
+        name: "KHQRPay ABA",
         status: vngConfigured ? (vngHealth.available ? "active" : "maintenance") : "unconfigured",
-        profileId: vngKey ? `Slot: ${vngSlot} (${vngKey.slice(0, 4)}...${vngKey.slice(-3)})` : "Not Configured",
-        currency: "USD / KHR",
+        profileId: vngConfigured ? "KHQRPay" : "Not Configured",
+        currency: "USD",
         type: vngHealth.available ? "Direct PayWay KHQR & Deep-Link" : (vngConfigured ? "Gateway Offline" : "Awaiting API Key"),
       },
       {
