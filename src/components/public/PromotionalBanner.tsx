@@ -23,7 +23,10 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
   const count = slides.length;
   const step = 360 / Math.max(count, 1);
   const [position, setPosition] = useState(0);
-  const [dragOffset, setDragOffset] = useState(0);
+  const ring = useRef<HTMLDivElement>(null);
+  const dragFrame = useRef<number | null>(null);
+  const dragAngle = useRef(0);
+  const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const dragStart = useRef<number | null>(null);
@@ -31,7 +34,18 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
   const activeIndex = count ? ((position % count) + count) % count : 0;
 
   useEffect(() => {
-    if (count < 2 || focused || dragOffset) return;
+    const element = ring.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (count < 2 || focused || !visible) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const timer = window.setInterval(() => {
       if (!document.hidden && !motion.matches && dragStart.current === null) {
@@ -39,7 +53,8 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
       }
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [count, focused, dragOffset]);
+  // Restart the reading time after a swipe, keyboard navigation or slide selection.
+  }, [count, focused, visible, position]);
 
   function focusSlide(index: number) {
     setPosition((current) => {
@@ -53,8 +68,18 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
     const distance = event.clientX - dragStart.current;
     if (!suppressClick.current && Math.abs(distance) < DRAG_THRESHOLD) return;
     suppressClick.current = true;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDragOffset(distance * DEGREES_PER_PIXEL);
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    // Only the rotation changes during a swipe. Keep slide content out of the render loop.
+    dragAngle.current = -position * step + distance * DEGREES_PER_PIXEL;
+    if (dragFrame.current !== null) return;
+    dragFrame.current = requestAnimationFrame(() => {
+      dragFrame.current = null;
+      if (!ring.current) return;
+      ring.current.dataset.dragging = "true";
+      ring.current.style.setProperty("--promotion-rotation", `${dragAngle.current}deg`);
+    });
   }
 
   function endDrag(event: PointerEvent<HTMLDivElement>) {
@@ -65,7 +90,12 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
       setPosition((current) => current - Math.sign(distance) * steps);
     }
     dragStart.current = null;
-    setDragOffset(0);
+    if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = null;
+    if (ring.current) {
+      delete ring.current.dataset.dragging;
+      ring.current.style.setProperty("--promotion-rotation", `${-position * step}deg`);
+    }
   }
 
   return (
@@ -108,8 +138,8 @@ export function PromotionalBanner({ banners }: { banners: PublicBanner[] }) {
         >
           <div
             className={styles.ring}
-            data-dragging={Boolean(dragOffset)}
-            style={{ "--promotion-rotation": `${-position * step + dragOffset}deg` } as CSSProperties}
+            ref={ring}
+            style={{ "--promotion-rotation": `${-position * step}deg` } as CSSProperties}
           >
             {slides.map((banner, index) => {
               const active = index === activeIndex;

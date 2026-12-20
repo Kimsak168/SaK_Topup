@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
   if (!auth.authorized) return auth.response;
 
   try {
-    const { body, image } = await readBannerRequest(req, true);
+    const { body, image } = await readBannerRequest(req);
     const fields = readBannerFields(body, true);
 
     const explicitImageUrl = typeof fields.imageUrl === "string" ? fields.imageUrl.trim() : "";
@@ -99,7 +99,7 @@ export async function PATCH(req: NextRequest) {
   if (!auth.authorized) return auth.response;
 
   try {
-    const { body, image } = await readBannerRequest(req, true);
+    const { body, image } = await readBannerRequest(req);
     const bannerId = requireBannerId(body.bannerId);
     const fields = readBannerFields(body);
 

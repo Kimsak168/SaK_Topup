@@ -10,7 +10,7 @@ export class BannerInputError extends Error {
   }
 }
 
-export async function readBannerImage(file: File, preferWebp = false) {
+export async function readBannerImage(file: File) {
   if (file.size === 0) {
     throw new BannerInputError("Choose a banner image.");
   }
@@ -47,27 +47,29 @@ export async function readBannerImage(file: File, preferWebp = false) {
     throw new BannerInputError("Upload a valid PNG, JPG, WebP, or GIF image.");
   }
 
-  // Keep animation intact, while storing still artwork in a smaller, resized WebP.
-  if (imageContentType !== "image/gif") {
-    try {
-      const optimizedImage = await sharp(imageData, { limitInputPixels: MAX_IMAGE_PIXELS, animated: preferWebp })
-        .rotate()
-        .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
-        .webp({ quality: 85, alphaQuality: 100, effort: 4 })
-        .toBuffer();
-
-      if (optimizedImage.byteLength < imageData.byteLength || (preferWebp && optimizedImage.byteLength <= MAX_IMAGE_BYTES)) {
-        return { imageData: optimizedImage, imageContentType: "image/webp" };
-      }
-    } catch {
-      throw new BannerInputError("This image could not be optimized. Please upload a PNG, JPG, WebP, or GIF image.");
+  try {
+    const image = sharp(imageData, { limitInputPixels: MAX_IMAGE_PIXELS, animated: true });
+    const { width, height, pages = 1, orientation } = await image.metadata();
+    // Avoid a second lossy encode for already optimized uploads.
+    if (imageContentType === "image/webp" && width <= 1600 && height <= 1600 && (!orientation || orientation === 1)) {
+      return { imageData, imageContentType };
     }
+    if (pages === 1) image.autoOrient();
+    const optimized = await image
+      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 80, alphaQuality: 100, effort: 4 })
+      .toBuffer();
+    if (optimized.length > MAX_IMAGE_BYTES) {
+      throw new BannerInputError("Converted image exceeds 4 MB. Please use a smaller image.", 413);
+    }
+    return { imageData: optimized, imageContentType: "image/webp" };
+  } catch (error) {
+    if (error instanceof BannerInputError) throw error;
+    throw new BannerInputError("This image could not be optimized. Please upload a PNG, JPG, WebP, or GIF image.");
   }
-
-  return { imageData, imageContentType };
 }
 
-export async function readBannerRequest(req: Request, preferWebp = false) {
+export async function readBannerRequest(req: Request) {
   // Allow a small amount of multipart overhead in addition to the image.
   if (Number(req.headers.get("content-length")) > MAX_IMAGE_BYTES + 64 * 1024) {
     throw new BannerInputError("Images must be 4 MB or smaller.", 413);
@@ -84,7 +86,7 @@ export async function readBannerRequest(req: Request, preferWebp = false) {
       if (file !== null && !(file instanceof File)) {
         throw new BannerInputError("Choose a valid banner image.");
       }
-      return { body, image: file ? await readBannerImage(file, preferWebp) : undefined };
+      return { body, image: file ? await readBannerImage(file) : undefined };
     }
 
     const body: unknown = await req.json();

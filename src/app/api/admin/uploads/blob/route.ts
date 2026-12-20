@@ -1,3 +1,4 @@
+import { BannerInputError, readBannerImage } from "@/lib/bannerUpload";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/lib/auth";
 import {
@@ -46,16 +47,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Convert File to Buffer
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    // Upload to Vercel Blob
+    const { imageData, imageContentType } = await readBannerImage(file);
     const result = await uploadToBlob({
-      file: buffer,
-      filename: file.name,
+      file: imageData,
+      filename: file.name.replace(/\.[^.]*$/, "") + ".webp",
       folder,
-      contentType: file.type || "image/png",
+      contentType: imageContentType,
     });
 
     // A successful upload does not mean the owning resource has saved its URL.
@@ -67,6 +64,9 @@ export async function POST(req: NextRequest) {
       message: "Image uploaded to Vercel Blob successfully",
     });
   } catch (error) {
+    if (error instanceof BannerInputError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error("Vercel Blob admin upload error:", error);
     return NextResponse.json(
       {

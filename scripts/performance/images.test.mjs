@@ -242,3 +242,20 @@ test('upload optimization reduces large artwork while retaining transparency and
   assert.equal(metadata.height, 1200);
   assert.equal(metadata.hasAlpha, true);
 });
+
+test('uploads store small PNG, JPEG and animated GIF as WebP without losing frames', async () => {
+  const { readBannerImage } = loadTestModules({}, { File })('src/lib/bannerUpload.ts');
+  for (const format of ['png', 'jpeg', 'gif']) {
+    const pixels = Buffer.from([255, 0, 0, 0, 0, 255]);
+    const source = await sharp(pixels, { raw: { width: 1, height: 2, channels: 3, pageHeight: 1 } })
+      .toFormat(format, format === 'gif' ? { delay: [100, 200] } : {}).toBuffer();
+    const result = await readBannerImage(new File([source], 'input.' + format, { type: 'image/' + format }));
+    const metadata = await sharp(result.imageData).metadata();
+    assert.equal(result.imageContentType, 'image/webp');
+    assert.equal(metadata.format, 'webp');
+    if (format === 'gif') {
+      assert.equal(metadata.pages, 2);
+      assert.deepEqual(metadata.delay, [100, 200]);
+    }
+  }
+});
