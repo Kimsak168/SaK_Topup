@@ -158,6 +158,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   const resultRef = useDrawResultDialog(showResult, closeResult);
   const animationRef = useRef(false);
   const verifyCacheRef = useRef(new Map<string, { name: string; expiresAt: number }>());
+  const hasNextBox = paidCheckout && (quantity > 1 ? entries.length < quantity : !entry);
   const pendingEntryId = entry?.id;
   const pendingPlayerId = entry?.playerId;
   const pendingDeliveryStatus = entries.find(item => ["selected", "processing"].includes(item.deliveryStatus))?.deliveryStatus ?? entry?.deliveryStatus;
@@ -280,7 +281,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
         });
         if (response.ok && data.success && data.entry) {
           setEntry(data.entry);
-          if (data.entries) setEntries(data.entries);
+          if (data.entries) setEntries(previous => data.entries.length >= previous.length ? data.entries : previous);
         }
       } catch {
         // Keep showing the last provider-confirmed status while the API is unavailable.
@@ -367,15 +368,17 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   };
 
   const handleEnter = async () => {
-    if (!verifiedPlayer || verifiedPlayer.id !== playerId.trim() || entering || entry || (paidCheckout ? !paymentReady : !sandboxPreview && !campaign?.isOpen)) return;
+    if (!verifiedPlayer || verifiedPlayer.id !== playerId.trim() || entering || (entry && !hasNextBox) || (paidCheckout ? !paymentReady : !sandboxPreview && !campaign?.isOpen)) return;
     setEntering(true);
     try {
       if (paidCheckout) {
+        setRevealedKey(null);
+        setVerificationMessage("");
         animationRef.current = true;
         let current = 0;
         let apiDone = false;
         const apiPromise = requestDraw("/api/free-fire-draw/checkout/draw", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ checkoutToken }), signal: AbortSignal.timeout(60_000),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ checkoutToken, boxIndex: entries.length }), signal: AbortSignal.timeout(60_000),
         }).finally(() => { apiDone = true; });
 
         // Spin across the 4 covered logo cards immediately while API processes, at least 14 steps
@@ -521,10 +524,18 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   };
   const Container = modalMode ? "div" : "main";
   const Heading = modalMode ? "h2" : "h1";
-  const displayEntry = entry;
-  const boxResults = entries.length > 1 && (
-    <ol className={styles.boxResults}>
-      {entries.map(item => <li key={item.id}>{item.rewardLabel} ? {deliveryLabel(item.deliveryStatus)}</li>)}
+  const displayEntry = entries.at(-1) ?? entry;
+  const openLabel = quantity > 1 ? `បើក ${quantity} ប្រអប់` : "បើកប្រអប់";
+  const boxResults = !entering && entries.length > 1 && (
+    <ol className={styles.boxResults} aria-label="Box rewards">
+      {entries.map((item, index) => (
+        <li key={item.id}>
+          <div className={styles.boxArt}>
+            <FreeFireRewardArtwork rewardKey={item.rewardKey} image={(paidRewards || campaign?.rewards)?.find(reward => reward.key === item.rewardKey)?.image || FALLBACK_ART[item.rewardKey]} eager />
+          </div>
+          <div>Box {index + 1}<strong>{item.rewardLabel}</strong>{deliveryLabel(item.deliveryStatus)}</div>
+        </li>
+      ))}
     </ol>
   );
   const paidReveal = modalMode && paidCheckout && (paymentReady || Boolean(entry));
@@ -538,7 +549,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
       inventoryRemaining: null,
     };
   });
-  const drawnReward = rewardCards.find(reward => reward.key === (entering ? highlightedKey : entry?.rewardKey));
+  const drawnReward = rewardCards.find(reward => reward.key === (entering ? highlightedKey : displayEntry?.rewardKey));
 
   const currentCategory = isRobux ? (boxType === "vip" ? "robux-vip" : "robux") : isMlbb ? "mobile-legends" : boxType === "vip" ? "vip" : "free-fire";
 
@@ -559,8 +570,8 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
             </div>
           </div>
         )}
-        {paidReveal && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
-          {(!entry || entering) ? (
+        {paidReveal && <section className={styles.singleDraw} data-single-draw="true" aria-label={quantity > 1 ? `Box ${Math.min(entries.length + 1, quantity)} of ${quantity}` : "Draw one reward"} aria-busy={entering}>
+          {boxResults || ((!entry || entering) ? (
             <div className={styles.artDrawGrid}>
               {rewardCards.map((reward) => {
                 const showCardBack = entering && revealedKey !== reward.key;
@@ -588,7 +599,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
                 {drawnReward ? <FreeFireRewardArtwork rewardKey={drawnReward.key} image={drawnReward.image || FALLBACK_ART[drawnReward.key]} eager /> : <LuckyDrawPoster category={currentCategory} />}
               </div>
             </div>
-          )}
+          ))}
         </section>}
         <section hidden={giftStage || paidReveal} className={styles.rewardSection} aria-labelledby={headingId}>
           <div className={styles.sectionHeading} hidden={paidReveal && (entering || Boolean(entry))}>
@@ -628,8 +639,8 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
         </section>
 
         {paidCheckout && paymentReady && <div className={styles.paidDrawActions}>
-          {!modalMode && <p role="status">{entry ? "Your reward is saved. View its delivery status below." : "Payment received. Open your box to reveal one of these four rewards."}</p>}
-          {!entry && <button type="button" className={styles.enterButton} onClick={handleEnter} disabled={entering || checkoutBusy} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Sparkles size={18} />}{entering ? "កំពុងបើក…" : "បើកប្រអប់"}</button>}
+          {!modalMode && <p role="status">{hasNextBox && quantity > 1 ? `${quantity - entries.length} remaining` : entry ? "Your reward is saved. View its delivery status below." : "Payment received. Open your box to reveal one of these four rewards."}</p>}
+          {hasNextBox && <button type="button" className={styles.enterButton} onClick={handleEnter} disabled={entering || checkoutBusy} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Sparkles size={18} />}{entering ? "កំពុងបើក…" : quantity > 1 ? `Open box ${entries.length + 1} of ${quantity}` : openLabel}</button>}
           {verificationMessage && <p role="alert">{verificationMessage}</p>}
         </div>}
 
@@ -684,7 +695,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
             <div className={styles.entryActions}>
               <button type="button" onClick={paidCheckout ? handleCheckout : handleEnter} disabled={paidCheckout ? checkoutBusy || entering || (!checkoutToken && (!verifiedPlayer || verifiedPlayer.id !== playerId.trim() || !campaign?.isOpen)) : (!sandboxPreview && !campaign?.isOpen) || !verifiedPlayer || verifiedPlayer.id !== playerId.trim() || entering || Boolean(entry)} className={styles.enterButton} lang={paidCheckout ? "km" : undefined}>
                 {entering || checkoutBusy ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Sparkles size={18} />}
-                {paidCheckout ? (checkoutBusy ? "កំពុងរៀបចំ…" : "បើកប្រអប់") : entering ? (sandboxPreview ? "Opening…" : "Drawing your reward…") : (sandboxPreview ? "បើកប្រអប់" : "Draw Now")}
+                {paidCheckout ? (checkoutBusy ? "កំពុងរៀបចំ…" : openLabel) : entering ? (sandboxPreview ? "Opening…" : "Drawing your reward…") : (sandboxPreview ? "បើកប្រអប់" : "Draw Now")}
               </button>
               <span className={styles.noCost}>{paidCheckout ? <>Total <strong>{formattedPrice}</strong></> : sandboxPreview ? <>Preview total <strong>{formattedPrice}</strong></> : <><strong>FREE</strong> · No purchase needed</>}</span>
             </div>
@@ -697,11 +708,11 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
         {displayEntry && !showResult && !entering && (
           <button type="button" className={styles.entryReceipt} onClick={() => setShowResult(true)}>
             <Trophy size={18} />
-            <span><strong>{entries.length > 1 ? `View all ${entries.length} rewards` : displayEntry.rewardLabel}</strong> · {deliveryLabel(displayEntry.deliveryStatus)}</span>
+            <span><strong>{displayEntry.rewardLabel}</strong> · {deliveryLabel(displayEntry.deliveryStatus)}</span>
           </button>
         )}
 
-        {paidCheckout && displayEntry && !entering && <button type="button" className={styles.secondaryButton} onClick={startAnotherBox}>ទិញប្រអប់មួយទៀត</button>}
+        {paidCheckout && displayEntry && !hasNextBox && !entering && <button type="button" className={styles.secondaryButton} onClick={startAnotherBox}>ទិញប្រអប់មួយទៀត</button>}
         {!modalMode && <LuckyDrawHelp game={game} paidCheckout={paidCheckout} price={boxPrice} />}
         {!modalMode && <Link href="/" className={styles.backLink}>Back to Riel Topup</Link>}
       </div>
@@ -711,11 +722,11 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           <section ref={resultRef} data-draw-result="true" className={styles.resultModal + (modalMode ? " " + styles.blackGoldResult : "")} role="dialog" aria-modal="true" aria-labelledby="draw-result-title">
             <button type="button" className={styles.closeButton} aria-label="Close result" onClick={closeResult}><X size={19} /></button>
             <div className={styles.resultMembershipArtwork}><FreeFireRewardArtwork rewardKey={displayEntry.rewardKey} image={(paidRewards || campaign?.rewards)?.find(reward => reward.key === displayEntry.rewardKey)?.image || FALLBACK_ART[displayEntry.rewardKey]} eager /></div>
-            {boxResults}
             <span className={styles.resultIcon}><Trophy size={30} /></span>
             {!(modalMode && paidCheckout) && <p className={styles.resultEyebrow}>{paidCheckout ? config.name.toUpperCase() : displayEntry.simulated ? "SANDBOX SIMULATION · NO DELIVERY" : "FREE FIRE PROMOTIONAL DRAW"}</p>}
-            <h2 id="draw-result-title" className={modalMode && paidCheckout ? styles.visuallyHidden : undefined}>{modalMode && paidCheckout ? displayEntry.rewardLabel : displayEntry.simulated ? "Your preview result" : "Congratulations!"}</h2>
-            {!(modalMode && paidCheckout) && <p className={styles.wonLine}>{displayEntry.simulated ? "You revealed " : "You won "}<strong>{displayEntry.rewardLabel}</strong></p>}
+            <h2 id="draw-result-title" className={quantity === 1 && modalMode && paidCheckout ? styles.visuallyHidden : undefined}>{quantity > 1 ? `Box ${entries.length} of ${quantity} - ${displayEntry.rewardLabel}` : modalMode && paidCheckout ? displayEntry.rewardLabel : displayEntry.simulated ? "Your preview result" : "Congratulations!"}</h2>
+            {quantity > 1 && hasNextBox && <button type="button" className={styles.enterButton} onClick={() => { closeResult(); void handleEnter(); }}>Open box {entries.length + 1} of {quantity}</button>}
+            {!boxResults && !(modalMode && paidCheckout) && <p className={styles.wonLine}>{displayEntry.simulated ? "You revealed " : "You won "}<strong>{displayEntry.rewardLabel}</strong></p>}
             {!(modalMode && paidCheckout) && <>
             <div className={styles.resultRows}>
               <div><span>{isRobux ? "Roblox Username" : isMlbb ? "Mobile Legends ID" : "Free Fire ID"}</span><strong>{displayEntry.playerId}</strong></div>

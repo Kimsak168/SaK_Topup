@@ -1,0 +1,17 @@
+$kind: http-request
+url: http://127.0.0.1:3198/api/robux-draw/checkout/draw
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"checkoutToken":"invalid","boxIndex":0}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Reject invalid token", () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().success).to.eql(false);
+      });

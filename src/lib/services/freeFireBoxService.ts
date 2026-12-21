@@ -352,17 +352,27 @@ export function serializeBoxEntry(entry: { _id: unknown; campaignId: string; pla
   return { id: String(entry._id), campaignId: entry.campaignId, playerId: entry.playerId, playerName: entry.playerName, rewardKey: entry.rewardKey, rewardLabel: entry.rewardLabel, probability: entry.probability, deliveryStatus: entry.deliveryStatus, providerStatus: entry.providerStatus || null, deliveryNotice: entry.deliveryError || null };
 }
 
-export async function redeemFreeFireBox(token: string) {
+export async function redeemFreeFireBox(token: string, boxIndex: unknown = 0) {
   const checkout = await checkFreeFireBox(token);
   if (checkout.paymentStatus !== "PAID" || !checkout.reserved || !checkout.paidAt) throw new FreeFireBoxError("Payment must be confirmed before opening this box.", 402);
   // A separate per-purchase campaign identity preserves the existing free-draw
   // unique index while allowing multiple independent paid boxes for one player.
   const items = [checkout.reward, ...checkout.extraRewards];
-  const entries = await Promise.all(items.map((reward, index) =>
-    deliverBox(checkout, reward, boxReference(checkout.orderNumber, index), checkout.amount / items.length)
-  ));
-  await FreeFireBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: entries[0].id } });
-  return entries;
+  if (typeof boxIndex !== "number" || !Number.isInteger(boxIndex) || boxIndex < 0 || boxIndex >= items.length) {
+    throw new FreeFireBoxError("Invalid box index.", 400);
+  }
+  const previous = boxIndex ? await FreeFireDrawEntry.find({
+    playerId: checkout.playerId,
+    providerReference: { $in: items.slice(0, boxIndex).map((_, i) => boxReference(checkout.orderNumber, i)) },
+  }).sort({ providerReference: 1 }) : [];
+  if (previous.length !== boxIndex || (boxIndex > 0 && !checkout.entryId)) {
+    throw new FreeFireBoxError("Open the previous box first.", 409);
+  }
+  const entry = await deliverBox(checkout, items[boxIndex], boxReference(checkout.orderNumber, boxIndex), Math.round(checkout.amount * 100 / items.length) / 100);
+  if (boxIndex === 0) {
+    await FreeFireBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: entry.id } });
+  }
+  return [...previous.map(item => serializeBoxEntry(item)), entry];
 }
 
 function boxReference(orderNumber: string, index: number) {

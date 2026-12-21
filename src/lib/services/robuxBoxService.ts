@@ -754,17 +754,27 @@ export async function robuxBoxCheckoutResponse(checkout: IRobuxBoxCheckout) {
   };
 }
 
-export async function redeemRobuxBox(token: string) {
+export async function redeemRobuxBox(token: string, boxIndex: unknown = 0) {
   const checkout = await checkRobuxBox(token);
   if (checkout.paymentStatus !== "PAID" || !checkout.reserved || !checkout.paidAt) {
     throw new RobuxBoxError("Payment must be confirmed before opening this box.", 402);
   }
   const items = [checkout.reward, ...checkout.extraRewards];
-  const entries = await Promise.all(items.map((reward, index) =>
-    deliverBox(checkout, reward, boxReference(checkout.orderNumber, index), checkout.amount / items.length)
-  ));
-  await RobuxBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: entries[0].id } });
-  return entries;
+  if (typeof boxIndex !== "number" || !Number.isInteger(boxIndex) || boxIndex < 0 || boxIndex >= items.length) {
+    throw new RobuxBoxError("Invalid box index.", 400);
+  }
+  const previous = boxIndex ? await RobuxDrawEntry.find({
+    playerId: checkout.playerId,
+    providerReference: { $in: items.slice(0, boxIndex).map((_, i) => boxReference(checkout.orderNumber, i)) },
+  }).sort({ providerReference: 1 }) : [];
+  if (previous.length !== boxIndex || (boxIndex > 0 && !checkout.entryId)) {
+    throw new RobuxBoxError("Open the previous box first.", 409);
+  }
+  const entry = await deliverBox(checkout, items[boxIndex], boxReference(checkout.orderNumber, boxIndex), Math.round(checkout.amount * 100 / items.length) / 100);
+  if (boxIndex === 0) {
+    await RobuxBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: entry.id } });
+  }
+  return [...previous.map(item => serializeRobuxBoxEntry(item)), entry];
 }
 
 function boxReference(orderNumber: string, index: number) {

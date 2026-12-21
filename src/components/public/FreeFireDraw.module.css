@@ -456,4 +456,7 @@
 .quantity button { flex: 0 1 42px; height: 40px; border-radius: 10px; background: #191609; color: #fde047; border: 1px solid #75613b; font-weight: 700; cursor: pointer; }
 .quantity button[aria-pressed="true"] { color: #17130b; background: #fde047; }
 .quantity button:disabled { cursor: default; }
-.boxResults { list-style: decimal; padding-left: 24px; text-align: left; color: #f4d58b; line-height: 1.8; font-size: 14px; }
+.boxResults { display: grid; gap: 6px; width: 100%; margin: 12px 0 0; padding: 0; list-style: none; text-align: left; color: #baa677; font-size: 12px; }
+.boxResults li { display: flex; align-items: center; gap: 12px; padding: 6px; border: 1px solid #59451f; border-radius: 12px; background: #100e09; }
+.boxResults strong { display: block; color: #ffdfa0; font-size: 15px; }
+.boxArt { position: relative; flex: 0 0 78px; height: 64px; }

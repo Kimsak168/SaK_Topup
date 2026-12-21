@@ -1,0 +1,53 @@
+﻿openapi: 3.0.3
+info: {title: Lucky Box opening, version: 1.0.0}
+servers:
+  - url: http://localhost:3000
+paths:
+  /api/free-fire-draw/checkout/draw:
+    post:
+      summary: Open one free-fire box
+      requestBody:
+        $ref: '#/components/requestBodies/Draw'
+      responses:
+        '200':
+          $ref: '#/components/responses/Opened'
+        '400': {description: Invalid token or index}
+        '402': {description: Payment required}
+        '409': {description: Previous box unopened}
+        default: {description: Checkout or delivery error}
+  /api/robux-draw/checkout/draw:
+    post:
+      summary: Open one robux box
+      requestBody:
+        $ref: '#/components/requestBodies/Draw'
+      responses:
+        '200':
+          $ref: '#/components/responses/Opened'
+        '400': {description: Invalid token or index}
+        '402': {description: Payment required}
+        '409': {description: Previous box unopened}
+        default: {description: Checkout or delivery error}
+components:
+  requestBodies:
+    Draw:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [checkoutToken]
+            properties:
+              checkoutToken: {type: string}
+              boxIndex: {type: integer, minimum: 0, maximum: 4, default: 0, description: Zero-based purchased box. Retry the same index to recover its reward.}
+  responses:
+    Opened:
+      description: The requested reward and all opened rewards through this index
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, entry, entries]
+            properties:
+              success: {type: boolean}
+              entry: {type: object}
+              entries: {type: array, items: {type: object}}
