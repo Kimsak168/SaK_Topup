@@ -155,10 +155,12 @@ async function releaseExpiredReservations() {
           key: ROBUX_BOX_CONFIG[checkout.boxType || "standard"].campaignKey,
           campaignId: checkout.campaignId,
         }).session(session);
-        const reward = campaign?.rewards.find((item) => item.key === checkout.reward.key);
-        if (campaign && reward) {
-          campaign.entriesIssued = Math.max(0, campaign.entriesIssued - 1);
-          reward.awardedCount = Math.max(0, reward.awardedCount - 1);
+        if (campaign) {
+          for (const item of [checkout.reward, ...checkout.extraRewards]) {
+            const reward = campaign.rewards.find(candidate => candidate.key === item.key);
+            if (reward) reward.awardedCount = Math.max(0, reward.awardedCount - 1);
+            campaign.entriesIssued = Math.max(0, campaign.entriesIssued - 1);
+          }
           await campaign.save({ session });
         }
         checkout.reserved = false;
@@ -245,7 +247,7 @@ export async function findRobuxBox(token: string) {
   return checkout;
 }
 
-export async function createRobuxBox(playerId: string, token: string, boxType: RobuxBoxType = "standard") {
+export async function createRobuxBox(playerId: string, token: string, boxType: RobuxBoxType = "standard", quantity = 1) {
   await prepare();
   const config = ROBUX_BOX_CONFIG[boxType];
   const tokenHash = hashToken(token);
@@ -307,17 +309,25 @@ export async function createRobuxBox(playerId: string, token: string, boxType: R
         if (
           !campaign ||
           campaign.paidBoxEnabled === false ||
-          campaign.entriesIssued >= campaign.maxEntries ||
+          campaign.entriesIssued + quantity > campaign.maxEntries ||
           !eligible.some((r) => r.probability > 0) ||
           !config.rewardKeys.every((key) => eligible.some((r) => r.key === key))
         ) {
           throw new RobuxBoxError("The Lucky Box is unavailable until all four rewards are ready.", 503);
         }
-        const selected = chooseRobuxReward(eligible)!;
         const totalW = eligible.reduce((sum, item) => sum + item.probability, 0);
-        const probability = Math.round((selected.probability / totalW) * 10000) / 100;
-        selected.awardedCount += 1;
-        campaign.entriesIssued += 1;
+        const [reward, ...extraRewards] = Array.from({ length: quantity }, () => {
+          if (!eligible.every(availableInventory)) {
+            throw new RobuxBoxError("Insufficient inventory. Try fewer boxes.", 409);
+          }
+          const selected = chooseRobuxReward(eligible)!;
+          selected.awardedCount += 1;
+          campaign.entriesIssued += 1;
+          return {
+            key: selected.key, label: selected.label, supplierProductCode: selected.supplierProductCode,
+            probability: Math.round(selected.probability / totalW * 10000) / 100,
+          };
+        });
         await campaign.save({ session });
 
         [checkout] = await RobuxBoxCheckout.create(
@@ -329,14 +339,9 @@ export async function createRobuxBox(playerId: string, token: string, boxType: R
               campaignId: campaign.campaignId,
               playerId,
               playerName: verifiedName,
-              amount: config.price,
+              amount: Math.round(config.price * 100) * quantity / 100,
               currency: "USD",
-              reward: {
-                key: selected.key,
-                label: selected.label,
-                supplierProductCode: selected.supplierProductCode,
-                probability,
-              },
+              reward, extraRewards,
               rewards: eligible.map((item) => ({
                 key: item.key,
                 label: item.label,
@@ -366,6 +371,7 @@ export async function createRobuxBox(playerId: string, token: string, boxType: R
   }
 
   if (!checkout) throw new RobuxBoxError("Unable to create checkout.", 503);
+  if (quantity !== 1 + checkout.extraRewards.length) throw new RobuxBoxError("Checkout quantity cannot change.", 409);
   if (checkout.paymentStatus === "PENDING" && !checkout.qr) {
     if (!checkout.reserved || checkout.expiresAt.getTime() <= Date.now()) {
       throw new RobuxBoxError("This checkout has expired. Start a new purchase.", 409);
@@ -472,19 +478,15 @@ export async function reconcileRobuxBoxCheckout(initial: IRobuxBoxCheckout): Pro
           key: ROBUX_BOX_CONFIG[checkout.boxType || "standard"].campaignKey,
           campaignId: checkout.campaignId,
         }).session(session);
-        const reward = campaign?.rewards.find(
-          (item) => item.key === checkout.reward.key && item.supplierProductCode === checkout.reward.supplierProductCode
-        );
         const packages = await getRobuxPackages(session);
-        if (
-          campaign &&
-          reward &&
-          availableInventory(reward) &&
-          campaign.entriesIssued < campaign.maxEntries &&
-          usablePackage(packages.find((pkg) => pkg.supplierProductCode === reward.supplierProductCode))
-        ) {
+        const items = [checkout.reward, ...checkout.extraRewards];
+        if (campaign && campaign.entriesIssued + items.length <= campaign.maxEntries && items.every(item => {
+          const reward = campaign.rewards.find(candidate => candidate.key === item.key && candidate.supplierProductCode === item.supplierProductCode);
+          if (!reward || !availableInventory(reward) || !usablePackage(packages.find(pkg => pkg.supplierProductCode === item.supplierProductCode))) return false;
           reward.awardedCount += 1;
           campaign.entriesIssued += 1;
+          return true;
+        })) {
           await campaign.save({ session });
           checkout.reserved = true;
         }
@@ -515,7 +517,11 @@ export async function reconcileRobuxBoxCheckout(initial: IRobuxBoxCheckout): Pro
 
   const saved = (await RobuxBoxCheckout.findById(checkout._id)) || checkout;
   if (newlyPaid && saved.paymentStatus === "PAID") {
-    const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
+    const items = [saved.reward, ...saved.extraRewards];
+    const profits = await Promise.all(items.map(item => calculateBoxProfit(saved.amount / items.length, item.supplierProductCode)));
+    const profit = profits.every(value => value !== undefined)
+      ? Math.round(profits.reduce<number>((sum, value) => sum + (value ?? 0), 0) * 100) / 100
+      : undefined;
     await sendTelegramNotification({
       kind: "PAYMENT",
       status: "SUCCESS",
@@ -523,7 +529,7 @@ export async function reconcileRobuxBoxCheckout(initial: IRobuxBoxCheckout): Pro
         orderNumber: saved.orderNumber,
         customerName: saved.playerName,
         gameName: ROBUX_BOX_CONFIG[saved.boxType || "standard"].name,
-        packageName: saved.reward.label,
+        packageName: items.map(item => item.label).join(", "),
         playerId: saved.playerId,
         amount: saved.amount,
         currency: saved.currency,
@@ -676,7 +682,7 @@ export async function robuxBoxCheckoutResponse(checkout: IRobuxBoxCheckout) {
     const refreshed = await refreshRobuxDrawDelivery(entry);
     entry = refreshed;
     if (refreshed.deliveryStatus !== prevStatus && ["delivered", "failed"].includes(refreshed.deliveryStatus)) {
-      const profit = await calculateBoxProfit(checkout.amount, refreshed.supplierProductCode);
+      const profit = await calculateBoxProfit(checkout.amount / (1 + checkout.extraRewards.length), refreshed.supplierProductCode);
       await sendTelegramNotification({
         kind: "ORDER",
         status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
@@ -686,7 +692,7 @@ export async function robuxBoxCheckoutResponse(checkout: IRobuxBoxCheckout) {
           gameName: ROBUX_BOX_CONFIG[checkout.boxType || "standard"].name,
           packageName: refreshed.rewardLabel,
           playerId: checkout.playerId,
-          amount: checkout.amount,
+          amount: checkout.amount / (1 + checkout.extraRewards.length),
           currency: checkout.currency,
           profit,
           paymentMethod: "aba_payway_v2",
@@ -701,6 +707,13 @@ export async function robuxBoxCheckoutResponse(checkout: IRobuxBoxCheckout) {
     }
   }
 
+  const entries = entry ? [serializeRobuxBoxEntry(entry)] : [];
+  if (entry && checkout.extraRewards.length) {
+    const others = await RobuxDrawEntry.find({ providerReference: { $in: checkout.extraRewards.map((_, i) => boxReference(checkout.orderNumber, i + 1)) } }).sort({ providerReference: 1 });
+    for (const other of others) {
+      entries.push(serializeRobuxBoxEntry(other.deliveryStatus === "processing" ? await refreshRobuxDrawDelivery(other) : other));
+    }
+  }
   return {
     success: true,
     boxType: checkout.boxType || "standard",
@@ -737,7 +750,7 @@ export async function robuxBoxCheckoutResponse(checkout: IRobuxBoxCheckout) {
           ),
         }
       : null,
-    entry: entry ? serializeRobuxBoxEntry(entry) : null,
+    entry: entries[0] ?? null, entries, quantity: 1 + checkout.extraRewards.length,
   };
 }
 
@@ -746,7 +759,20 @@ export async function redeemRobuxBox(token: string) {
   if (checkout.paymentStatus !== "PAID" || !checkout.reserved || !checkout.paidAt) {
     throw new RobuxBoxError("Payment must be confirmed before opening this box.", 402);
   }
-  const campaignId = `paid:${checkout.orderNumber}`;
+  const items = [checkout.reward, ...checkout.extraRewards];
+  const entries = await Promise.all(items.map((reward, index) =>
+    deliverBox(checkout, reward, boxReference(checkout.orderNumber, index), checkout.amount / items.length)
+  ));
+  await RobuxBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: entries[0].id } });
+  return entries;
+}
+
+function boxReference(orderNumber: string, index: number) {
+  return index ? `${orderNumber}-${index + 1}` : orderNumber;
+}
+
+async function deliverBox(checkout: IRobuxBoxCheckout, reward: IRobuxBoxCheckout["reward"], reference: string, unitPrice: number) {
+  const campaignId = `paid:${reference}`;
   const entry = await RobuxDrawEntry.findOneAndUpdate(
     { campaignId, playerId: checkout.playerId },
     {
@@ -754,31 +780,30 @@ export async function redeemRobuxBox(token: string) {
         campaignId,
         playerId: checkout.playerId,
         playerName: checkout.playerName,
-        rewardKey: checkout.reward.key,
-        rewardLabel: checkout.reward.label,
-        supplierProductCode: checkout.reward.supplierProductCode,
-        probability: checkout.reward.probability,
+        rewardKey: reward.key,
+        rewardLabel: reward.label,
+        supplierProductCode: reward.supplierProductCode,
+        probability: reward.probability,
         deliveryStatus: "selected",
-        providerReference: checkout.orderNumber,
+        providerReference: reference,
       },
     },
     { returnDocument: "after", upsert: true }
   );
-  await RobuxBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: String(entry._id) } });
   const wasSelected = entry.deliveryStatus === "selected";
-  const profit = await calculateBoxProfit(checkout.amount, entry.supplierProductCode);
+  const profit = await calculateBoxProfit(unitPrice, entry.supplierProductCode);
   const gameName = ROBUX_BOX_CONFIG[checkout.boxType || "standard"].name;
   if (wasSelected) {
     await sendTelegramNotification({
       kind: "ORDER",
       status: "PENDING",
       payload: {
-        orderNumber: checkout.orderNumber,
+        orderNumber: reference,
         customerName: checkout.playerName,
         gameName,
         packageName: entry.rewardLabel,
         playerId: checkout.playerId,
-        amount: checkout.amount,
+        amount: unitPrice,
         currency: checkout.currency,
         profit,
         paymentMethod: "aba_payway_v2",
@@ -796,12 +821,12 @@ export async function redeemRobuxBox(token: string) {
       kind: "ORDER",
       status: finalEntry.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
       payload: {
-        orderNumber: checkout.orderNumber,
+        orderNumber: reference,
         customerName: checkout.playerName,
         gameName,
         packageName: finalEntry.rewardLabel,
         playerId: checkout.playerId,
-        amount: checkout.amount,
+        amount: unitPrice,
         currency: checkout.currency,
         profit,
         paymentMethod: "aba_payway_v2",
@@ -827,12 +852,12 @@ export async function redeemRobuxBox(token: string) {
             kind: "ORDER",
             status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
             payload: {
-              orderNumber: checkout.orderNumber,
+              orderNumber: reference,
               customerName: checkout.playerName,
               gameName,
               packageName: refreshed.rewardLabel,
               playerId: checkout.playerId,
-              amount: checkout.amount,
+              amount: unitPrice,
               currency: checkout.currency,
               profit,
               paymentMethod: "aba_payway_v2",

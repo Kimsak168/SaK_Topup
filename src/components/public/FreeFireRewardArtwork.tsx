@@ -10,6 +10,7 @@ const DIAMOND_AMOUNTS: Record<string, string> = {
 
 const ROBUX_AMOUNTS: Record<string, string> = {
   "robux-25": "25",
+  "robux-50": "50",
   "robux-100": "100",
   "robux-500": "500",
   "robux-1000": "1,000",

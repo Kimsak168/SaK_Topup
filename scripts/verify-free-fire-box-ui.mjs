@@ -69,7 +69,7 @@ try {
   });
   const payload = (boxType = "standard") => {
     const isVip = boxType === "vip", isPaid = isVip ? vipPaid : paid;
-    const price = isVip ? 2 : 0.69, orderNumber = isVip ? "VIPBOX-UI-FIXTURE" : "FFBOX-UI-FIXTURE";
+    const price = isVip ? 2 : 0.68, orderNumber = isVip ? "VIPBOX-UI-FIXTURE" : "FFBOX-UI-FIXTURE";
     return { success: true, boxType, price, orderNumber, playerId: "12345678", playerName: "Fixture Player", paymentStatus: isPaid ? "PAID" : "PENDING", isPaid, notice: null, rewards: isVip ? vipRewards : rewards, entry: isVip ? vipEntry : savedEntry, payment: { orderNumber, transactionId: isVip ? "VIP-PAYBOX-UI" : "PAYBOX-UI", amount: price, currency: "USD", packageName: isVip ? "Free Fire VIP Lucky Box" : "Free Fire Lucky Box", gameName: "Free Fire", paymentStatus: isPaid ? "PAID" : "PENDING", qrString: "SIMULATION-NOT-A-PAYABLE-QR", expireInSec: 180 } };
   };
   const mlbbPayload = () => ({ success: true, price: 1.29, orderNumber: "MLBBBOX-UI-FIXTURE", userId: "12345678", zoneId: "1234", playerName: "Fixture Player", paymentStatus: mlbbPaid ? "PAID" : "PENDING", isPaid: mlbbPaid, notice: null, rewards: mlbbRewards, entry: mlbbEntry, payment: { orderNumber: "MLBBBOX-UI-FIXTURE", transactionId: "MLBB-PAYBOX-UI", amount: 1.29, currency: "USD", packageName: "Mobile Legends Lucky Box", gameName: "Mobile Legends", paymentStatus: mlbbPaid ? "PAID" : "PENDING", qrString: "SIMULATION-NOT-A-PAYABLE-QR", expireInSec: 180 } });
@@ -100,7 +100,7 @@ try {
         } else body = { success: true, entry: { ...(freeEntry || savedEntry), deliveryStatus: "delivered" } };
       }
       else if (path === "/api/mlbb-draw") body = { success: true, isOpen: false, campaignStatus: "Disabled", entriesRemaining: 100, rewards: [], notice: "The free draw is not open yet." };
-      else if (path === "/api/free-fire-draw/checkout" && request.method === "GET") body = { success: true, boxType, isOpen: true, entriesRemaining: 100, rewards: boxType === "vip" ? vipRewards : rewards, notice: null, price: boxType === "vip" ? 2 : 0.69, currency: "USD" };
+      else if (path === "/api/free-fire-draw/checkout" && request.method === "GET") body = { success: true, boxType, isOpen: true, entriesRemaining: 100, rewards: boxType === "vip" ? vipRewards : rewards, notice: null, price: boxType === "vip" ? 2 : 0.68, currency: "USD" };
       else if (path.endsWith("/verify")) body = { success: true, playerName: "Fixture Player" };
       else if (path === "/api/mlbb-draw/checkout" && request.method === "GET") body = { success: true, isOpen: true, entriesRemaining: 100, rewards: mlbbRewards, notice: null, price: 1.29, currency: "USD" };
       else if (path === "/api/mlbb-draw/checkout" || path === "/api/mlbb-draw/checkout/check") body = mlbbPayload();
@@ -273,7 +273,7 @@ try {
   await waitFor('[...document.querySelectorAll("img")].filter(img=>img.getAttribute("src")==="/images/lucky-draw/free-fire-gift-box.webp").every(img=>img.complete&&img.naturalWidth>0)');
   const giftCards = await evaluate('[...document.querySelectorAll("img")].filter(img=>img.getAttribute("src")==="/images/lucky-draw/free-fire-gift-box.webp").map(img=>({fullImage:getComputedStyle(img).objectFit==="contain", label:img.closest("button").textContent}))');
   assert.equal(giftCards.every((card) => card.fullImage), true);
-  assert.equal(giftCards.some((card) => card.label.includes("$0.69")), true);
+  assert.equal(giftCards.some((card) => card.label.includes("$0.68")), true);
   assert.equal(giftCards.some((card) => card.label.includes("VIP") && card.label.includes("$2.00")), true);
   await waitFor('[...document.querySelectorAll("img")].some(img=>img.getAttribute("src")==="/images/lucky-draw/mobile-legends-gift-box-black.webp"&&img.complete&&img.naturalWidth>0)');
   const mobileLegendsCard = await evaluate('(() => {const img=[...document.querySelectorAll("img")].find(img=>img.getAttribute("src")==="/images/lucky-draw/mobile-legends-gift-box-black.webp");return {fullImage:getComputedStyle(img).objectFit==="contain",label:img.closest("button").textContent};})()');

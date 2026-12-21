@@ -5,7 +5,7 @@ import { LuckyDrawPoster, type LuckyDrawCategory } from "./LuckyDrawPoster";
 import styles from "./HomeFeaturedPackages.module.css";
 
 const ROBUX_DRAW_CARDS: { category: LuckyDrawCategory; title: string; game: string; price: string }[] = [
-  { category: "robux", title: "ប្រអប់សំណាង", game: "Robux Normal", price: "$0.49" },
+  { category: "robux", title: "ប្រអប់សំណាង", game: "Robux Normal", price: "$0.68" },
   { category: "robux-vip", title: "ប្រអប់សំណាង VIP", game: "Robux VIP", price: "$1.99" },
 ];
 

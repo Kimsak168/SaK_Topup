@@ -85,7 +85,7 @@ test("paid checkout is available with the free promotion disabled, including old
   const state = await response.json();
   assert.equal(response.status, 200);
   assert.equal(state.isOpen, true);
-  assert.equal(state.price, 0.69);
+  assert.equal(state.price, 0.68);
   assert.equal(state.notice, null);
   assert.equal(state.rewards.length, 4);
   assert.equal((await Campaign.findOne()).isEnabled, false);
@@ -131,7 +131,7 @@ test("price and reward are server controlled; concurrent retries reserve once an
   const before = (await Campaign.findOne()).entriesIssued;
   const results = await Promise.all([create(checkoutToken), create(checkoutToken)]);
   assert.equal(results[0].orderNumber, results[1].orderNumber);
-  assert.equal(results[0].payment.amount, 0.69);
+  assert.equal(results[0].payment.amount, 0.68);
   assert.equal(results[0].payment.currency, "USD");
   assert.equal(results[0].entry, null);
   assert.equal(results[0].rewards.length, 4);
@@ -146,7 +146,7 @@ test("wrong amount, currency, reference, network and HTML responses never unlock
   const { checkoutToken } = await create();
   for (const change of [
     { state: "PAID", amount: 0.01 },
-    { amount: 0.69, currency: "KHR" },
+    { amount: 0.68, currency: "KHR" },
     { currency: "USD", mismatch: true },
     { mismatch: false, unavailable: true },
     { unavailable: false, html: true },
@@ -155,6 +155,28 @@ test("wrong amount, currency, reference, network and HTML responses never unlock
     assert.equal((await call("draw", { checkoutToken })).status, 503);
     assert.equal((await service.findFreeFireBox(checkoutToken)).paymentStatus, "PENDING");
     assert.equal(await Entry.countDocuments(), 0);
+  }
+});
+
+test("five standard boxes share one payment and retain five distinct entries on retry", async () => {
+  const checkoutToken = token();
+  const body = { playerId: "12345678", checkoutToken, quantity: 5 };
+  for (const quantity of [0, 1.5, 6, "5"]) {
+    assert.equal((await call("create", { ...body, quantity })).status, 400);
+  }
+  assert.equal((await call("create", { ...body, boxType: "vip" })).status, 400);
+  const created = await call("create", body);
+  assert.equal(created.status, 201, JSON.stringify(created));
+  assert.equal(created.data.payment.amount, 3.4);
+  assert.equal((await call("create", { ...body, quantity: 1 })).status, 409);
+  assert.equal((await call("draw", { checkoutToken })).status, 402);
+  await updatePayment(checkoutToken, { state: "PAID" });
+  const drawn = await call("draw", { checkoutToken });
+  assert.equal(drawn.status, 200, JSON.stringify(drawn));
+  const ids = drawn.data.entries.map(entry => entry.id);
+  assert.equal(new Set(ids).size, 5);
+  for (const route of ["draw", "check"]) {
+    assert.deepEqual((await call(route, { checkoutToken })).data.entries.map(entry => entry.id), ids);
   }
 });
 
@@ -171,7 +193,7 @@ test("confirmed payment enables four rewards; repeated and concurrent redemption
   assert.equal(results[0].data.entry.rewardKey, results[1].data.entry.rewardKey);
   assert.equal(results[0].data.entry.deliveryStatus, "delivered");
   assert.equal(await Entry.countDocuments({ providerReference: orderNumber }), 1);
-  assert.equal(await Payment.countDocuments({ orderNumber, status: "PAID", amount: 0.69 }), 1);
+  assert.equal(await Payment.countDocuments({ orderNumber, status: "PAID", amount: 0.68 }), 1);
   const providerState = await (await fetch(`${base}/test/state`)).json();
   assert.equal(providerState.deliveries.filter((entry) => entry.reference === orderNumber).length, 1);
   assert.equal((await call("check", { checkoutToken })).data.entry.id, results[0].data.entry.id);
@@ -298,7 +320,7 @@ test("VIP enforces USD 1.99, isolates purchases, verifies settlement and automat
   const checkoutToken = token();
   forcedRoll = 250000;
   let created;
-  try { created = await call("create", { boxType: "vip", playerId: "12345678", checkoutToken, amount: 0.69, rewardKey: "weekly" }); }
+  try { created = await call("create", { boxType: "vip", playerId: "12345678", checkoutToken, amount: 0.68, rewardKey: "weekly" }); }
   finally { forcedRoll = undefined; }
   assert.equal(created.status, 201, JSON.stringify(created));
   assert.equal(created.data.payment.amount, 1.99);
@@ -308,7 +330,7 @@ test("VIP enforces USD 1.99, isolates purchases, verifies settlement and automat
   assert.equal((await Campaign.findOne({ key: "free-fire-vip" })).entriesIssued, 1);
   assert.equal((await call("create", { boxType: "standard", playerId: "12345678", checkoutToken })).status, 409);
   assert.equal((await call("draw", { checkoutToken })).status, 402);
-  await updatePayment(checkoutToken, { state: "PAID", amount: 0.69 });
+  await updatePayment(checkoutToken, { state: "PAID", amount: 0.68 });
   assert.equal((await call("draw", { checkoutToken })).status, 503);
   await updatePayment(checkoutToken, { amount: 1.99 });
   const draws = await Promise.all([call("draw", { checkoutToken }), call("draw", { checkoutToken })]);

@@ -12,7 +12,7 @@ body:
       "checkoutToken": "{{checkoutToken}}",
       "playerId": "12345678",
       "boxType": "vip",
-      "amount": 0.69,
+      "amount": 0.68,
       "rewardKey": "weekly-lite"
     }
 settings: {}

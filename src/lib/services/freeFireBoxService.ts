@@ -23,7 +23,7 @@ async function calculateBoxProfit(amount: number, supplierProductCode: string): 
   return Math.round((amount - pkg.buyingPrice) * 100) / 100;
 }
 
-export const FREE_FIRE_BOX_PRICE = 0.69;
+export const FREE_FIRE_BOX_PRICE = 0.68;
 const RESERVATION_MS = 10 * 60_000;
 
 export async function getFreeFireBoxPublicState(boxType: FreeFireBoxType = "standard") {
@@ -85,10 +85,12 @@ async function releaseExpiredReservations() {
         const checkout = await FreeFireBoxCheckout.findById(candidate._id).session(session);
         if (!checkout?.reserved || checkout.paidAt || checkout.expiresAt.getTime() > Date.now()) return;
         const campaign = await FreeFireDrawCampaign.findOne({ key: FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].campaignKey, campaignId: checkout.campaignId }).session(session);
-        const reward = campaign?.rewards.find((item) => item.key === checkout.reward.key);
-        if (campaign && reward) {
-          campaign.entriesIssued = Math.max(0, campaign.entriesIssued - 1);
-          reward.awardedCount = Math.max(0, reward.awardedCount - 1);
+        if (campaign) {
+          for (const item of [checkout.reward, ...checkout.extraRewards]) {
+            const reward = campaign.rewards.find(candidate => candidate.key === item.key);
+            if (reward) reward.awardedCount = Math.max(0, reward.awardedCount - 1);
+            campaign.entriesIssued = Math.max(0, campaign.entriesIssued - 1);
+          }
           await campaign.save({ session });
         }
         checkout.reserved = false;
@@ -99,7 +101,7 @@ async function releaseExpiredReservations() {
   }
 }
 
-export async function createFreeFireBox(playerId: string, token: string, boxType: FreeFireBoxType = "standard") {
+export async function createFreeFireBox(playerId: string, token: string, boxType: FreeFireBoxType = "standard", quantity = 1) {
   await prepare();
   const config = FREE_FIRE_BOX_CONFIG[boxType];
   const tokenHash = hashToken(token);
@@ -123,18 +125,27 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
         const campaign = await FreeFireDrawCampaign.findOne({ key: config.campaignKey }).session(session);
         const packages = await getFreeFirePackages(session);
         const eligible = campaign?.rewards.filter((reward) => reward.isEnabled && availableInventory(reward) && usablePackage(packages.find((pkg) => pkg.supplierProductCode === reward.supplierProductCode))) || [];
-        if (!campaign || campaign.paidBoxEnabled === false || campaign.entriesIssued >= campaign.maxEntries || !eligible.some(reward => reward.probability > 0) || !config.rewardKeys.every((key) => eligible.some((reward) => reward.key === key))) {
+        if (!campaign || campaign.paidBoxEnabled === false || campaign.entriesIssued + quantity > campaign.maxEntries || !eligible.some(reward => reward.probability > 0) || !config.rewardKeys.every((key) => eligible.some((reward) => reward.key === key))) {
           throw new FreeFireBoxError("The Lucky Box is unavailable until all four rewards are ready.", 503);
         }
-        const selected = chooseFreeFireDrawReward(eligible)!;
-        const probability = Math.round(selected.probability / eligible.reduce((sum, item) => sum + item.probability, 0) * 10000) / 100;
-        selected.awardedCount += 1;
-        campaign.entriesIssued += 1;
+        const totalW = eligible.reduce((sum, item) => sum + item.probability, 0);
+        const [reward, ...extraRewards] = Array.from({ length: quantity }, () => {
+          if (!eligible.every(availableInventory)) {
+            throw new FreeFireBoxError("Insufficient inventory. Try fewer boxes.", 409);
+          }
+          const selected = chooseFreeFireDrawReward(eligible)!;
+          selected.awardedCount += 1;
+          campaign.entriesIssued += 1;
+          return {
+            key: selected.key, label: selected.label, supplierProductCode: selected.supplierProductCode,
+            probability: Math.round(selected.probability / totalW * 10000) / 100,
+          };
+        });
         await campaign.save({ session });
         [checkout] = await FreeFireBoxCheckout.create([{
           tokenHash, boxType, orderNumber: `${boxType === "vip" ? "VIPBOX" : "FFBOX"}-${crypto.randomUUID()}`, campaignId: campaign.campaignId,
-          playerId, playerName: verification.playerName, amount: config.price, currency: "USD",
-          reward: { key: selected.key, label: selected.label, supplierProductCode: selected.supplierProductCode, probability },
+          playerId, playerName: verification.playerName, amount: Math.round(config.price * 100) * quantity / 100, currency: "USD",
+          reward, extraRewards,
           rewards: eligible.map((item) => ({ key: item.key, label: item.label, image: item.image || packages.find((pkg) => pkg.supplierProductCode === item.supplierProductCode)?.customImage || null, probability: Math.round(item.probability / eligible.reduce((sum, reward) => sum + reward.probability, 0) * 10000) / 100, available: true, inventoryRemaining: null })),
           reserved: true, expiresAt: new Date(Date.now() + RESERVATION_MS), paymentStatus: "PENDING",
         }], { session });
@@ -148,6 +159,7 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
   if (!checkout) throw new FreeFireBoxError("Unable to create checkout.", 503);
   if (checkout.playerId !== playerId) throw new FreeFireBoxError("This checkout belongs to another Player ID.", 409);
   if ((checkout.boxType || "standard") !== boxType) throw new FreeFireBoxError("This checkout belongs to another box type.", 409);
+  if (quantity !== 1 + checkout.extraRewards.length) throw new FreeFireBoxError("Checkout quantity cannot change.", 409);
   if (checkout.paymentStatus === "PENDING" && !checkout.qr) {
     if (!checkout.reserved || checkout.expiresAt.getTime() <= Date.now()) throw new FreeFireBoxError("This checkout has expired. Start a new purchase.", 409);
     // The persisted order reference is also the provider's idempotency key.
@@ -230,11 +242,15 @@ export async function reconcileFreeFireBoxCheckout(initial: IFreeFireBoxCheckout
       newlyPaid = true;
       if (!checkout.reserved) {
         const campaign = await FreeFireDrawCampaign.findOne({ key: FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].campaignKey, campaignId: checkout.campaignId }).session(session);
-        const reward = campaign?.rewards.find((item) => item.key === checkout.reward.key && item.supplierProductCode === checkout.reward.supplierProductCode);
         const packages = await getFreeFirePackages(session);
-        if (campaign && reward && availableInventory(reward) && campaign.entriesIssued < campaign.maxEntries && usablePackage(packages.find((pkg) => pkg.supplierProductCode === reward.supplierProductCode))) {
+        const items = [checkout.reward, ...checkout.extraRewards];
+        if (campaign && campaign.entriesIssued + items.length <= campaign.maxEntries && items.every(item => {
+          const reward = campaign.rewards.find(candidate => candidate.key === item.key && candidate.supplierProductCode === item.supplierProductCode);
+          if (!reward || !availableInventory(reward) || !usablePackage(packages.find(pkg => pkg.supplierProductCode === item.supplierProductCode))) return false;
           reward.awardedCount += 1;
           campaign.entriesIssued += 1;
+          return true;
+        })) {
           await campaign.save({ session });
           checkout.reserved = true;
         }
@@ -247,7 +263,11 @@ export async function reconcileFreeFireBoxCheckout(initial: IFreeFireBoxCheckout
   } finally { await session.endSession(); }
   const saved = (await FreeFireBoxCheckout.findById(checkout._id)) || checkout;
   if (newlyPaid && saved.paymentStatus === "PAID") {
-    const profit = await calculateBoxProfit(saved.amount, saved.reward.supplierProductCode);
+    const items = [saved.reward, ...saved.extraRewards];
+    const profits = await Promise.all(items.map(item => calculateBoxProfit(saved.amount / items.length, item.supplierProductCode)));
+    const profit = profits.every(value => value !== undefined)
+      ? Math.round(profits.reduce<number>((sum, value) => sum + (value ?? 0), 0) * 100) / 100
+      : undefined;
     await sendTelegramNotification({
       kind: "PAYMENT",
       status: "SUCCESS",
@@ -255,7 +275,7 @@ export async function reconcileFreeFireBoxCheckout(initial: IFreeFireBoxCheckout
         orderNumber: saved.orderNumber,
         customerName: saved.playerName,
         gameName: FREE_FIRE_BOX_CONFIG[saved.boxType || "standard"].name,
-        packageName: saved.reward.label,
+        packageName: items.map(item => item.label).join(", "),
         playerId: saved.playerId,
         amount: saved.amount,
         currency: saved.currency,
@@ -283,7 +303,7 @@ export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
     const refreshed = await refreshFreeFireDrawDelivery(entry);
     entry = refreshed;
     if (refreshed.deliveryStatus !== prevStatus && ["delivered", "failed", "manual_review"].includes(refreshed.deliveryStatus)) {
-      const profit = await calculateBoxProfit(checkout.amount, refreshed.supplierProductCode);
+      const profit = await calculateBoxProfit(checkout.amount / (1 + checkout.extraRewards.length), refreshed.supplierProductCode);
       await sendTelegramNotification({
         kind: "ORDER",
         status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
@@ -293,7 +313,7 @@ export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
           gameName: FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].name,
           packageName: refreshed.rewardLabel,
           playerId: checkout.playerId,
-          amount: checkout.amount,
+          amount: checkout.amount / (1 + checkout.extraRewards.length),
           currency: checkout.currency,
           profit,
           paymentMethod: "aba_payway_v2",
@@ -307,6 +327,13 @@ export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
       }).catch(() => {});
     }
   }
+  const entries = entry ? [serializeBoxEntry(entry)] : [];
+  if (entry && checkout.extraRewards.length) {
+    const others = await FreeFireDrawEntry.find({ providerReference: { $in: checkout.extraRewards.map((_, i) => boxReference(checkout.orderNumber, i + 1)) } }).sort({ providerReference: 1 });
+    for (const other of others) {
+      entries.push(serializeBoxEntry(other.deliveryStatus === "processing" ? await refreshFreeFireDrawDelivery(other) : other));
+    }
+  }
   return {
     success: true, boxType: checkout.boxType || "standard", price: checkout.amount, orderNumber: checkout.orderNumber, playerId: checkout.playerId, playerName: checkout.playerName,
     paymentStatus: checkout.paymentStatus, isPaid: checkout.paymentStatus === "PAID",
@@ -317,7 +344,7 @@ export async function boxCheckoutResponse(checkout: IFreeFireBoxCheckout) {
       packageName: FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].name, gameName: "Free Fire", paymentStatus: checkout.paymentStatus,
       expireInSec: Math.max(1, Math.floor((Math.min(checkout.expiresAt.getTime(), new Date(checkout.createdAt).getTime() + checkout.qr.expireInSec * 1000) - Date.now()) / 1000)),
     } : null,
-    entry: entry ? serializeBoxEntry(entry) : null,
+    entry: entries[0] ?? null, entries, quantity: 1 + checkout.extraRewards.length,
   };
 }
 
@@ -330,28 +357,40 @@ export async function redeemFreeFireBox(token: string) {
   if (checkout.paymentStatus !== "PAID" || !checkout.reserved || !checkout.paidAt) throw new FreeFireBoxError("Payment must be confirmed before opening this box.", 402);
   // A separate per-purchase campaign identity preserves the existing free-draw
   // unique index while allowing multiple independent paid boxes for one player.
-  const campaignId = `paid:${checkout.orderNumber}`;
+  const items = [checkout.reward, ...checkout.extraRewards];
+  const entries = await Promise.all(items.map((reward, index) =>
+    deliverBox(checkout, reward, boxReference(checkout.orderNumber, index), checkout.amount / items.length)
+  ));
+  await FreeFireBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: entries[0].id } });
+  return entries;
+}
+
+function boxReference(orderNumber: string, index: number) {
+  return index ? `${orderNumber}-${index + 1}` : orderNumber;
+}
+
+async function deliverBox(checkout: IFreeFireBoxCheckout, reward: IFreeFireBoxCheckout["reward"], reference: string, unitPrice: number) {
+  const campaignId = `paid:${reference}`;
   const entry = await FreeFireDrawEntry.findOneAndUpdate({ campaignId, playerId: checkout.playerId }, { $setOnInsert: {
     campaignId, playerId: checkout.playerId, playerName: checkout.playerName,
-    rewardKey: checkout.reward.key, rewardLabel: checkout.reward.label,
-    supplierProductCode: checkout.reward.supplierProductCode, probability: checkout.reward.probability,
-    deliveryStatus: "selected", providerReference: checkout.orderNumber,
+    rewardKey: reward.key, rewardLabel: reward.label,
+    supplierProductCode: reward.supplierProductCode, probability: reward.probability,
+    deliveryStatus: "selected", providerReference: reference,
   } }, { returnDocument: "after", upsert: true });
-  await FreeFireBoxCheckout.updateOne({ _id: checkout._id }, { $set: { entryId: String(entry._id) } });
   const wasSelected = entry.deliveryStatus === "selected";
-  const profit = await calculateBoxProfit(checkout.amount, entry.supplierProductCode);
+  const profit = await calculateBoxProfit(unitPrice, entry.supplierProductCode);
   const gameName = FREE_FIRE_BOX_CONFIG[checkout.boxType || "standard"].name;
   if (wasSelected) {
     await sendTelegramNotification({
       kind: "ORDER",
       status: "PENDING",
       payload: {
-        orderNumber: checkout.orderNumber,
+        orderNumber: reference,
         customerName: checkout.playerName,
         gameName,
         packageName: entry.rewardLabel,
         playerId: checkout.playerId,
-        amount: checkout.amount,
+        amount: unitPrice,
         currency: checkout.currency,
         profit,
         paymentMethod: "aba_payway_v2",
@@ -370,12 +409,12 @@ export async function redeemFreeFireBox(token: string) {
       kind: "ORDER",
       status: finalEntry.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
       payload: {
-        orderNumber: checkout.orderNumber,
+        orderNumber: reference,
         customerName: checkout.playerName,
         gameName,
         packageName: finalEntry.rewardLabel,
         playerId: checkout.playerId,
-        amount: checkout.amount,
+        amount: unitPrice,
         currency: checkout.currency,
         profit,
         paymentMethod: "aba_payway_v2",
@@ -404,12 +443,12 @@ export async function redeemFreeFireBox(token: string) {
             kind: "ORDER",
             status: refreshed.deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
             payload: {
-              orderNumber: checkout.orderNumber,
+              orderNumber: reference,
               customerName: checkout.playerName,
               gameName,
               packageName: refreshed.rewardLabel,
               playerId: checkout.playerId,
-              amount: checkout.amount,
+              amount: unitPrice,
               currency: checkout.currency,
               profit,
               paymentMethod: "aba_payway_v2",

@@ -1,6 +1,6 @@
 export type RobuxBoxType = "standard" | "vip";
 export type RobuxRewardKey =
-  | "robux-25"
+  | "robux-50"
   | "robux-100"
   | "robux-500"
   | "robux-1000"
@@ -9,11 +9,11 @@ export type RobuxRewardKey =
 
 export const ROBUX_BOX_CONFIG = {
   standard: {
-    price: 0.49,
+    price: 0.68,
     campaignKey: "robux",
     campaignId: "robux-launch",
     name: "Robux Lucky Box",
-    rewardKeys: ["robux-25", "robux-100", "robux-500", "robux-1000"] as const,
+    rewardKeys: ["robux-50", "robux-100", "robux-500", "robux-1000"] as const,
   },
   vip: {
     price: 1.99,
@@ -25,7 +25,7 @@ export const ROBUX_BOX_CONFIG = {
 } as const;
 
 export const ROBUX_REWARD_SKUS: Record<RobuxRewardKey, string> = {
-  "robux-25": "roblox_send_25",
+  "robux-50": "roblox_send_50",
   "robux-100": "roblox_send_100",
   "robux-500": "roblox_send_500",
   "robux-1000": "roblox_send_1000",
@@ -34,7 +34,7 @@ export const ROBUX_REWARD_SKUS: Record<RobuxRewardKey, string> = {
 };
 
 export const ROBUX_BOX_REWARD_LABELS: Record<RobuxRewardKey, string> = {
-  "robux-25": "25 Robux",
+  "robux-50": "50 Robux",
   "robux-100": "100 Robux",
   "robux-500": "500 Robux",
   "robux-1000": "1,000 Robux",

@@ -37,6 +37,10 @@ export async function POST(req: NextRequest) {
   if (!isRobuxBoxType(boxType)) {
     return NextResponse.json({ success: false, error: "Invalid box type." }, { status: 400 });
   }
+  const quantity = body?.quantity === undefined ? 1 : body.quantity;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > (boxType === "vip" ? 1 : 5)) {
+    return NextResponse.json({ success: false, error: "Invalid box quantity." }, { status: 400 });
+  }
   if (!playerId || !token) {
     return NextResponse.json(
       { success: false, error: "A valid Roblox Username and checkout token are required." },
@@ -44,7 +48,7 @@ export async function POST(req: NextRequest) {
     );
   }
   try {
-    const { checkout, created } = await createRobuxBox(playerId, token, boxType);
+    const { checkout, created } = await createRobuxBox(playerId, token, boxType, quantity);
     return NextResponse.json(await robuxBoxCheckoutResponse(checkout), {
       status: created ? 201 : 200,
       headers: { "Cache-Control": "no-store" },

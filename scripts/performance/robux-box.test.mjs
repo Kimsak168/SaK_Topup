@@ -52,7 +52,7 @@ before(async () => {
   await Promise.all([Campaign.init(), Checkout.init(), Entry.init(), Payment.init(), Package.init()]);
 
   const skus = [
-    ["roblox_send_25", "25 Robux", 0.31, 0.49],
+    ["roblox_send_50", "50 Robux", 0.62, 0.69],
     ["roblox_send_100", "100 Robux", 1.24, 1.59],
     ["roblox_send_500", "500 Robux", 6.2, 7.49],
     ["roblox_send_1000", "1000 Robux", 12.4, 14.99],
@@ -106,16 +106,16 @@ async function call(route, body) {
   return { status: response.status, data: await response.json() };
 }
 
-test("Robux Normal ($0.49) and VIP ($1.99) default public states expose all 4 rewards", async () => {
+test("Robux Normal ($0.68) and VIP ($1.99) default public states expose all 4 rewards", async () => {
   const stdRes = await routes.availability(new Request("http://localhost/api/robux-draw/checkout?boxType=standard"));
   const std = await stdRes.json();
   assert.equal(stdRes.status, 200);
   assert.equal(std.isOpen, true);
-  assert.equal(std.price, 0.49);
+  assert.equal(std.price, 0.68);
   assert.deepEqual(
     std.rewards.map((r) => [r.key, r.probability]),
     [
-      ["robux-25", 100],
+      ["robux-50", 100],
       ["robux-100", 0],
       ["robux-500", 0],
       ["robux-1000", 0],
@@ -138,17 +138,17 @@ test("Robux Normal ($0.49) and VIP ($1.99) default public states expose all 4 re
   );
 });
 
-test("Normal ($0.49) & VIP ($1.99) checkout verifies Roblox Username, enforces payment, and delivers via robux_send", async () => {
+test("Normal ($0.68) & VIP ($1.99) checkout verifies Roblox Username, enforces payment, and delivers via robux_send", async () => {
   // Invalid Roblox username rejected
   assert.equal((await call("create", { playerId: "ab", checkoutToken: token(), boxType: "standard" })).status, 400);
   assert.equal((await call("create", { playerId: "bad user!", checkoutToken: token(), boxType: "standard" })).status, 400);
 
-  // Normal box ($0.49)
+  // Normal box ($0.68)
   const stdToken = token();
   const createdStd = await call("create", { playerId: "Saksuuu_KH", checkoutToken: stdToken, boxType: "standard" });
   assert.equal(createdStd.status, 201);
-  assert.equal(createdStd.data.price, 0.49);
-  assert.equal(createdStd.data.payment.amount, 0.49);
+  assert.equal(createdStd.data.price, 0.68);
+  assert.equal(createdStd.data.payment.amount, 0.68);
   assert.equal(createdStd.data.entry, null);
   assert.equal((await call("draw", { checkoutToken: stdToken })).status, 402);
 
@@ -167,7 +167,7 @@ test("Normal ($0.49) & VIP ($1.99) checkout verifies Roblox Username, enforces p
 
   const drawnStd = await call("draw", { checkoutToken: stdToken });
   assert.equal(drawnStd.status, 200);
-  assert.equal(drawnStd.data.entry.rewardKey, "robux-25");
+  assert.equal(drawnStd.data.entry.rewardKey, "robux-50");
   assert.equal(drawnStd.data.entry.deliveryStatus, "delivered");
 
   // Re-calling draw returns same entry idempotently
@@ -191,7 +191,7 @@ test("Normal ($0.49) & VIP ($1.99) checkout verifies Roblox Username, enforces p
 
   const providerState = await (await fetch(`${base}/test/state`)).json();
   assert.equal(providerState.deliveries.length, 2);
-  assert.equal(providerState.deliveries[0].product_code, "roblox_send_25");
+  assert.equal(providerState.deliveries[0].product_code, "roblox_send_50");
   assert.equal(providerState.deliveries[0].game_user_id, "Saksuuu_KH");
   assert.equal(providerState.deliveries[1].product_code, "roblox_send_100");
   assert.equal(providerState.deliveries[1].game_user_id, "Roblox_VIP99");
@@ -226,4 +226,27 @@ test("Admin API can customize Normal and VIP Robux reward odds", async () => {
     vip.rewards.map((r) => r.probability),
     [85, 14, 0.9, 0.1]
   );
+});
+
+test("five standard boxes share one payment and retain five distinct entries on retry", async () => {
+  const checkoutToken = token();
+  const body = { playerId: "Saksuuu_KH", checkoutToken, quantity: 5 };
+  for (const quantity of [0, 1.5, 6, "5"]) {
+    assert.equal((await call("create", { ...body, quantity })).status, 400);
+  }
+  assert.equal((await call("create", { ...body, boxType: "vip" })).status, 400);
+  const created = await call("create", body);
+  assert.equal(created.status, 201, JSON.stringify(created));
+  assert.equal(created.data.payment.amount, 3.4);
+  assert.equal((await call("create", { ...body, quantity: 1 })).status, 409);
+  assert.equal((await call("draw", { checkoutToken })).status, 402);
+  const { transactionId } = await service.findRobuxBox(checkoutToken);
+  await fetch(`${base}/test/payment`, { method: "POST", body: JSON.stringify({ transactionId, state: "PAID" }) });
+  const drawn = await call("draw", { checkoutToken });
+  assert.equal(drawn.status, 200, JSON.stringify(drawn));
+  const ids = drawn.data.entries.map(entry => entry.id);
+  assert.equal(new Set(ids).size, 5);
+  for (const route of ["draw", "check"]) {
+    assert.deepEqual((await call(route, { checkoutToken })).data.entries.map(entry => entry.id), ids);
+  }
 });

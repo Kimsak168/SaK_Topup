@@ -7,7 +7,7 @@ queryParams:
   - key: boxType
     value: vip
     disabled: false
-    description: Standard costs 0.69 USD; VIP costs 1.99 USD and has a separate campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1 rewards.
+    description: Standard costs 0.68 USD; VIP costs 1.99 USD and has a separate campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1 rewards.
 settings: {}
 examples: ./.resources/Check paid Lucky Box availability independently of the free prom.resources/examples
 order: 1000

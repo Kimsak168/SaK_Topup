@@ -11,6 +11,7 @@ export interface IRobuxBoxCheckout extends Document {
   amount: number;
   currency: string;
   reward: { key: string; label: string; supplierProductCode: string; probability: number };
+  extraRewards: IRobuxBoxCheckout["reward"][];
   rewards: { key: string; label: string; image: string | null; probability: number; available: boolean; inventoryRemaining: number | null }[];
   reserved: boolean;
   expiresAt: Date;
@@ -39,6 +40,12 @@ const schema = new Schema<IRobuxBoxCheckout>({
     supplierProductCode: { type: String, required: true },
     probability: { type: Number, required: true },
   },
+  extraRewards: [new Schema({
+    key: { type: String, required: true },
+    label: { type: String, required: true },
+    supplierProductCode: { type: String, required: true },
+    probability: { type: Number, required: true },
+  }, { _id: false })],
   reserved: { type: Boolean, required: true },
   rewards: {
     type: [new Schema({

@@ -158,7 +158,7 @@ function RobuxDrawManagerContent({
             <Sparkles size={22} /> Robux Lucky Boxes
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            Configure Normal ($0.49) and VIP ($1.99) Robux Lucky Box probabilities and inventory limits (via VngZz2 robux_send).
+            Configure Normal ($0.68) and VIP ($1.99) Robux Lucky Box probabilities and inventory limits (via VngZz2 robux_send).
           </p>
           <label className="mt-4 flex items-center gap-3 text-sm text-slate-300">
             Box
@@ -168,7 +168,7 @@ function RobuxDrawManagerContent({
               onChange={(event) => onBoxTypeChange(event.target.value as RobuxBoxType)}
               className="h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-white"
             >
-              <option value="standard">Normal · $0.49 (25 – 1,000 Robux)</option>
+              <option value="standard">Normal · $0.68 (50 – 1,000 Robux)</option>
               <option value="vip">VIP · $1.99 (100 – 10,000 Robux)</option>
             </select>
           </label>

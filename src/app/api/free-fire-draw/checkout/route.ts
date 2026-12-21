@@ -22,9 +22,13 @@ export async function POST(req: NextRequest) {
   const token = normalizeCheckoutToken(body?.checkoutToken);
   const boxType = body?.boxType ?? "standard";
   if (!isFreeFireBoxType(boxType)) return NextResponse.json({ success: false, error: "Invalid box type." }, { status: 400 });
+  const quantity = body?.quantity === undefined ? 1 : body.quantity;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > (boxType === "vip" ? 1 : 5)) {
+    return NextResponse.json({ success: false, error: "Invalid box quantity." }, { status: 400 });
+  }
   if (!playerId || !token) return NextResponse.json({ success: false, error: "A valid Player ID and checkout token are required." }, { status: 400 });
   try {
-    const { checkout, created } = await createFreeFireBox(playerId, token, boxType);
+    const { checkout, created } = await createFreeFireBox(playerId, token, boxType, quantity);
     return NextResponse.json(await boxCheckoutResponse(checkout), { status: created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ success: false, error: error instanceof FreeFireBoxError ? error.message : "Checkout is temporarily unavailable. Retry this purchase to resume safely." }, { status: error instanceof FreeFireBoxError ? error.status : 503 });

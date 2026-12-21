@@ -11,8 +11,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: "A valid checkout token is required." }, { status: 400 });
   }
   try {
+    const entries = await redeemRobuxBox(token);
     return NextResponse.json(
-      { success: true, entry: await redeemRobuxBox(token) },
+      { success: true, entry: entries[0], entries },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {

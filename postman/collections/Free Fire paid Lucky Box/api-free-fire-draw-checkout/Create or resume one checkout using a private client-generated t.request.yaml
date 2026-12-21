@@ -20,6 +20,6 @@ scripts:
     code: |-
       pm.test('Checkout created', () => pm.response.to.have.status(201));
       const data = pm.response.json();
-      pm.test('Server price is USD 0.69', () => { pm.expect(data.payment.amount).to.eql(0.69); pm.expect(data.payment.currency).to.eql('USD'); });
+      pm.test('Server price is USD 0.68', () => { pm.expect(data.payment.amount).to.eql(0.68); pm.expect(data.payment.currency).to.eql('USD'); });
       pm.test('Reward remains private', () => { pm.expect(data.entry).to.eql(null); pm.expect(data.reward).to.eql(undefined); });
     language: text/javascript

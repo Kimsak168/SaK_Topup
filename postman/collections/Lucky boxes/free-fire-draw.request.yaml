@@ -1,0 +1,18 @@
+$kind: http-request
+name: Reject six free-fire-draw boxes
+method: POST
+url: http://127.0.0.1:3498/api/free-fire-draw/checkout
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |
+    {"playerId":"12345678","checkoutToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","quantity":6}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Reject invalid quantity", () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().error).to.include("quantity");
+      });

@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
         { returnDocument: "after" },
       );
       if (updatedDraw) {
-        const boxAmount = drawEntry.providerReference.startsWith("VIPBOX-") ? 2 : 0.69;
+        const boxAmount = drawEntry.providerReference.startsWith("VIPBOX-") ? 2 : 0.68;
         const pkg = await GamePackage.findOne({ supplierProductCode: drawEntry.supplierProductCode }).select("buyingPrice").lean().catch(() => null);
         const profit = typeof pkg?.buyingPrice === "number" && Number.isFinite(pkg.buyingPrice)
           ? Math.round((boxAmount - pkg.buyingPrice) * 100) / 100

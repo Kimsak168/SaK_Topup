@@ -6,7 +6,7 @@ import styles from "./HomeFeaturedPackages.module.css";
 
 const DRAW_CARDS: { category: LuckyDrawCategory; title: string; game: string; price: string | null }[] = [
   { category: "mobile-legends", title: "កាតសំណាង", game: "Mobile Legends", price: "$1.29" },
-  { category: "free-fire", title: "ប្រអប់សំណាង", game: "Free Fire", price: "$0.69" },
+  { category: "free-fire", title: "ប្រអប់សំណាង", game: "Free Fire", price: "$0.68" },
   { category: "vip", title: "ប្រអប់សំណាង VIP", game: "Free Fire VIP", price: "$1.99" },
 ];
 
