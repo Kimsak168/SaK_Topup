@@ -30,7 +30,10 @@ export function CustomerFooter() {
       <div className="storefront-container relative z-10">
         <div className="storefront-footer-bottom !mt-0 !pt-0 !border-t-0 flex flex-col items-center text-center gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:text-left sm:pr-20">
           <div className="flex flex-col items-center gap-1 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:gap-3">
-            <p>&copy; 2026 Riel Topup. All rights reserved.</p>
+            <div>
+              <p>&copy; 2026 Riel Topup. All rights reserved.</p>
+              <p>Credit from <span className="font-medium text-slate-300">@sok_koemsak</span></p>
+            </div>
             <span aria-hidden="true" className="hidden sm:inline text-slate-600">&middot;</span>
             <div className="flex items-center gap-2">
               {socialLinks.map(({ label, href, color, path }) => (

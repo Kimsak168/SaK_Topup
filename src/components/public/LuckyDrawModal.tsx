@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Gift, X } from "lucide-react";
+import { ChristmasLogo } from "./ChristmasLogo";
+import { X } from "lucide-react";
 import { FreeFireDraw } from "./FreeFireDraw";
 import styles from "./LuckyDrawModal.module.css";
 
@@ -127,7 +128,7 @@ export function LuckyDrawModal() {
         aria-labelledby="lucky-draw-modal-title"
       >
         <header className={styles.header}>
-          <span className={styles.headerIcon} aria-hidden="true"><Gift size={21} /></span>
+          <span className={styles.headerIcon} aria-hidden="true"><ChristmasLogo /></span>
           <div className={styles.headerCopy}>
             <h1 id="lucky-draw-modal-title" lang="km">{modalTitle}</h1>
           </div>

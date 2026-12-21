@@ -1,9 +1,9 @@
 .backdrop { position: fixed; z-index: 2000; inset: 0; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center; padding: 16px; background: rgb(5 13 28 / 76%); backdrop-filter: blur(8px); animation: overlayIn 180ms ease both; }
 .dialog { position: relative; isolation: isolate; box-sizing: border-box; display: flex; width: min(100%, 680px); max-width: 100%; max-height: calc(100dvh - 32px); min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid rgb(255 255 255 / 25%); border-radius: 24px; background: #fff; color: #1c293c; box-shadow: 0 32px 100px rgb(0 0 0 / 36%); animation: dialogIn 200ms ease both; font-family: var(--font-inter), var(--font-khmer), sans-serif; }
 .dialog * { box-sizing: border-box; }
-.dialog.blackGoldDialog { --box-gold: #f4d58b; --box-muted: #baa677; --box-line: #3a2e17; width: min(100%, 540px); border-color: #59451f; background: #000; color: var(--box-gold); box-shadow: 0 32px 100px rgb(0 0 0 / 60%), 0 0 28px rgb(213 170 74 / 8%); }
+.dialog.blackGoldDialog { --box-gold: #f4d58b; --box-muted: #baa677; --box-line: #3a2e17; width: min(100%, 540px); border: 2px solid transparent; background: linear-gradient(#000, #000) padding-box, linear-gradient(125deg, #ff5261, #ffda80 32%, #ffda80 68%, #32d89b) border-box; color: var(--box-gold); box-shadow: 0 32px 100px rgb(0 0 0 / 60%), 0 0 28px rgb(213 170 74 / 8%); }
 .blackGoldDialog .header { border-color: var(--box-line); }
-.blackGoldDialog .headerIcon { border-color: #5b4620; background: #151105; color: var(--box-gold); }
+.blackGoldDialog .headerIcon { border: 0; background: transparent; color: var(--box-gold); }
 .blackGoldDialog .headerCopy h1 { color: var(--box-gold); }
 .blackGoldDialog:has([data-paid-reveal="true"]) { width: min(100%, 540px); min-height: min(760px, calc(100dvh - 32px)); }
 .blackGoldDialog .close { background: #17130b; color: var(--box-gold); }

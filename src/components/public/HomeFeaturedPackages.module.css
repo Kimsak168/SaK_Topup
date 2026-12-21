@@ -1,4 +1,15 @@
-.section { width: 100%; margin: 16px auto 26px; }
+.section {
+  box-sizing: border-box;
+  width: min(100%, 720px);
+  margin: 16px 0 26px;
+  padding: 18px;
+  border: 2px solid transparent;
+  border-radius: 22px;
+  background:
+    linear-gradient(150deg, #1c1e2c, #08090f) padding-box,
+    linear-gradient(125deg, #ff5261, #ffda80 32%, #ffda80 68%, #32d89b) border-box;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(253, 224, 71, 0.12);
+}
 .heading { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: #fde047; font-family: var(--font-khmer), sans-serif; font-size: clamp(18px, 2.2vw, 25px); font-weight: 800; line-height: 1.6; }
 .heading svg { flex-shrink: 0; color: #fbbf24; }
 .grid { --card-gap: 16px; display: grid; width: min(100%, 680px); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--card-gap); margin-inline: 0; padding: 2px 0; }
@@ -55,21 +66,21 @@
   place-items: center;
   border: 1px solid rgba(251, 191, 36, 0.38);
   border-radius: 10px;
+  .gridTwo { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   background: rgba(251, 191, 36, 0.1);
   color: #fde047;
+  .gridTwo .artwork { height: 128px; }
   font: 850 15.5px/1.3 var(--font-inter), sans-serif;
   transition: background 200ms ease, border-color 200ms ease;
 }
 .card:hover .price { background: rgba(251, 191, 36, 0.18); border-color: rgba(253, 224, 71, 0.62); }
 .notice { margin: 16px 0 0; color: var(--storefront-muted, #a9b8c8); font-size: 11px; line-height: 1.5; text-align: center; }
 @media (max-width: 600px) {
-  .section { margin: 14px auto 22px; }
+  .section { margin: 14px auto 22px; padding: 12px 9px 10px; border-radius: 18px; }
   .heading { margin: 0 0 11px; gap: 8px; }
   .grid { --card-gap: 9px; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; }
-  .gridTwo { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .card { padding: 0 0 12px; border-radius: 14px; }
   .artwork { height: 112px; }
-  .gridTwo .artwork { height: 128px; }
   .cardTitle { margin: 9px 4px 0; font-size: 12px; line-height: 1.4; }
   .game { margin-top: 2px; font-size: 10px; }
   .price { min-width: 70px; min-height: 28px; margin-top: 8px; padding: 3px 10px; border-radius: 9px; font-size: 13px; }

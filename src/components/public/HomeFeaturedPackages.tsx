@@ -1,6 +1,6 @@
 "use client";
 
-import { Gift } from "lucide-react";
+import { ChristmasLogo } from "./ChristmasLogo";
 import { LuckyDrawPoster, type LuckyDrawCategory } from "./LuckyDrawPoster";
 import styles from "./HomeFeaturedPackages.module.css";
 
@@ -14,7 +14,7 @@ export function HomeFeaturedPackages() {
   return (
     <section className={styles.section} aria-labelledby="lucky-boxes-heading">
       <h3 id="lucky-boxes-heading" className={styles.heading}>
-        <Gift size={22} aria-hidden="true" />
+        <ChristmasLogo />
         <span lang="km">ជ្រើសរើសប្រអប់សំណាងរបស់អ្នក</span>
       </h3>
       <div className={styles.grid}>

@@ -133,7 +133,7 @@ const PackageCard = memo(function PackageCard({
             const levelUp = raw.replace(/Level\s*Up\s*(?:Package|Pass)?\s*[-–—:]*\s*(?:Level|Lv\.?)?\s*(\d+)/i, "Level Up $1");
             if (!isCurrency) return levelUp;
             if (gameKind === "pubg" || /uc/i.test(currencyName || "")) {
-              return !/\buc\b/i.test(levelUp) ? `${levelUp} UC` : levelUp;
+              return !/uc\b/i.test(levelUp) ? `${levelUp} UC` : levelUp;
             }
             if (gameKind === "hok" || /token/i.test(currencyName || "")) {
               return !/tokens?/i.test(levelUp) ? `${levelUp} Tokens` : levelUp;
@@ -278,19 +278,17 @@ export const PackageOptions = memo(function PackageOptions({
 
     const isSpecialPackage = (pkg: ClientPackage): boolean => {
       if (isRoblox) return false;
+      const visibleName = (pkg.name || pkg.diamondsOrPoints || "").trim();
+      // Some PUBG feeds mark even standalone UC amounts as special.
+      if (isPubg) {
+        return !/^(?:\d[\d,]*(?:\s*\+\s*\d[\d,]*)*\s*uc|uc\s*\d[\d,]*)(?:\s*\(discounted\))?$/i.test(visibleName);
+      }
       if (pkg.group === "special" || pkg.category === "special") return true;
 
-      const visibleName = (pkg.name || pkg.diamondsOrPoints || "").trim();
       const allNames = `${visibleName} ${pkg.name || ""}`;
 
       const hasSpecialKeywords = /\b(pass|pack|weekly|monthly|twilight|starlight|member|subscription|bundle|membership|vip|prime|deal|emblem|materials?|first purchase|card|bag|rebate|coins?|box|lucky|shadow|zilong|skin|access|level\s*up|bonuses)\b/i.test(allNames);
       if (hasSpecialKeywords) return true;
-
-      if (isPubg) {
-        // Pure UC packages match "60 UC", "325 UC", "1800 UC (discounted)", etc.
-        const isUc = /\b\d+.*uc\b/i.test(visibleName);
-        return !isUc;
-      }
 
       if (isHok) {
         // Pure Token packages match "16 Tokens", "80 Tokens", etc.

@@ -114,9 +114,13 @@ function KhqrPaymentDialog({
   const autoLaunchedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (data.isLoading || paymentEnded) return;
-    const deepLink = data.deepLink?.trim();
-    if (!deepLink || !deepLink.startsWith("abamobilebank://")) return;
+    if (data.isLoading || paymentEnded || paymentStatus !== "PENDING") return;
+    let deepLink = data.deepLink?.trim();
+    if (!deepLink?.startsWith("abamobilebank://")) {
+      if (!data.qrString?.startsWith("000201")) return;
+      const query = new URLSearchParams({ type: "payway", qrcode: data.qrString });
+      deepLink = `abamobilebank://ababank.com?${query}`;
+    }
     if (autoLaunchedRef.current === data.transactionId) return;
     const isMobile =
       typeof navigator !== "undefined" &&
@@ -124,7 +128,7 @@ function KhqrPaymentDialog({
     if (!isMobile) return;
     autoLaunchedRef.current = data.transactionId;
     window.location.href = deepLink;
-  }, [data.deepLink, data.isLoading, data.transactionId, paymentEnded]);
+  }, [data.deepLink, data.qrString, data.isLoading, data.transactionId, paymentEnded, paymentStatus]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
