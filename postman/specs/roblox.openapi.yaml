@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Roblox username verification
+  version: 1.0.0
+servers:
+  - url: http://localhost:3127
+paths:
+  /api/player/verify:
+    post:
+      operationId: verifyRoblox
+      summary: Check an exact Roblox username for top-up or Lucky Draw
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, userId]
+              properties:
+                code: { type: string, enum: [roblox, robux, robux_send, robux-send] }
+                supplier: { type: string }
+                userId: { type: string, example: Roblox }
+      responses:
+        '200':
+          description: Account found with canonical username
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, isValid, playerName]
+                properties:
+                  success: { type: boolean }
+                  isValid: { type: boolean }
+                  playerName: { type: string }
+        '400':
+          description: Invalid or unknown username with success false and message
+        '503':
+          description: Roblox lookup unavailable with success false and message

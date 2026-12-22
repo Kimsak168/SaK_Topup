@@ -350,7 +350,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
               : { playerId: cleanId }
         ),
       });
-      if (!response.ok || !data.success) throw new Error(data.error || "Unable to verify this account.");
+      if (!response.ok || !data.success) throw new Error(data.error || data.message || "Unable to verify this account.");
       const verifiedName = data.playerName || "Verified Player";
       verifyCacheRef.current.set(cacheKey, { name: verifiedName, expiresAt: Date.now() + 2 * 60_000 });
       setPlayerId(cleanId);
@@ -688,13 +688,13 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
                 inputMode={isRobux ? "text" : "numeric"}
                 autoComplete="off"
                 spellCheck={false}
-                maxLength={20}
+                maxLength={isRobux ? undefined : 20}
                 value={playerId}
                 disabled={verifying || entering || checkoutBusy || Boolean(entry) || Boolean(checkoutToken)}
                 onChange={(event) => {
                   setPlayerId(
                     isRobux
-                      ? event.target.value.replace(/[^A-Za-z0-9_]/g, "").slice(0, 20)
+                      ? event.target.value
                       : event.target.value.replace(/\D/g, "").slice(0, 20)
                   );
                   setVerifiedPlayer(null);

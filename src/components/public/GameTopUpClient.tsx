@@ -107,10 +107,11 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
     game.code === "robux_send" ||
     game.code === "robux-send";
 
+  const isRobloxUsername = isTelegramGame || isRobuxSend || game.code === "robux";
   const isAccountReady = Boolean(userId.trim()) &&
     (!game.requiresServer || Boolean(serverId.trim())) &&
     !verifying &&
-    (isTelegramGame || verifyStatusType === "success" || verifyStatusType === "unsupported" || verifyStatusType === "unavailable");
+    (verifyStatusType === "success" || (!isRobloxUsername && (verifyStatusType === "unsupported" || verifyStatusType === "unavailable")));
   const selectedTotal = selectedPackage?.sellingPrice ?? null;
   const selectedSubtotal = selectedPackage && selectedPackage.originalPrice !== null && selectedPackage.originalPrice > (selectedTotal ?? 0)
     ? selectedPackage.originalPrice
@@ -198,7 +199,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           supplier: game.supplier,
-          code: game.code,
+          code: isRobuxSend ? "robux_send" : isTelegramGame ? "roblox" : game.code,
           slug: game.slug,
           packageId: selectedPackage?.supplierProductCode || undefined,
           userId: cleanUserId,
@@ -213,6 +214,11 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
         setVerifiedName(data.playerName || "Verified Player");
         setVerifyStatusType("success");
         toast.success("Player verified", { id: "player-verification", description: data.playerName || "Verified Player" });
+      } else if (isRobloxUsername) {
+        const message = data.message || "Could not verify this Roblox username. Please try again.";
+        setVerifyError(message);
+        setVerifyStatusType("invalid");
+        toast.error(message, { id: "player-verification" });
       } else if (data.isInvalidId) {
         const isLikes = game.slug === "free-fire-likes" || game.slug === "freefire-likes";
         const regionHint = "Check your Free Fire ID. Verification supports Cambodia, Singapore and Malaysia.";
@@ -237,8 +243,8 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       }
     } catch {
       if (verificationRequestRef.current !== requestId) return;
-      setVerifyError("Network error checking player ID. You can still proceed if your ID is correct.");
-      setVerifyStatusType("unavailable");
+      setVerifyError(isRobloxUsername ? "Could not reach Roblox. Please try again." : "Network error checking player ID. You can still proceed if your ID is correct.");
+      setVerifyStatusType(isRobloxUsername ? "invalid" : "unavailable");
       toast.warning("Verification temporarily unavailable", { id: "player-verification", description: "Check your connection and try again." });
     } finally {
       if (verificationRequestRef.current === requestId) setVerifying(false);
@@ -534,7 +540,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               <aside
                 role="note"
                 lang="km"
-                className="flex items-start gap-2.5 rounded-xl border border-[rgba(253,224,71,0.45)] bg-[rgba(251,191,36,0.12)] px-3.5 py-2.5 text-xs sm:text-sm font-medium leading-relaxed text-[#fef08a]"
+                className="flex items-start gap-2.5 rounded-xl border border-[rgba(244,114,182,0.45)] bg-[rgba(251,191,36,0.12)] px-3.5 py-2.5 text-xs sm:text-sm font-medium leading-relaxed text-[#fbcfe8]"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#fde047]" aria-hidden="true" />
                 <span>
@@ -574,7 +580,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                   <p id="player-id-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
                     {fieldErrors.userId}
                   </p>
-                ) : isTelegramGame ? (
+                ) : isTelegramGame && !verifyError && !verifiedName ? (
                   <p className="mt-1.5 text-xs sm:text-[13px] font-medium text-rose-500 flex items-center gap-1">
                     <span className="text-amber-500">⚠️</span>
                     <span>ត្រូវបញ្ចូល Roblox Username ឱ្យបានត្រឹមត្រូវ</span>
@@ -638,7 +644,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                 ) : (
                   <>
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>{isTelegramGame ? "Confirm Username" : "Verify Player"}</span>
+                    <span>{isRobloxUsername ? "Verify Username" : "Verify Player"}</span>
                   </>
                 )}
               </button>
@@ -824,7 +830,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               {isComingSoon
                 ? "Coming Soon — Not available for purchase yet."
                 : !isAccountReady
-                ? (isTelegramGame ? "Enter your username to continue." : "Verify your account to continue.")
+                ? (isTelegramGame ? "Verify your username to continue." : "Verify your account to continue.")
                 : !selectedPackage
                 ? "Choose your package to continue."
                 : isTelegramGame
@@ -899,11 +905,11 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       {/* Checkout Confirmation Modal / Alert */}
       {!isTelegramGame && checkoutComplete && activeOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-[#0e121b] border border-[rgba(253,224,71,0.34)] p-5 sm:p-7 space-y-5 text-center animate-in zoom-in-95 shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
+          <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-[#0e121b] border border-[rgba(244,114,182,0.34)] p-5 sm:p-7 space-y-5 text-center animate-in zoom-in-95 shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
             {/* Branded Website Logo Header */}
             <div className="flex items-center justify-between gap-3 pb-4 border-b border-dashed border-white/15">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="relative size-12 shrink-0 overflow-hidden rounded-2xl border border-[rgba(253,224,71,0.48)] bg-[#090b10] p-1 shadow-[0_0_20px_rgba(253,224,71,0.16)]">
+                <div className="relative size-12 shrink-0 overflow-hidden rounded-2xl border border-[rgba(244,114,182,0.48)] bg-[#090b10] p-1 shadow-[0_0_20px_rgba(244,114,182,0.16)]">
                   <Image
                     src="/images/riel-emblem-logo.webp"
                     alt="Riel Topup"
@@ -914,7 +920,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                   />
                 </div>
                 <div className="text-left min-w-0">
-                  <span className="block text-base font-black text-[#fde047] tracking-tight">
+                  <span className="block text-base font-black text-[#f472b6] tracking-tight">
                     Riel Topup
                   </span>
                   <span className="block text-[10px] font-semibold text-slate-400 tracking-wider uppercase">
@@ -922,7 +928,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                   </span>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full border border-[rgba(253,224,71,0.28)] bg-[rgba(253,224,71,0.08)] px-2.5 py-1 text-[10px] font-bold text-[#fde047]">
+              <span className="shrink-0 rounded-full border border-[rgba(244,114,182,0.28)] bg-[rgba(244,114,182,0.08)] px-2.5 py-1 text-[10px] font-bold text-[#f472b6]">
                 rieltopup.store
               </span>
             </div>
@@ -938,7 +944,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               <h3 className="text-xl font-black text-white">Top-Up Dispatched!</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Your payment for{" "}
-                <strong className="text-[#fde047]">{activeOrder.packageName}</strong> has been confirmed and queued for direct delivery.
+                <strong className="text-[#f472b6]">{activeOrder.packageName}</strong> has been confirmed and queued for direct delivery.
               </p>
             </div>
 
@@ -960,11 +966,11 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               <div className="flex justify-between items-center">
                 <span className="text-slate-400 font-sans">Order Number:</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[#fde047] font-bold">{activeOrder.orderNumber}</span>
+                  <span className="text-[#f472b6] font-bold">{activeOrder.orderNumber}</span>
                   <button
                     type="button"
                     onClick={handleCopyOrderNumber}
-                    className="p-1 text-slate-400 hover:text-[#fde047] transition-colors cursor-pointer"
+                    className="p-1 text-slate-400 hover:text-[#f472b6] transition-colors cursor-pointer"
                     aria-label="Copy order number"
                   >
                     {copiedOrderNo ? (
@@ -1007,7 +1013,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
 
               <div className="flex justify-between pt-2 border-t border-dashed border-white/10">
                 <span className="text-slate-400 font-sans">Amount Paid:</span>
-                <span className="text-[#fde047] font-extrabold text-sm">
+                <span className="text-[#f472b6] font-extrabold text-sm">
                   ${activeOrder.amount.toFixed(2)} USD
                 </span>
               </div>
@@ -1026,7 +1032,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
             <div className="flex flex-col gap-2.5 pt-1">
               <Link
                 href={`/orders?orderNumber=${encodeURIComponent(activeOrder.orderNumber)}`}
-                className="w-full rounded-xl bg-gradient-to-r from-[#fde047] to-[#f59e0b] hover:brightness-105 py-3 text-xs font-extrabold text-[#0b0d12] transition-all shadow-xs flex items-center justify-center gap-1.5"
+                className="w-full rounded-xl bg-gradient-to-r from-[#f472b6] to-[#ec4899] hover:brightness-105 py-3 text-xs font-extrabold text-[#0b0d12] transition-all shadow-xs flex items-center justify-center gap-1.5"
               >
                 <span>Track Live Order Status</span>
                 <ArrowRight className="h-3.5 w-3.5" />

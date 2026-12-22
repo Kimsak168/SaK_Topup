@@ -17,7 +17,7 @@
   --muted-foreground: #94a3b8;
   --accent: #222838;
   --accent-foreground: #f472b6;
-  --storefront-text-accent: #fde047;
+  --storefront-text-accent: #f472b6;
   --border: #282e3d;
   --border-soft: #1f2430;
   --input: #2e3648;
@@ -111,7 +111,7 @@
 }
 
 :root .public-theme .storefront-footer-brand :is([class~="text-[#172033]"]) {
-  color: var(--storefront-text-accent, #fde047);
+  color: var(--storefront-text-accent, #f472b6);
 }
 
 :root .public-theme :is([class~="hover:bg-[#F0FDF4]"]:hover,
@@ -122,5 +122,5 @@
 
 :root .public-theme :is([class~="hover:text-[#16A34A]"]:hover,
   [class~="active:text-[#16A34A]"]:active) {
-  color: var(--storefront-text-accent, #fde047);
+  color: var(--storefront-text-accent, #f472b6);
 }

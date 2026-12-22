@@ -1,0 +1,28 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/player/verify"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "roblox",
+      "userId": "Roblox",
+      "supplier": "vngzz2"
+    }
+settings: {}
+examples: ./.resources/Check an exact Roblox username for top-up or Lucky Draw.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Username check", () => {
+        pm.response.to.have.status(200);
+        const data = pm.response.json();
+        pm.expect(data.success).to.equal(true);
+        pm.expect(data.playerName).to.equal("Roblox");
+      });

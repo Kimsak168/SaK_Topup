@@ -1,0 +1,28 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/player/verify"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "robux-send",
+      "userId": "bad name",
+      "supplier": "vngzz2"
+    }
+settings: {}
+
+order: 3000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Username check", () => {
+        pm.response.to.have.status(400);
+        const data = pm.response.json();
+        pm.expect(data.success).to.equal(false);
+        pm.expect(data.message).to.be.a("string");
+      });

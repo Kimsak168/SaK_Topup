@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/player/verify"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+        "code": "roblox",
+        "userId": "Roblox",
+        "supplier": "string"
+      }
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 3000

@@ -95,6 +95,43 @@ export async function POST(req: NextRequest) {
     const gameIdentifier = isFreeFireLikes ? "freefire_khsgmy" : requestedGame;
     const cleanUserId = String(userId || "").trim();
     const cleanServerId = serverId ? String(serverId).trim() : undefined;
+    if (["roblox", "robux", "robux_send", "robux-send"].includes(gameIdentifier)) {
+      if (typeof userId !== "string" || !/^[a-z0-9_]{3,20}$/i.test(cleanUserId)) {
+        return respond({ success: false, isValid: false, message: "Enter a Roblox username with 3?20 letters, numbers or underscores." }, { status: 400 });
+      }
+
+      // Account existence does not establish supplier eligibility at checkout.
+      cacheKey = buildVerifyCacheKey("roblox", "username", cleanUserId.toLowerCase());
+      const account = getCachedVerifyResult(cacheKey);
+      if (account) return respond(account);
+
+      try {
+        const users = await timed("roblox", async () => {
+          const response = await fetch("https://users.roblox.com/v1/usernames/users", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ usernames: [cleanUserId], excludeBannedUsers: true }),
+            cache: "no-store",
+            signal: signal(),
+          });
+          if (!response.ok) throw new Error("Lookup failed");
+          const { data } = await response.json();
+          if (!Array.isArray(data)) throw new Error("Invalid response");
+          return data;
+        });
+        if (!users.length) {
+          return respond({ success: false, isValid: false, message: "Roblox account not found. Enter your username, not your display name." }, { status: 400 });
+        }
+        const user = users[0];
+        if (!Number.isSafeInteger(user?.id) || user.id <= 0 || typeof user.name !== "string" || user.name.toLowerCase() !== cleanUserId.toLowerCase()) {
+          throw new Error("Unexpected account");
+        }
+        return respond({ success: true, isValid: true, playerName: user.name, message: "Roblox username confirmed" });
+      } catch {
+        return respond({ success: false, isValid: false, message: "Roblox verification is temporarily unavailable. Please try again." }, { status: 503 });
+      }
+    }
+
     cacheKey = buildVerifyCacheKey(String(supplier || ""), gameIdentifier, cleanUserId, cleanServerId);
     const cached = getCachedVerifyResult(cacheKey);
     if (cached) {
@@ -121,10 +158,9 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const inferredVngzzCode = gameIdentifier === "robux-send" ? "robux_send" : gameIdentifier;
       const [game, speculativeCheck] = await Promise.all([
         timed("metadata", () => getVerificationGame("vngzz2", gameIdentifier)),
-        timed("vngzz2", () => checkVngzzPlayer(inferredVngzzCode, cleanUserId, cleanServerId, signal())),
+        timed("vngzz2", () => checkVngzzPlayer(gameIdentifier, cleanUserId, cleanServerId, signal())),
       ]);
       if (!game || game.supplier !== "vngzz2") return respond({ success: false, message: "Game unavailable." }, { status: 404 });
       if (game.requiresServer && !cleanServerId) return respond({ success: false, message: "Please enter your Server / Zone ID." }, { status: 400 });
@@ -147,7 +183,7 @@ export async function POST(req: NextRequest) {
       }
 
       const resolvedVngzzCode = game.supplierGameCode || gameIdentifier;
-      const check = resolvedVngzzCode === inferredVngzzCode
+      const check = resolvedVngzzCode === gameIdentifier
         ? speculativeCheck
         : await timed("vngzz2_retry", () => checkVngzzPlayer(resolvedVngzzCode, cleanUserId, cleanServerId, signal()));
 
@@ -172,15 +208,6 @@ export async function POST(req: NextRequest) {
         { success: false, message: "Please enter your Player ID to verify" },
         { status: 400 }
       );
-    }
-
-    if (gameIdentifier === "roblox" || gameIdentifier === "robux") {
-      return respond({
-        success: true,
-        isValid: true,
-        playerName: cleanUserId,
-        message: "Roblox username confirmed",
-      });
     }
 
     const isFreeFire =
