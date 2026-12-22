@@ -6,7 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const simulation = process.argv[2] || "http://127.0.0.1:4919/gateway";
-assert.match(simulation, /^http:\/\/(localhost|127\.0\.0\.1):\d+\/gateway$/);
+assert.match(simulation, /^http:\/\/(localhost|127\.0\.0\.1):\d+(\/gateway)?$/);
 const base = "http://127.0.0.1:3128";
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const fixture = async path => {
@@ -16,8 +16,8 @@ const fixture = async path => {
 };
 await fixture("/test/config?mode=healthy&delay=550");
 const initialProbes = (await fixture("/test/state")).probes;
-const server = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "start", "--port", "3128"], {
-  env: { ...process.env, VNGZZ2_PRIMARY_API_KEY: "simulation-only-key", VNGZZ2_PAYMENT_BASE_URL: simulation },
+const server = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", "3128"], {
+  env: { ...process.env, KHQRPAY_API_KEY: "sk_simulation_only", KHQRPAY_BASE_URL: simulation },
   windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
 });
 let log = "";
@@ -31,14 +31,14 @@ try {
   assert.ok(log.includes("Ready"), "Production Next.js server starts");
   const request = async () => {
     const start = performance.now();
-    const response = await fetch(base + "/api/payment/vngzz2/health", { signal: AbortSignal.timeout(8000) });
+    const response = await fetch(base + "/api/payment/khqrpay/health", { signal: AbortSignal.timeout(8000) });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     const body = await response.json();
     return { ms: Math.round(performance.now() - start), body };
   };
   const concurrent = await Promise.all(Array.from({ length: 6 }, request));
-  assert.ok(concurrent.every(result => result.body.available && result.body.service === "payment-health-fixture"));
+  assert.ok(concurrent.every(result => result.body.available && result.body.service === "khqrpay-site"));
   assert.equal((await fixture("/test/state")).probes - initialProbes, 1, "Concurrent route requests share one provider probe");
   const warm = [];
   for (let run = 0; run < 3; run++) warm.push(await request());

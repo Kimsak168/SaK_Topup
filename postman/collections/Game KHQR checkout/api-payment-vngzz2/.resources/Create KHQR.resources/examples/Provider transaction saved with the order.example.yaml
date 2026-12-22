@@ -1,0 +1,45 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/payment/khqrpay/create"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "gameSlug": "fixture",
+        "supplierProductCode": "fixture",
+        "playerId": "fixture",
+        "expectedPrice": 1.25
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Server-Timing
+      value: string
+      disabled: false
+      description: Durations in milliseconds for catalog lookup including connection, provider generation and persistence
+    - key: Content-Type
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": false,
+        "orderNumber": "string",
+        "transactionId": "string",
+        "amount": 4649.362845811993,
+        "currency": "string",
+        "state": "string",
+        "expireInSec": 7367.563305888325,
+        "gateway": "aba_payway_v2",
+        "isSandbox": false,
+        "qrString": "string",
+        "qrImage": "string",
+        "qrPngUrl": "string",
+        "deepLink": "string",
+        "payUrl": "string"
+      }
+order: 1000

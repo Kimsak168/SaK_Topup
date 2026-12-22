@@ -64,6 +64,7 @@ export function CustomerFooter() {
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck aria-hidden="true" size={12} className="text-[#22C55E]" />
               <span>Secure payments</span>
+              <Image src="/payments/bakong-round.svg" alt="Bakong" width={20} height={20} unoptimized className="inline-block size-5 shrink-0" />
               <Image src="/images/aba-logo.webp" alt="ABA Pay" width={18} height={18} sizes="18px" quality={80} className="size-4.5 rounded" loading="lazy" />
               <span className="font-semibold text-white">KHQR</span>
             </span>

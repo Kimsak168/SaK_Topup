@@ -22,7 +22,7 @@ http.createServer(async (req, res) => {
   if (path === "/__state") return reply(200, { requests, activeChecks, maxActiveChecks });
   requests.push({ path, method: req.method, body });
   if (path === "/api/player/verify") return reply(200, { success: true, status: "success", playerName: "Preview Player", nickname: "Preview Player" });
-  if (path === "/api/payment/vngzz2/create") {
+  if (path === "/api/payment/khqrpay/create") {
     sequence++;
     const amount = body.expectedPrice || 0.54;
     const qrString = field("00", "01") + field("01", "12") + field("29", field("00", "preview@invalid")) + field("52", "5999") + field("53", "840") + field("54", Number(amount).toFixed(2)) + field("58", "KH") + field("59", "ASURA STORE QA") + field("60", "Phnom Penh") + field("63", "0000");
@@ -34,7 +34,7 @@ http.createServer(async (req, res) => {
       deepLink: null, payUrl: null, isSandbox: true,
     });
   }
-  if (path === "/api/payment/vngzz2/check") {
+  if (path === "/api/payment/khqrpay/check") {
     activeChecks++; maxActiveChecks = Math.max(maxActiveChecks, activeChecks);
     const current = { ...settings };
     if (current.delayMs) await new Promise(resolve => setTimeout(resolve, current.delayMs));

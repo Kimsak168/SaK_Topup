@@ -18,6 +18,18 @@
   padding-inline: 12px;
 }
 
+@media (max-width: 639px) {
+  html:has(.public-theme) {
+    scrollbar-gutter: auto;
+  }
+
+  .storefront-home {
+    box-sizing: border-box;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+}
+
 .storefront-home {
   padding-block: 12px 40px;
 }

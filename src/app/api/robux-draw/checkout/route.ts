@@ -11,7 +11,7 @@ import {
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req?: NextRequest) {
+export async function GET(req: NextRequest) {
   const boxType = req ? new URL(req.url).searchParams.get("boxType") ?? "standard" : "standard";
   if (!isRobuxBoxType(boxType)) {
     return NextResponse.json({ success: false, error: "Invalid box type." }, { status: 400 });

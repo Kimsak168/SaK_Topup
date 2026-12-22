@@ -1,3 +1,4 @@
+import type { PipelineStage } from "mongoose";
 import "server-only";
 
 import { FreeFireBoxCheckout } from "@/models/FreeFireBoxCheckout";
@@ -92,67 +93,143 @@ function buildCostLookup(
   };
 }
 
-/**
- * Loads all Free Fire, MLBB, and Robux Lucky Box checkouts normalized with
- * delivery status and cost-based profit from `GamePackage.buyingPrice`.
- */
-export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): Promise<LuckyBoxAnalyticsRow[]> {
-  const supplierFilter = options.supplier?.trim().toLowerCase() || "all";
-  const includeFf = supplierFilter === "all" || supplierFilter === "webbuilder";
-  const includeVngzz = supplierFilter === "all" || supplierFilter === "vngzz2";
+type Options = {
+  limit: number;
+  status?: string;
+  supplier?: string;
+  search?: string;
+  today: Date;
+  chartStart?: Date;
+  activeSince?: Date;
+};
 
-  const [rawFfBoxes, rawMlbbBoxes, rawRobuxBoxes] = await Promise.all([
-    includeFf ? FreeFireBoxCheckout.find({}).sort({ createdAt: -1 }).lean().catch(() => []) : Promise.resolve([]),
-    includeVngzz ? MlbbBoxCheckout.find({}).sort({ createdAt: -1 }).lean().catch(() => []) : Promise.resolve([]),
-    includeVngzz ? RobuxBoxCheckout.find({}).sort({ createdAt: -1 }).lean().catch(() => []) : Promise.resolve([]),
+interface Box {
+  _id: string;
+  entry?: LinkedEntry;
+  boxType?: "standard" | "vip";
+  paymentStatus: string;
+  paidAt?: Date;
+  createdAt: Date;
+  amount: number;
+  reward?: { label?: string; supplierProductCode?: string };
+  orderNumber: string;
+  playerId: string;
+  userId: string;
+  zoneId?: string;
+  playerName?: string;
+  transactionId?: string;
+  currency?: string;
+}
+
+interface Bucket {
+  createdAt: Date;
+  paidAt: Date;
+  amount: number;
+  code: string;
+  paymentStatus: string;
+  deliveryStatus?: string;
+  count: number;
+}
+
+type Result = { rows: Box[]; totals: { n: number }[]; buckets: Bucket[] };
+
+function pipeline(category: LuckyBoxCategory, from: string, options: Options): PipelineStage[] {
+  const { status, search, supplier, today, chartStart, activeSince } = options;
+  const config = category === "free-fire" ? FREE_FIRE_BOX_CONFIG : ROBUX_BOX_CONFIG;
+  const filters: PipelineStage.FacetPipelineStage[] = [];
+  if (supplier && supplier !== "all" && supplier !== (category === "free-fire" ? "webbuilder" : "vngzz2")) {
+    filters.push({ $match: { _id: { $exists: false } } });
+  }
+  if (status === "completed") filters.push({ $match: { "entry.deliveryStatus": "delivered" } });
+  if (status === "pending" || status === "failed") {
+    const failed = { $or: [
+      { $eq: ["$entry.deliveryStatus", "failed"] },
+      { $and: [
+        { $not: [{ $in: ["$entry.deliveryStatus", ["delivered", "processing", "selected"]] }] },
+        { $in: ["$paymentStatus", ["FAILED", "EXPIRED"]] },
+      ] },
+    ] };
+    filters.push({ $match: { $expr: status === "failed"
+      ? { $or: [failed, { $eq: ["$paymentStatus", "FAILED"] }] }
+      : { $or: [{ $eq: ["$paymentStatus", "PENDING"] }, { $and: [
+        { $not: [failed] }, { $ne: [{ $ifNull: ["$entry.deliveryStatus", ""] }, "delivered"] },
+      ] }] }
+    } });
+  }
+  if (search) {
+    const name = category === "mlbb" ? "Mobile Legends Lucky Box"
+      : { $cond: [{ $eq: ["$boxType", "vip"] }, config.vip.name, config.standard.name] };
+    filters.push({ $match: { $expr: { $gte: [{ $indexOfCP: [{ $toLower: { $concat: [
+      "$orderNumber", " ", category === "mlbb" ? "$userId" : "$playerId", " ", name, " ",
+      { $ifNull: ["$reward.label", category === "robux" ? "Robux Lucky Box" : "Lucky Box"] },
+      " ", { $ifNull: ["$playerName", ""] },
+    ] } }, { $literal: search.toLowerCase() }] }, 0] } } });
+  }
+  const paid = { $ifNull: ["$paidAt", "$createdAt"] };
+  // Only group rows that contribute to exactly the same time windows and chart days.
+  const day = (date: string | typeof paid) => chartStart && {
+    $cond: [{ $gte: [date, chartStart] }, { $dateToString: { date, format: "%Y-%m-%d" } }, null],
+  };
+  return [
+    { $project: {
+      orderNumber: 1, amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1, zoneId: 1,
+      playerName: 1, paymentStatus: 1, transactionId: 1, paidAt: 1, createdAt: 1,
+      "reward.label": 1, "reward.supplierProductCode": 1,
+      link: { $convert: { input: "$entryId", to: "objectId", onError: null, onNull: null } },
+    } },
+    { $lookup: { from, localField: "link", foreignField: "_id", as: "linked" } },
+    { $set: { entry: { $first: "$linked" } } },
+    { $project: { linked: 0, link: 0 } },
+    { $facet: {
+      totals: [...filters, { $count: "n" }],
+      rows: [...filters, { $sort: { createdAt: -1, _id: -1 } }, { $limit: options.limit },
+        { $project: { orderNumber: 1, amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1,
+          zoneId: 1, playerName: 1, paymentStatus: 1, transactionId: 1, paidAt: 1, createdAt: 1, reward: 1,
+          "entry.deliveryStatus": 1, "entry.providerOrderId": 1, "entry.deliveredAt": 1, "entry.deliveryError": 1 } }],
+      buckets: [
+        { $group: {
+          _id: {
+            paymentStatus: "$paymentStatus", deliveryStatus: "$entry.deliveryStatus",
+            amount: "$amount", code: "$reward.supplierProductCode",
+            today: { $gte: [paid, today] },
+            ...(chartStart && {
+              createdDay: day("$createdAt"), paidDay: day(paid),
+              createdToday: { $gte: ["$createdAt", today] },
+              active: { $gte: ["$createdAt", activeSince] },
+              week: { $gte: [paid, new Date(today.getTime() - 6 * 86400000)] },
+              month: { $gte: [paid, new Date(today.getTime() - 29 * 86400000)] },
+            }),
+          },
+          count: { $sum: 1 }, createdAt: { $first: "$createdAt" }, paidAt: { $first: paid },
+        } },
+        { $project: { _id: 0, count: 1, createdAt: 1, paidAt: 1, amount: "$_id.amount",
+          code: "$_id.code", paymentStatus: "$_id.paymentStatus", deliveryStatus: "$_id.deliveryStatus" } },
+      ],
+    } },
+  ];
+}
+
+export async function loadLuckyBoxOrders(options: Options) {
+  const [[ff], [mlbb], [robux]] = await Promise.all([
+    FreeFireBoxCheckout.aggregate<Result>(pipeline("free-fire", FreeFireDrawEntry.collection.name, options)),
+    MlbbBoxCheckout.aggregate<Result>(pipeline("mlbb", MlbbDrawEntry.collection.name, options)),
+    RobuxBoxCheckout.aggregate<Result>(pipeline("robux", RobuxDrawEntry.collection.name, options)),
   ]);
-
-  const ffEntryIds = [...new Set(rawFfBoxes.map((b) => b.entryId).filter((id): id is string => Boolean(id)))];
-  const mlbbEntryIds = [...new Set(rawMlbbBoxes.map((b) => b.entryId).filter((id): id is string => Boolean(id)))];
-  const robuxEntryIds = [...new Set(rawRobuxBoxes.map((b) => b.entryId).filter((id): id is string => Boolean(id)))];
-
-  const rawCodes = [
-    ...rawFfBoxes.map((b) => b.reward?.supplierProductCode),
-    ...rawMlbbBoxes.map((b) => b.reward?.supplierProductCode),
-    ...rawRobuxBoxes.map((b) => b.reward?.supplierProductCode),
-  ].filter((code): code is string => Boolean(code && code.trim()));
-
+  const rawFfBoxes = ff.rows;
+  const rawMlbbBoxes = mlbb.rows;
+  const rawRobuxBoxes = robux.rows;
+  const results = [ff, mlbb, robux];
+  const rawCodes = results.flatMap(result => result.buckets.map(bucket => bucket.code)).filter(Boolean);
   const searchCodes = [...new Set(rawCodes.flatMap((code) => {
     const clean = code.trim();
     const alt = clean.includes("_") ? clean.replace(/_/g, "-") : clean.replace(/-/g, "_");
     return clean === alt ? [clean] : [clean, alt];
   }))];
 
-  const [ffEntries, mlbbEntries, robuxEntries, matchedPackages] = await Promise.all([
-    ffEntryIds.length
-      ? FreeFireDrawEntry.find({ _id: { $in: ffEntryIds } })
-          .select("deliveryStatus providerOrderId deliveredAt deliveryError")
-          .lean()
-          .catch(() => [])
-      : Promise.resolve([]),
-    mlbbEntryIds.length
-      ? MlbbDrawEntry.find({ _id: { $in: mlbbEntryIds } })
-          .select("deliveryStatus providerOrderId deliveredAt deliveryError")
-          .lean()
-          .catch(() => [])
-      : Promise.resolve([]),
-    robuxEntryIds.length
-      ? RobuxDrawEntry.find({ _id: { $in: robuxEntryIds } })
-          .select("deliveryStatus providerOrderId deliveredAt deliveryError")
-          .lean()
-          .catch(() => [])
-      : Promise.resolve([]),
-    searchCodes.length
-      ? GamePackage.find({ supplierProductCode: { $in: searchCodes } })
-          .select("supplier supplierProductCode buyingPrice")
-          .lean()
-          .catch(() => [])
-      : Promise.resolve([]),
-  ]);
-
-  const ffEntryMap = new Map((ffEntries as LinkedEntry[]).map((e) => [String(e._id), e]));
-  const mlbbEntryMap = new Map((mlbbEntries as LinkedEntry[]).map((e) => [String(e._id), e]));
-  const robuxEntryMap = new Map((robuxEntries as LinkedEntry[]).map((e) => [String(e._id), e]));
+  const matchedPackages = searchCodes.length
+    ? await GamePackage.find({ supplierProductCode: { $in: searchCodes } })
+        .select("supplier supplierProductCode buyingPrice").lean()
+    : [];
   const lookupCost = buildCostLookup(matchedPackages);
 
   const computeFinancials = (supplier: string, amount: number, productCode: string, fulfillmentStatus: string, paymentStatus: string) => {
@@ -170,9 +247,18 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
     };
   };
 
-  return [
+  const categories = ["free-fire", "mlbb", "robux"] as const;
+  const buckets = results.flatMap((result, i) => result.buckets.map(bucket => {
+    const boxCategory = categories[i];
+    const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(bucket.paymentStatus, bucket.deliveryStatus);
+    const { profit } = computeFinancials(boxCategory === "free-fire" ? "webbuilder" : "vngzz2",
+      bucket.amount, bucket.code || "", fulfillmentStatus, bucket.paymentStatus);
+    return { ...bucket, boxCategory, fulfillmentStatus,
+      amount: bucket.amount * bucket.count, profit: profit * bucket.count };
+  }));
+  const rows = [
     ...rawFfBoxes.map((b): LuckyBoxAnalyticsRow => {
-      const linked = b.entryId ? ffEntryMap.get(String(b.entryId)) : undefined;
+      const linked = b.entry;
       const boxCfg = FREE_FIRE_BOX_CONFIG[b.boxType || "standard"];
       const code = b.reward?.supplierProductCode || "";
       const amount = Number(b.amount || 0);
@@ -210,7 +296,7 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
       };
     }),
     ...rawMlbbBoxes.map((b): LuckyBoxAnalyticsRow => {
-      const linked = b.entryId ? mlbbEntryMap.get(String(b.entryId)) : undefined;
+      const linked = b.entry;
       const code = b.reward?.supplierProductCode || "";
       const amount = Number(b.amount || 0);
       const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus);
@@ -247,7 +333,7 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
       };
     }),
     ...rawRobuxBoxes.map((b): LuckyBoxAnalyticsRow => {
-      const linked = b.entryId ? robuxEntryMap.get(String(b.entryId)) : undefined;
+      const linked = b.entry;
       const boxCfg = ROBUX_BOX_CONFIG[b.boxType || "standard"];
       const code = b.reward?.supplierProductCode || "";
       const amount = Number(b.amount || 0);
@@ -285,4 +371,5 @@ export async function loadLuckyBoxOrders(options: { supplier?: string } = {}): P
       };
     }),
   ];
+  return { rows, buckets, total: results.reduce((sum, result) => sum + (result.totals[0]?.n ?? 0), 0) };
 }

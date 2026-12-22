@@ -135,7 +135,13 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
   );
   const canStartCheckout = !isComingSoon && game.checkoutSupported !== false && !isCheckingOut && isAccountReady && hasValidPayableSelection && Boolean(selectedPaymentMethod);
 
-  // Cleanup polling on unmount
+  // Load the payment UI during selection, without creating a transaction.
+  useEffect(() => {
+    if (hasValidPayableSelection && !isTelegramGame) {
+      void import("./AbaPayWayV2Modal").catch(() => {});
+    }
+  }, [hasValidPayableSelection, isTelegramGame]);
+
   useEffect(() => {
     return () => {
       verificationRequestRef.current += 1;
@@ -361,7 +367,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
     setIsPaywayV2Open(true);
 
     try {
-      const res = await fetch("/api/payment/vngzz2/create", {
+      const res = await fetch("/api/payment/khqrpay/create", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -419,19 +425,9 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       });
       setIsPaywayV2Open(true);
       toast.success("KHQR generated", { id: "checkout", description: "Scan with ABA Mobile or any KHQR banking app." });
-
-      // If on mobile device, directly navigate to ABA Mobile app
-      const isMobileDevice =
-        typeof window !== "undefined" &&
-        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-      if (isMobileDevice && data.deepLink) {
-        try {
-          window.location.href = data.deepLink;
-        } catch (e) {
-          console.warn("[GameTopUp] Deep link navigation error:", e);
-        }
-      }
     } catch {
+      setIsPaywayV2Open(false);
+      setPaywayV2ModalData(null);
       toast.error("Unable to start payment", { id: "checkout", description: "Check your connection and try again." });
     } finally {
       checkoutPendingRef.current = false;
@@ -722,6 +718,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                     </span>
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5 flex-wrap">
+                        <Image src="/payments/bakong-round.svg" alt="Bakong" width={20} height={20} unoptimized className="inline-block size-5 shrink-0" />
                         <span className="payment-method-title text-sm font-bold text-foreground">KHQR</span>
                       </span>
                       <span className="mt-0.5 block text-xs text-muted-foreground">

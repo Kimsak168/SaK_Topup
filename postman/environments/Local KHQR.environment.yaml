@@ -1,0 +1,10 @@
+name: Local KHQR
+values:
+  - key: baseUrl
+    value: 'http://127.0.0.1:4919'
+    enabled: true
+    type: default
+  - key: providerUrl
+    value: 'http://127.0.0.1:4500'
+    enabled: true
+    type: default

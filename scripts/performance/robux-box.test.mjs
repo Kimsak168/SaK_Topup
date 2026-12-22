@@ -242,11 +242,16 @@ test("five standard boxes share one payment and retain five distinct entries on 
   assert.equal((await call("draw", { checkoutToken })).status, 402);
   const { transactionId } = await service.findRobuxBox(checkoutToken);
   await fetch(`${base}/test/payment`, { method: "POST", body: JSON.stringify({ transactionId, state: "PAID" }) });
-  const drawn = await call("draw", { checkoutToken });
-  assert.equal(drawn.status, 200, JSON.stringify(drawn));
-  const ids = drawn.data.entries.map(entry => entry.id);
-  assert.equal(new Set(ids).size, 5);
-  for (const route of ["draw", "check"]) {
-    assert.deepEqual((await call(route, { checkoutToken })).data.entries.map(entry => entry.id), ids);
+  const ids = [];
+  for (let boxIndex = 0; boxIndex < 5; boxIndex++) {
+    const drawn = await call("draw", { checkoutToken, boxIndex });
+    assert.equal(drawn.status, 200, JSON.stringify(drawn));
+    ids.push(drawn.data.entry.id);
+    assert.deepEqual(drawn.data.entries.map(entry => entry.id), ids);
+    const retry = await call("draw", { checkoutToken, boxIndex });
+    assert.deepEqual(retry.data.entries.map(entry => entry.id), ids);
+    const resumed = await call("check", { checkoutToken });
+    assert.deepEqual(resumed.data.entries.map(entry => entry.id), ids);
   }
+  assert.equal(new Set(ids).size, 5);
 });

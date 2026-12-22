@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import Image from "next/image";
 import { Ban, Coins, Package as PackageIcon, Sparkles, Zap } from "lucide-react";
 import type { ClientPackage } from "@/types/game";
@@ -48,9 +48,28 @@ const PackageCard = memo(function PackageCard({
     ? currencyImage
     : null;
   const processedImageUrl = processedImage?.source === imageSrc ? processedImage.url : null;
+  // Native lazy loading can fetch several screens of offscreen Blob artwork.
+  const [nearViewport, setNearViewport] = useState(false);
+  const deferArtwork = !loadImageEagerly && !nearViewport && !!imageSrc &&
+    (imageSrc.startsWith("/api/packages/") || /^https:\/\/[^/]+\.blob\.vercel-storage\.com\//i.test(imageSrc));
+  const observeCard = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      setNearViewport(true);
+    }, { rootMargin: "200px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <button
+      ref={deferArtwork ? observeCard : undefined}
       key={pkg.id}
       type="button"
       title={isOutOfStock ? `${pkg.name} (Out of Stock)` : pkg.name}
@@ -70,7 +89,7 @@ const PackageCard = memo(function PackageCard({
       }`}
     >
       <div className="package-option-artwork relative shrink-0 flex items-center justify-center transition-transform group-hover:scale-[1.03]">
-        {imageSrc ? (
+        {deferArtwork ? null : imageSrc ? (
           <Image
             src={processedImageUrl || imageSrc}
             alt=""

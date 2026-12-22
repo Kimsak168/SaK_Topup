@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
@@ -67,8 +68,12 @@ function fulfillmentLabel(order: AdminOrder) {
 }
 
 export default function AdminOrdersPage() {
+  const router = useRouter();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [hasTotals, setHasTotals] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
   const [kpi, setKpi] = useState<KPIStats>({
     totalOrders: 0,
     completedCount: 0,
@@ -88,6 +93,8 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const queryKey = JSON.stringify([page, statusFilter, supplierFilter, debouncedSearch]);
+  const [loadedQuery, setLoadedQuery] = useState("");
   const [totalPages, setTotalPages] = useState(1);
 
   // Selected Order for detail modal
@@ -167,8 +174,13 @@ export default function AdminOrdersPage() {
   };
 
   const fetchOrders = useCallback(async () => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
     try {
       setLoading(true);
+      setLoadError("");
       const params = new URLSearchParams({
         page: String(page),
         limit: "25",
@@ -179,25 +191,40 @@ export default function AdminOrdersPage() {
 
       const res = await fetch(`/api/admin/orders?${params.toString()}`, {
         cache: "no-store",
+        signal: controller.signal,
       });
+      if (res.status === 401) {
+        router.replace("/admin/login?from=%2Fadmin%2Forders");
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       const data = await res.json();
-      if (data.success) {
+      if (activeRequest.current !== controller) return;
+      if (data.success && data.kpi && data.pagination && Array.isArray(data.orders)) {
         setOrders(data.orders);
+        setLoadedQuery(queryKey);
         setTotalPages(data.pagination.totalPages);
         setKpi(data.kpi);
-      }
+        setHasTotals(true);
+      } else throw new Error("Incomplete orders response");
     } catch (err) {
+      if (activeRequest.current !== controller) return;
       console.error("Failed to load orders:", err);
-      toast.error("Failed to fetch orders");
+      setLoadedQuery("");
+      setLoadError(controller.signal.aborted ? "The orders request timed out." : "Could not load customer orders.");
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeout);
+      if (activeRequest.current === controller) setLoading(false);
     }
-  }, [page, statusFilter, supplierFilter, debouncedSearch]);
+  }, [page, statusFilter, supplierFilter, debouncedSearch, router, queryKey]);
 
   useEffect(() => {
     if (search === debouncedSearch) void fetchOrders();
+    return () => {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
   }, [search, debouncedSearch, fetchOrders]);
 
   const handleOpenDetail = (order: AdminOrder) => {
@@ -329,15 +356,17 @@ export default function AdminOrdersPage() {
 
           <button
             onClick={() => fetchOrders()}
+            disabled={loading}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold text-[#080D18] bg-[#22C55E] hover:bg-[#16A34A] transition-colors cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
+            <span>{loading && hasTotals ? "Refreshing..." : "Refresh"}</span>
           </button>
         </div>
       </div>
 
       {/* KPI Cards */}
+      {hasTotals && !loadError && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
@@ -408,6 +437,7 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
+      )}
       {/* Filter and Search Bar */}
       <div className="rounded-xl p-3.5 border border-[#243047] bg-[#111A2B] flex flex-col md:flex-row items-center gap-3">
         <div className="relative flex-1 w-full">
@@ -458,10 +488,15 @@ export default function AdminOrdersPage() {
 
       {/* Orders Table */}
       <div className="rounded-xl border border-[#243047] bg-[#111A2B] overflow-hidden">
-        {loading ? (
+        {loading && loadedQuery !== queryKey ? (
           <div className="p-16 flex flex-col items-center justify-center gap-3 text-slate-400">
             <RefreshCw className="h-6 w-6 animate-spin text-[#22C55E]" />
             <span className="text-xs text-[#94A3B8]">Loading customer orders...</span>
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="p-12 text-center">
+            <p>{loadError}</p>
+            <button type="button" className="mt-3 underline" onClick={fetchOrders}>Try again</button>
           </div>
         ) : orders.length === 0 ? (
           <div className="p-16 text-center text-slate-400">

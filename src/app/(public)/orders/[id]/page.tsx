@@ -89,10 +89,27 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
           order.fulfillmentStatus === "NOT_STARTED"));
 
     if (isOngoing) {
-      const interval = setInterval(() => {
-        fetchOrder();
-      }, 3500);
-      return () => clearInterval(interval);
+      let timer: ReturnType<typeof setTimeout>;
+      let disposed = false;
+      let busy = false;
+      const refresh = async () => {
+        if (disposed || document.hidden || busy) return;
+        clearTimeout(timer);
+        busy = true;
+        try {
+          await fetchOrder();
+        } finally {
+          busy = false;
+          if (!disposed && !document.hidden) timer = setTimeout(refresh, 10000);
+        }
+      };
+      document.addEventListener("visibilitychange", refresh);
+      timer = setTimeout(refresh, 10000);
+      return () => {
+        disposed = true;
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", refresh);
+      };
     }
   }, [order, fetchOrder]);
 

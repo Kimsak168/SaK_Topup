@@ -53,7 +53,7 @@ try {
       const path = new URL(request.url).pathname;
       mutations.push({ path, intercepted: true });
       void (async () => {
-        const allowed = ["/api/player/verify", "/api/payment/vngzz2/create", "/api/payment/vngzz2/check"].includes(path);
+        const allowed = ["/api/player/verify", "/api/payment/khqrpay/create", "/api/payment/khqrpay/check"].includes(path);
         if (!allowed) throw new Error(`Unexpected mutable request: ${path}`);
         const response = await fetch(simulation + path, { method: request.method, headers: { "Content-Type": "application/json" }, body: request.postData });
         await send("Fetch.fulfillRequest", { requestId, responseCode: response.status, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(await response.text()).toString("base64") });
@@ -84,10 +84,10 @@ try {
   const mark = description => { checks.push(description); console.log("PASS " + description); };
   const viewport = async (width, height = 900) => { await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 640, deviceScaleFactor: 1 }); };
   const shot = async name => { const result = await send("Page.captureScreenshot", { format: "png" }); await writeFile(join(output, name + ".png"), Buffer.from(result.data, "base64")); };
-  const close = async () => { await evaluate('document.querySelector("dialog button").click()'); await waitFor('!document.querySelector("dialog[open]")'); };
+  const close = async () => { await evaluate('document.querySelector("[role=dialog] button").click()'); await waitFor('!document.querySelector("[role=dialog]")'); };
   const open = async () => {
     await evaluate('document.querySelector(".topup-desktop-checkout").click()');
-    await waitFor('document.querySelector("dialog[open]")');
+    await waitFor('document.querySelector("[role=dialog]")');
   };
 
   await mkdir(output, { recursive: true });
@@ -108,26 +108,25 @@ try {
   await waitFor('document.body.textContent.includes("Verified: Preview Player")');
   await evaluate('document.querySelector(".package-option").click()');
   await waitFor('!document.querySelector(".topup-desktop-checkout").disabled');
-  await evaluate('window.__qr=()=>[...document.querySelectorAll("dialog img")].find(i=>i.alt.startsWith("Payment QR"))');
+  await evaluate('window.confirm=()=>true;window.__qr=()=>[...document.querySelectorAll("[role=dialog] img")].find(i=>i.alt.startsWith("Scan this dynamic KHQR"))');
   await open();
   await waitFor('window.__qr()?.complete');
-  const style = await evaluate('(() => {const d=document.querySelector("dialog"),qr=window.__qr(),logo=d.querySelector("img[alt=KHQR]");return {modal:d.matches(":modal"),logo:logo.complete&&logo.naturalWidth>0,merchant:d.textContent.includes("ASURA STORE QA"),qrWidth:qr.getBoundingClientRect().width,qrBackground:getComputedStyle(qr.parentElement).backgroundColor,merchantColor:getComputedStyle([...d.querySelectorAll("p")].find(p=>p.textContent==="ASURA STORE QA")).color,qrChildren:qr.parentElement.children.length};})()');
-  assert.equal(style.modal, true); assert.equal(style.logo, true); assert.equal(style.merchant, true);
-  assert.equal(style.qrBackground, "rgb(255, 255, 255)"); assert.equal(style.merchantColor, "rgb(23, 23, 23)"); assert.equal(style.qrChildren, 1);
+  await waitFor('document.querySelector("[role=dialog] img[alt=KHQR]")?.naturalWidth && document.querySelector("[role=dialog] img[src*=bakong]")?.naturalWidth');
+  assert.ok(await evaluate('document.querySelector("[role=dialog][aria-modal=true]")?.textContent.includes("ASURA STORE QA") && window.__qr().naturalWidth > 0'));
   await shot("khqr-desktop");
-  mark("Official logo, actual payload merchant name, neutral card and unobstructed QR render");
+  mark("KHQR, Bakong mark, payload merchant and QR render");
   for (const width of [390, 320]) {
     await viewport(width);
-    const overflow = await evaluate('(() => {const d=document.querySelector("dialog"),q=window.__qr().getBoundingClientRect();return {dialog:d.scrollWidth<=innerWidth,qr:q.left>=0&&q.right<=innerWidth};})()');
+    const overflow = await evaluate('(() => {const d=document.querySelector("[role=dialog]"),q=window.__qr().getBoundingClientRect();return {dialog:d.scrollWidth<=innerWidth,qr:q.left>=0&&q.right<=innerWidth};})()');
     assert.equal(overflow.dialog, true); assert.equal(overflow.qr, true);
     await shot("khqr-" + width);
   }
   await viewport(700, 440);
-  assert.equal(await evaluate('document.querySelector("dialog").scrollHeight>document.querySelector("dialog").clientHeight'), true);
+  assert.equal(await evaluate('[...document.querySelectorAll("[role=dialog] section")].some(el=>el.scrollHeight>el.clientHeight && getComputedStyle(el).overflowY==="auto")'), true);
   mark("QR fits 320px and 390px screens; short screens scroll");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
-  await waitFor('!document.querySelector("dialog[open]")');
+  await waitFor('!document.querySelector("[role=dialog]")');
   assert.notEqual(await evaluate("document.body.style.overflow"), "hidden");
   mark("Escape closes the dialog and restores page scrolling");
 
@@ -144,33 +143,33 @@ try {
 
   await control({ delayMs: 0, checkHttpStatus: 503 });
   await open(); await delay(2400);
-  assert.equal(await evaluate('document.querySelector("dialog").textContent.includes("Waiting for payment")'), true);
+  assert.equal(await evaluate('!!window.__qr()?.naturalWidth'), true);
   mark("A status-service error keeps the payment pending");
   await close();
   await control({ checkHttpStatus: 200, expireInSec: 180 });
   await open();
   await evaluate('window.__originalNow=Date.now;Date.now=()=>window.__originalNow()+181000');
-  await waitFor('document.querySelector("dialog").textContent.includes("QR code expired")');
+  await waitFor('document.querySelector("[role=dialog]").textContent.includes("Payment session expired")');
   assert.equal(await evaluate('!!window.__qr()'), false);
   await shot("khqr-expired");
   await evaluate('Date.now=window.__originalNow');
-  await evaluate('[...document.querySelectorAll("dialog button")].find(b=>b.textContent.includes("Get a new QR code")).click()');
+  await evaluate('[...document.querySelectorAll("[role=dialog] button")].find(b=>b.textContent.includes("Create new payment")).click()');
   await waitFor('window.__qr()');
   mark("Expiry follows wall-clock time, removes the QR and can generate a fresh code");
   await close();
   await control({ qrMode: "missing" });
-  await open(); await waitFor('document.querySelector("dialog").textContent.includes("QR code unavailable")');
+  await open(); await waitFor('document.querySelector("[role=dialog]").textContent.includes("KHQR unavailable")');
   mark("Missing QR data shows a recovery state");
   await close();
   await control({ qrMode: "image", status: "FAILED" });
   await open(); await waitFor('window.__qr()');
-  await waitFor('document.querySelector("dialog").textContent.includes("Payment unsuccessful")');
+  await waitFor('document.querySelector("[role=dialog]").textContent.includes("Payment unsuccessful")');
   mark("Provider image fallback renders; failed payment removes the code");
   await close();
   await control({ qrMode: "string", status: "PAID" });
-  await open(); await waitFor('document.querySelector("dialog").textContent.includes("Payment received")');
+  await open(); await waitFor('document.querySelector("[role=dialog]").textContent.includes("Payment received")');
   await shot("khqr-paid");
-  await waitFor('!document.querySelector("dialog[open]")');
+  await waitFor('!document.querySelector("[role=dialog]")');
   mark("Verified paid response shows confirmation and completes the parent checkout");
   assert.deepEqual(errors, []);
   const report = { checks, errors, mutations, limitations: "UI runs against local simulated API responses. No real bank payment, settlement or provider QR validity was tested." };

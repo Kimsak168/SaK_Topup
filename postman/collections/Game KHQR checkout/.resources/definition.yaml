@@ -1,0 +1,4 @@
+$kind: collection
+description: Create a server-priced payment and verify settlement independently of supplier delivery.
+variables:
+  baseUrl: http://127.0.0.1:4919

@@ -7,16 +7,14 @@ import { X } from "lucide-react";
 import { FreeFireDraw } from "./FreeFireDraw";
 import styles from "./LuckyDrawModal.module.css";
 
-type DrawCategory = "free-fire" | "mobile-legends" | "vip" | "robux" | "robux-vip";
+type DrawCategory = "free-fire" | "mobile-legends" | "vip";
 interface OpenLuckyDrawDetail { category?: DrawCategory }
 
 function isDrawCategory(value: unknown): value is DrawCategory {
   return (
     value === "free-fire" ||
     value === "mobile-legends" ||
-    value === "vip" ||
-    value === "robux" ||
-    value === "robux-vip"
+    value === "vip"
   );
 }
 
@@ -108,11 +106,7 @@ export function LuckyDrawModal() {
       ? "កាតសំណាង"
       : category === "vip"
         ? "ប្រអប់សំណាង VIP"
-        : category === "robux"
-          ? "ប្រអប់សំណាង Robux"
-          : category === "robux-vip"
-            ? "ប្រអប់សំណាង Robux VIP"
-            : "ប្រអប់សំណាង";
+        : "ប្រអប់សំណាង";
 
   return createPortal((
     <div
@@ -146,8 +140,6 @@ export function LuckyDrawModal() {
           {category === "free-fire" ? <FreeFireDraw modalMode paidCheckout /> : null}
           {category === "mobile-legends" ? <FreeFireDraw key="mlbb" modalMode paidCheckout game="mobile-legends" /> : null}
           {category === "vip" ? <FreeFireDraw key="vip" modalMode paidCheckout boxType="vip" /> : null}
-          {category === "robux" ? <FreeFireDraw key="robux" modalMode paidCheckout game="robux" boxType="standard" /> : null}
-          {category === "robux-vip" ? <FreeFireDraw key="robux-vip" modalMode paidCheckout game="robux" boxType="vip" /> : null}
         </div>
       </section>
     </div>

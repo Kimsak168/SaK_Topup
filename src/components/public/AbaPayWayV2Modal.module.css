@@ -18,7 +18,7 @@
   overscroll-behavior: contain;
   border: 0;
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: hidden;
   background: #ffffff;
   box-shadow: 0 20px 50px rgba(6, 20, 43, 0.28);
   color: #172638;
@@ -44,6 +44,22 @@
   border-width: 16px 0 0 16px;
   border-color: #ed1c24 transparent transparent transparent;
   pointer-events: none;
+}
+
+.abaV2Close {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: white;
+  cursor: pointer;
+}
+
+.abaV2Close:hover, .abaV2Close:focus-visible {
+  background: rgba(0, 0, 0, 0.18);
 }
 
 .abaV2Header > img {
@@ -171,15 +187,15 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 14%;
+  width: 16%;
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: white url("/payments/bakong-mark.webp") center / cover no-repeat;
-  box-shadow: 0 0 0 2px white;
+  height: auto;
   pointer-events: none;
 }
 
 .abaV2Footer {
+  display: grid;
+  justify-items: center;
   padding-bottom: 14px;
   background: #ffffff;
 }
@@ -209,6 +225,7 @@
 
 .abaV2Download {
   display: inline-flex;
+  min-height: 36px;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -216,7 +233,7 @@
   padding: 2px 0;
   background: transparent;
   border: 0;
-  color: #00bcd4;
+  color: #006b82;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 13.5px;
   font-weight: 600;

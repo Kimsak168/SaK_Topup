@@ -1,3 +1,4 @@
+import { isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Game } from "@/models/Game";
@@ -14,11 +15,39 @@ const COMPLETED_FULFILLMENT = ["completed", "COMPLETED", "delivered", "DELIVERED
 const FAILED_FULFILLMENT = ["failed", "FAILED"];
 const FAILED_PAYMENT = ["failed", "FAILED"];
 
+// Only the four supported ranges are retained per server instance. Authenticate
+// on every request and never let a shared HTTP cache store admin responses.
+const snapshots = new Map<number, {
+  expires: number;
+  result: ReturnType<typeof queryOverview>;
+}>();
+
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req);
   if (!auth.authorized) return auth.response;
   const requestedDays = Number(req.nextUrl.searchParams.get("days") || 14);
   const days = [7, 14, 30, 90].includes(requestedDays) ? requestedDays : 14;
+  const now = Date.now();
+  let snapshot = snapshots.get(days);
+  if (!snapshot || snapshot.expires <= now || req.nextUrl.searchParams.get("refresh") === "1") {
+    // Don't reuse yesterday's stats after midnight in Cambodia.
+    const nextMidnight = Math.floor((now + 7 * 3600_000) / 86400_000 + 1) * 86400_000 - 7 * 3600_000;
+    snapshot = { expires: Math.min(now + 30_000, nextMidnight), result: queryOverview(days) };
+    snapshots.set(days, snapshot);
+  }
+  try {
+    return NextResponse.json(await snapshot.result, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    if (snapshots.get(days) === snapshot) snapshots.delete(days);
+    console.error("MongoDB overview query failed:", error);
+    return NextResponse.json(
+      { success: false, error: "Dashboard data is unavailable. Please retry." },
+      { status: 503 }
+    );
+  }
+}
+
+async function queryOverview(days: number) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - days + 1);
@@ -29,10 +58,9 @@ export async function GET(req: NextRequest) {
   const sevenDaysStart = new Date(todayStart.getTime() - 6 * 86400_000);
   const monthStart = new Date(todayStart.getTime() - 29 * 86400_000);
 
-  try {
     await connectDB();
 
-    const [gameStats, packageStats, [orderResults], luckyBoxRows] = await Promise.all([
+    const [gameStats, packageStats, [orderResults], boxes] = await Promise.all([
       Game.aggregate([
         {
           $group: {
@@ -272,24 +300,25 @@ export async function GET(req: NextRequest) {
           },
         },
       ]),
-      loadLuckyBoxOrders(),
+      loadLuckyBoxOrders({ limit: 8, today: todayStart, chartStart: start, activeSince: activePaymentWindow }),
     ]);
 
     const roundMoney = (val: number) => Math.round(val * 100) / 100;
+    const luckyBoxRows = boxes.buckets;
     const paidBoxes = luckyBoxRows.filter((row) => String(row.paymentStatus || "").toUpperCase() === "PAID");
     const boxCompleted = luckyBoxRows.filter((row) =>
       COMPLETED_FULFILLMENT.map((s) => s.toLowerCase()).includes(String(row.fulfillmentStatus || "").toLowerCase())
-    ).length;
+    ).reduce((n, row) => n + row.count, 0);
     const boxPending = luckyBoxRows.filter((row) => {
       const p = String(row.paymentStatus || "").toUpperCase();
       const f = String(row.fulfillmentStatus || "").toLowerCase();
       return (p === "PAID" && PENDING_FULFILLMENT.map((s) => s.toLowerCase()).includes(f)) ||
         (p === "PENDING" && new Date(row.createdAt).getTime() >= activePaymentWindow.getTime());
-    }).length;
+    }).reduce((n, row) => n + row.count, 0);
     const boxFailed = luckyBoxRows.filter((row) =>
       FAILED_FULFILLMENT.map((s) => s.toLowerCase()).includes(String(row.fulfillmentStatus || "").toLowerCase()) ||
       FAILED_PAYMENT.map((s) => s.toUpperCase()).includes(String(row.paymentStatus || "").toUpperCase())
-    ).length;
+    ).reduce((n, row) => n + row.count, 0);
 
     let boxRevenue = 0;
     let boxProfit = 0;
@@ -311,11 +340,11 @@ export async function GET(req: NextRequest) {
       if (effectiveTime >= todayStart.getTime()) {
         boxRevenueToday += amt;
         boxProfitToday += prof;
-        boxPaidOrdersToday += 1;
+        boxPaidOrdersToday += box.count;
         if (box.boxCategory === "robux") {
           robuxBoxRevenueToday += amt;
           robuxBoxProfitToday += prof;
-          robuxBoxOrdersToday += 1;
+          robuxBoxOrdersToday += box.count;
         }
       }
       if (effectiveTime >= sevenDaysStart.getTime()) boxProfit7d += prof;
@@ -324,10 +353,10 @@ export async function GET(req: NextRequest) {
 
     const luckyDrawOrdersToday = luckyBoxRows.filter(
       (row) => new Date(row.createdAt).getTime() >= todayStart.getTime()
-    ).length;
+    ).reduce((n, row) => n + row.count, 0);
 
     const orderStats = orderResults?.stats?.[0];
-    const totalOrders = (orderStats?.totalOrders ?? 0) + luckyBoxRows.length;
+    const totalOrders = (orderStats?.totalOrders ?? 0) + boxes.total;
     const completedOrders = (orderStats?.completedOrders ?? 0) + boxCompleted;
     const pendingOrders = (orderStats?.pendingOrders ?? 0) + boxPending;
     const failedOrders = (orderStats?.failedOrders ?? 0) + boxFailed;
@@ -363,7 +392,7 @@ export async function GET(req: NextRequest) {
         fulfillmentStatus: order.fulfillmentStatus,
         createdAt: order.createdAt,
       })),
-      ...luckyBoxRows.slice(0, 8).map((box) => ({
+      ...boxes.rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 8).map((box) => ({
         id: box.id,
         orderNumber: box.orderNumber,
         gameName: box.gameName,
@@ -400,7 +429,7 @@ export async function GET(req: NextRequest) {
       if (created >= start) {
         const dayKey = created.toISOString().slice(0, 10);
         const existing = daily.get(dayKey) || { date: dayKey, revenue: 0, orders: 0 };
-        existing.orders += 1;
+        existing.orders += box.count;
         daily.set(dayKey, existing);
       }
       if (String(box.paymentStatus || "").toUpperCase() === "PAID") {
@@ -414,7 +443,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
+    return {
       success: true,
       dbConnected: true,
       days,
@@ -444,14 +473,7 @@ export async function GET(req: NextRequest) {
       salesChart: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
       suppliers: {
         webbuilder: { configured: Boolean(process.env.WEBBUILDER_API_KEY) },
-        vngzz2: { configured: Boolean(process.env.VNGZZ2_PRIMARY_API_KEY || process.env.VNGZZ2_PAYMENT_API_KEY) },
+        vngzz2: { configured: isVngzzGameConfigured() },
       },
-    });
-  } catch (error) {
-    console.error("MongoDB overview query failed:", error);
-    return NextResponse.json(
-      { success: false, error: "Dashboard data is unavailable. Please retry." },
-      { status: 503 }
-    );
-  }
+    };
 }

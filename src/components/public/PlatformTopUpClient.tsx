@@ -1239,6 +1239,7 @@ export function PlatformTopUpClient({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
+                      <Image src="/payments/bakong-round.svg" alt="Bakong" width={20} height={20} unoptimized className="inline-block size-5 shrink-0" />
                       <span className="payment-method-title text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                         KHQR
                       </span>

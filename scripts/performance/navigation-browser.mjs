@@ -175,7 +175,7 @@ try {
     await send("Page.navigate", { url: new URL('/checkout', base).href });
     await waitFor("location.pathname === '/checkout' && document.querySelector('.payment-method-title')?.textContent === 'KHQR' && window.__audit.commits.length > 0");
     await delay(500);
-    result.customerHealthRequests = requests.filter(request => new URL(request.url).pathname === '/api/payment/vngzz2/health').length;
+    result.customerHealthRequests = requests.filter(request => new URL(request.url).pathname === '/api/payment/khqrpay/health').length;
     assert.equal(result.customerHealthRequests, 0, "Game and checkout pages never probe the live payment provider on load");
   }
   assert.deepEqual(errors, [], "No browser exceptions");

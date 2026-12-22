@@ -338,6 +338,23 @@ test('verification adapters pass cancellation to fetch and classify it as unavai
   }
 });
 
+test('package artwork leaves database capacity for payments and releases slots on failure', async () => {
+  const { limitImageReads } = loader({})('src/lib/services/packageImageCache.ts');
+  let active = 0;
+  let peak = 0;
+  const results = await Promise.allSettled(Array.from({ length: 8 }, (_, i) =>
+    limitImageReads(async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 2));
+      active--;
+      if (i === 0) throw new Error('image timeout');
+      return i;
+    })
+  ));
+  assert.equal(peak, 2);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 7);
+});
+
 test('legacy images preserve binary bytes and cache only a matching revision immutably', () => {
   const { mongo } = require('mongoose');
   const { legacyImageBytes, legacyImageCacheControl } = loader({}, { Uint8Array })('src/lib/services/legacyImageService.ts');
@@ -557,7 +574,7 @@ function checkout(sellingPrice, isActive = true, existing = false) {
     '@/models/Game': { Game: { findOne: () => ({ lean: async () => ({ name: 'Free Fire', requiresServer: false, checkoutSupported: true, supplier: 'g2bulk' }) }) } },
     '@/models/GamePackage': { GamePackage: { findOne: () => ({ lean: async () => pkg }) } },
     '@/models/Order': { Order: { findOne: async () => order, create: async data => { writes.push(data); return { ...data, save: async () => {} }; } } },
-    '@/models/Payment': { Payment: { findOneAndUpdate: async () => {} } },
+    '@/models/Payment': { Payment: { updateOne: async () => {} } },
     '@/lib/services/vngzzPayWayService': {
       isVngZz2Configured: () => true,
       VngZz2ConfigError: class extends Error {},
@@ -574,6 +591,50 @@ test('checkout ignores submitted price and signs the current database price', as
   assert.equal(result.body.amount, 9.25);
   assert.equal(flow.writes.find(write => write.orderNumber)?.amount, 9.25);
   assert.equal(flow.writes.find(write => write.signedAmount !== undefined)?.signedAmount, 9.25);
+});
+
+test('resuming a checkout saves the updated price and transaction in one write', async () => {
+  const flow = checkout(9.25, true, true);
+  assert.equal((await flow.call()).status, 200);
+  assert.deepEqual(flow.writes, [{ signedAmount: 9.25 }, 'save']);
+});
+
+test('customer payment check persists settlement before replying and defers supplier work', async () => {
+  const order = {
+    orderNumber: 'ORD-test', transactionId: 'TXN-test', amount: 1.25, currency: 'USD',
+    paymentStatus: 'PENDING', fulfillmentStatus: 'NOT_STARTED',
+  };
+  const tasks = [];
+  const writes = [];
+  const { POST } = loader({
+    'next/server': { NextResponse: Response, after: task => tasks.push(task) },
+    '@/lib/mongodb': { connectDB: async () => {} },
+    '@/models/Order': { Order: {
+      findOne: async () => order,
+      findOneAndUpdate: async (_, update) => {
+        writes.push('order');
+        return Object.assign(order, update.$set);
+      },
+    } },
+    '@/models/Payment': { Payment: { findOneAndUpdate: async () => writes.push('payment') } },
+    '@/lib/services/vngzzPayWayService': {
+      checkVngZz2Transaction: async () => ({ success: true, state: 'PAID', amount: 1.25, currency: 'USD', transactionId: order.transactionId }),
+    },
+    '@/lib/services/fulfillmentService': {
+      triggerAutomaticFulfillment: async number => {
+        writes.push(number);
+        return { fulfillmentStatus: 'completed' };
+      },
+    },
+    '@/lib/services/telegramNotificationService': { dispatchOrderNotifications: async () => {} },
+    '@/lib/services/cronPaymentWorker': { reconcilePendingPaymentsBatch: async () => {} },
+    '@/lib/services/cronSupplierWorker': { reconcileSupplierOrdersBatch: async () => {} },
+  })('src/app/api/payment/vngzz2/check/route.ts');
+  const response = await POST({ json: async () => ({ orderNumber: order.orderNumber }) });
+  assert.equal((await response.json()).isPaid, true);
+  assert.deepEqual(writes, ['order', 'payment']);
+  for (const task of tasks) await task();
+  assert.deepEqual(writes, ['order', 'payment', order.orderNumber]);
 });
 
 test('unavailable or unpriced packages cannot create or resume a payment', async () => {
@@ -679,6 +740,48 @@ test('admin payment statistics and filters include current and legacy status val
   assert.ok(data.payments.every(payment => payment.status === 'successful'));
 });
 
+test('admin overview shares concurrent reads, checks authorization and refreshes after expiry or manual refresh', async () => {
+  let now = Date.parse('2026-12-22T12:00:00Z');
+  let reads = 0;
+  const { GET } = loader({
+    'next/server': { NextResponse: Response },
+    '@/lib/auth': { requireAdminAuth: async req => req.allowed
+      ? { authorized: true } : { authorized: false, response: new Response(null, { status: 401 }) } },
+    '@/lib/mongodb': { connectDB: async () => {} },
+    '@/lib/suppliers/vngzz2': { isVngzzGameConfigured: () => true },
+    '@/models/Game': { Game: { aggregate: async () => [] } },
+    '@/models/GamePackage': { GamePackage: { aggregate: async () => [] } },
+    '@/models/Order': { Order: { aggregate: async () => [{ stats: [{ totalOrders: ++reads }] }] } },
+    '@/lib/services/luckyBoxAnalyticsService': { loadLuckyBoxOrders: async () => ({ rows: [], buckets: [], total: 0 }) },
+  }, { Date: class extends Date { static now() { return now; } } })('src/app/api/admin/overview/route.ts');
+  const read = (query = '', allowed = true) => GET({ nextUrl: new URL('http://localhost/api/admin/overview?' + query), allowed });
+  const [a, b] = await Promise.all([read(), read()]);
+  assert.equal((await a.json()).stats.totalOrders, 1);
+  assert.equal((await b.json()).stats.totalOrders, 1);
+  assert.equal(a.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await read('', false)).status, 401);
+  assert.equal((await (await read('days=7')).json()).stats.totalOrders, 2);
+  assert.equal((await (await read('refresh=1')).json()).stats.totalOrders, 3);
+  assert.equal((await (await read()).json()).stats.totalOrders, 3);
+  now += 30001;
+  assert.equal((await (await read()).json()).stats.totalOrders, 4);
+  now = Date.parse('2026-12-22T16:59:59Z');
+  await read();
+  now += 1500;
+  assert.equal((await (await read()).json()).stats.totalOrders, 6);
+});
+
+test('admin supplier status shares concurrent reads but refreshes after completion', async () => {
+  let calls = 0;
+  const { requestSupplierStatus } = loader({}, {
+    fetch: async () => Response.json({ count: ++calls }),
+  })('src/components/admin/supplierRequest.ts');
+  const [sidebar, overview] = await Promise.all([requestSupplierStatus(), requestSupplierStatus()]);
+  assert.equal((await sidebar.json()).count, 1);
+  assert.equal((await overview.json()).count, 1);
+  assert.equal((await (await requestSupplierStatus()).json()).count, 2);
+});
+
 test('admin order search retains the selected status filter and accepts current status values', async () => {
   const documents = [
     { _id: 'a', orderNumber: 'ORD-a', playerId: 'player[1]', paymentStatus: 'PENDING', fulfillmentStatus: 'NOT_STARTED' },
@@ -686,18 +789,60 @@ test('admin order search retains the selected status filter and accepts current 
     { _id: 'c', orderNumber: 'ORD-c', playerId: 'player1', paymentStatus: 'PENDING', fulfillmentStatus: 'NOT_STARTED' },
   ];
   const { GET } = loader({
+    '@/lib/services/luckyBoxAnalyticsService': { loadLuckyBoxOrders: async () => ({ rows: [], buckets: [], total: 0 }) },
     'next/server': { NextResponse: Response },
     '@/lib/auth': { requireAdminAuth: async () => ({ authorized: true }) },
     '@/lib/mongodb': { connectDB: async () => {} },
     '@/models/Order': { Order: {
       countDocuments: async (filter = {}) => documents.filter(doc => matches(doc, filter)).length,
-      aggregate: async () => [],
+      aggregate: async () => [{ totalOrders: 3, pendingCount: 2, completedCount: 1 }],
       find: filter => ({ sort() { return this; }, skip() { return this; }, limit() { return this; }, lean: async () => documents.filter(doc => matches(doc, filter)) }),
     } },
   }, { URL })('src/app/api/admin/orders/route.ts');
   const data = await (await GET({ url: 'http://localhost/api/admin/orders?status=pending&search=player%5B1%5D' })).json();
   assert.deepEqual(data.orders.map(order => order.id), ['a']);
   assert.equal(data.kpi.pendingCount, 2);
+});
+
+test('admin order pages merge boxes with a bounded regular order query and preserve totals', async () => {
+  const documents = Array.from({length: 60}, (_, i) => ({
+    _id: String(i), createdAt: new Date(60000 - i * 1000), paymentStatus: 'PAID', fulfillmentStatus: 'completed',
+  }));
+  let requested;
+  const { GET } = loader({
+    'next/server': { NextResponse: Response },
+    '@/lib/auth': { requireAdminAuth: async () => ({ authorized: true }) },
+    '@/lib/mongodb': { connectDB: async () => {} },
+    '@/lib/services/luckyBoxAnalyticsService': { loadLuckyBoxOrders: async ({ limit, today }) => {
+      assert.equal(limit, 50);
+      return {
+        total: 51,
+        buckets: [{ ...documents[0], count: 51, amount: 102, profit: 17, paidAt: today }],
+        rows: Array.from({ length: limit }, (_, i) => ({
+          ...documents[0], id: 'box-' + i, createdAt: new Date(i ? -i : 61000), boxCategory: 'free-fire',
+        })),
+      };
+    } },
+    '@/models/Order': { Order: {
+      aggregate: async () => [{ totalOrders: documents.length, completedCount: documents.length }],
+      find: () => ({
+        sort() { return this; },
+        limit(n) { this.n = requested = n; return this; },
+        async lean() { return documents.slice(0, this.n); },
+      }),
+    } },
+  }, { URL })('src/app/api/admin/orders/route.ts');
+  const data = await (await GET({ url: 'http://localhost/api/admin/orders?page=2&limit=25' })).json();
+  assert.equal(requested, 50);
+  assert.equal(data.pagination.total, 111);
+  assert.equal(data.kpi.totalOrders, 111);
+  assert.equal(data.kpi.completedCount, 111);
+  assert.equal(data.kpi.luckyDrawCountToday, 51);
+  assert.equal(data.kpi.luckyDrawTotalToday, 102);
+  assert.equal(data.kpi.luckyDrawProfitToday, 17);
+  assert.equal(data.orders.length, 25);
+  assert.equal(data.orders[0].id, '24');
+  assert.equal(data.orders.at(-1).id, '48');
 });
 
 test('admin package filters combine game, price configuration, and literal search', async () => {

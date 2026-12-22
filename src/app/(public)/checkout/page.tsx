@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -48,76 +48,10 @@ function CheckoutContent() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderComplete, setOrderComplete] = useState<CompletedOrder | null>(null);
   const [copied, setCopied] = useState(false);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
-  useEffect(() => {
-    return () => {
-      toast.dismiss("checkout");
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current);
-      }
-    };
-  }, []);
+  useEffect(() => () => { toast.dismiss("checkout"); }, []);
 
   const priceKHR = Math.round(price * 4100);
-
-  const stopPolling = () => {
-    if (pollingRef.current) {
-      clearInterval(pollingRef.current);
-      pollingRef.current = null;
-    }
-  };
-
-  const verifyPaymentStatus = async (
-    orderNumber: string,
-    transactionId: string,
-    orderSnapshot: CompletedOrder
-  ) => {
-    try {
-      const res = await fetch("/api/payment/vngzz2/check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber, transactionId }),
-      });
-
-      if (!res.ok) return false;
-
-      const data = await res.json();
-      if (data.success && data.paymentStatus === "PAID") {
-        stopPolling();
-        setOrderComplete(orderSnapshot);
-        toast.success("Payment verified", { id: `payment-status-${orderNumber}`, description: "Your top-up has been dispatched." });
-        return true;
-      }
-      return false;
-    } catch (err) {
-      console.error("[Checkout] Payment verification check error:", err);
-      return false;
-    }
-  };
-
-  const startPaymentVerificationPolling = (
-    orderNumber: string,
-    transactionId: string,
-    orderSnapshot: CompletedOrder
-  ) => {
-    stopPolling();
-
-    let attempts = 0;
-    const maxAttempts = 60; // 3 seconds * 60 = 180 seconds (3 minutes)
-
-    pollingRef.current = setInterval(async () => {
-      attempts += 1;
-      const isPaid = await verifyPaymentStatus(orderNumber, transactionId, orderSnapshot);
-
-      if (isPaid) {
-        stopPolling();
-      } else if (attempts >= maxAttempts) {
-        stopPolling();
-        console.log("[Checkout] Polling completed. Order remains pending.");
-      }
-    }, 3000);
-  };
 
   const handleCreateOrder = async () => {
     try {
@@ -137,7 +71,7 @@ function CheckoutContent() {
       });
       setIsPaywayV2Open(true);
 
-      const res = await fetch("/api/payment/vngzz2/create", {
+      const res = await fetch("/api/payment/khqrpay/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -162,16 +96,6 @@ function CheckoutContent() {
         return;
       }
 
-      const completedOrderSnapshot: CompletedOrder = {
-        orderNumber: data.orderNumber,
-        game,
-        packageName,
-        amount: data.amount || price,
-        playerId,
-        serverId: serverId || undefined,
-        paymentMethod: "KHQR (ABA PayWay)",
-      };
-
       setPaywayV2ModalData({
         orderNumber: data.orderNumber,
         transactionId: data.transactionId,
@@ -189,20 +113,6 @@ function CheckoutContent() {
       });
       setIsPaywayV2Open(true);
       toast.success("KHQR generated", { id: "checkout", description: "Scan with ABA Mobile or any KHQR app." });
-
-      // If on mobile device, directly navigate to ABA Mobile app
-      const isMobileDevice =
-        typeof window !== "undefined" &&
-        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-      if (isMobileDevice && data.deepLink) {
-        try {
-          window.location.href = data.deepLink;
-        } catch (e) {
-          console.warn("[Checkout] Deep link navigation error:", e);
-        }
-      }
-
-      startPaymentVerificationPolling(data.orderNumber, data.transactionId, completedOrderSnapshot);
     } catch {
       setIsPaywayV2Open(false);
       setPaywayV2ModalData(null);
@@ -281,6 +191,7 @@ function CheckoutContent() {
                   </div>
                   <div className="space-y-0.5 min-w-0">
                     <div className="text-base font-black text-[#172033] tracking-tight flex flex-wrap items-center gap-2">
+                      <Image src="/payments/bakong-round.svg" alt="Bakong" width={20} height={20} unoptimized className="inline-block size-5 shrink-0" />
                       <span className="payment-method-title">KHQR</span>
                     </div>
                     <p className="text-xs text-[#64748B] font-medium">
@@ -422,9 +333,9 @@ function CheckoutContent() {
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-xl font-black text-[#172033]">Order Registered!</h3>
+              <h3 className="text-xl font-black text-[#172033]">Payment received</h3>
               <p className="text-xs text-[#64748B]">
-                Scan KHQR code to fulfill diamonds automatically.
+                Your top-up is being processed. You can track delivery below.
               </p>
             </div>
 
@@ -453,7 +364,7 @@ function CheckoutContent() {
                 </div>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#64748B] font-sans">Amount Due:</span>
+                <span className="text-[#64748B] font-sans">Amount paid</span>
                 <span className="text-[#172033] font-bold">${orderComplete.amount.toFixed(2)} USD</span>
               </div>
               <div className="flex justify-between">
@@ -491,7 +402,7 @@ function CheckoutContent() {
             orderNumber,
             game,
             packageName,
-            amount: price,
+            amount: paywayV2ModalData?.amount ?? price,
             playerId,
             serverId: serverId || undefined,
             paymentMethod: "ABA PayWay V2",

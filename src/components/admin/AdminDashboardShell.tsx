@@ -1,4 +1,5 @@
 "use client";
+import { requestSupplierStatus } from "./supplierRequest";
 
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
@@ -315,9 +316,9 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
 
     const current = update();
     if (current.label === "Checking…" && pathname !== "/admin/login") {
-      void fetch("/api/admin/suppliers", { cache: "no-store" })
+      void requestSupplierStatus()
         .then(async (res) => {
-          if (!res.ok) return;
+          if (!res.ok) throw new Error("Supplier status unavailable");
           const body = await res.json();
           if (cancelled || !Array.isArray(body?.accounts)) return;
           const vngzz = body.accounts.find((a: Record<string, unknown>) => a.id === "vngzz2");
@@ -334,7 +335,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
             },
           };
           try {
-            if (!sessionStorage.getItem("saksuuu_supplier_check")) {
+            if (getVerifiedSupplierStatus().label === "Checking…") {
               sessionStorage.setItem("saksuuu_supplier_check", JSON.stringify(snapshot));
             }
           } catch { /* ignore storage errors */ }

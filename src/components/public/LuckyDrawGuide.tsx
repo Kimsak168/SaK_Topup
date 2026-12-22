@@ -10,8 +10,6 @@ const categories = [
   { id: "free-fire", label: "Free Fire" },
   { id: "mobile-legends", label: "Mobile Legends" },
   { id: "vip", label: "VIP", note: "$1.99" },
-  { id: "robux", label: "Robux", note: "$0.68" },
-  { id: "robux-vip", label: "Robux VIP", note: "$1.99" },
 ] as const;
 
 export function LuckyDrawIntro({ category }: { category: LuckyDrawCategory }) {

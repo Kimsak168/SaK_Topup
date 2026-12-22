@@ -1,0 +1,139 @@
+﻿openapi: 3.0.3
+info:
+  title: Game top-up KHQR checkout
+  version: 1.1.0
+  description: Create a server-priced payment and verify settlement independently of supplier delivery. Existing /api/payment/vngzz2/create and /api/payment/vngzz2/check URLs remain aliases.
+servers:
+  - url: http://127.0.0.1:4919
+paths:
+  /api/payment/khqrpay/create:
+    post:
+      operationId: createKhqr
+      summary: Create KHQR
+      description: >
+        Supply an existing order number or a player and product. A new checkout uses the current catalog price.
+        KHQRPay ABA is the only gateway for new payments. QR creation allows 20 seconds per attempt. On timeout the server retries
+        once with the same idempotency key before returning a 500 error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              anyOf:
+                - required: [orderNumber]
+                - required: [playerId, supplierProductCode]
+              properties:
+                orderNumber: { type: string, maxLength: 256 }
+                gameSlug: { type: string, maxLength: 256 }
+                supplier: { type: string, enum: [webbuilder, g2bulk, vngzz2] }
+                supplierProductCode: { type: string, maxLength: 256 }
+                expectedPrice: { type: number }
+                playerId: { type: string, maxLength: 256 }
+                serverId: { type: string, maxLength: 256 }
+                playerName: { type: string, maxLength: 256 }
+            example: { gameSlug: fixture, supplierProductCode: fixture, playerId: fixture, expectedPrice: 1.25 }
+      responses:
+        '200':
+          description: Provider transaction saved with the order
+          headers:
+            Server-Timing:
+              description: Durations in milliseconds for catalog lookup including connection, provider generation and persistence
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, orderNumber, transactionId, amount, currency, state, expireInSec, gateway, isSandbox]
+                properties:
+                  success: { type: boolean }
+                  orderNumber: { type: string }
+                  transactionId: { type: string, description: "Opaque reference. New KHQRPay IDs use khqrpay- followed by the provider ID." }
+                  amount: { type: number }
+                  currency: { type: string }
+                  state: { type: string }
+                  qrString: { type: string }
+                  qrImage: { type: string }
+                  qrPngUrl: { type: string }
+                  deepLink: { type: string }
+                  payUrl: { type: string }
+                  expireInSec: { type: number }
+                  gateway: { type: string, enum: [aba_payway_v2] }
+                  isSandbox: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/payment/khqrpay/check:
+    post:
+      operationId: checkKhqr
+      summary: Check KHQR
+      description: When both references are provided they must match the same order. Payment can be confirmed before fulfillment starts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              anyOf:
+                - required: [orderNumber]
+                - required: [transactionId]
+              properties:
+                orderNumber: { type: string, maxLength: 256 }
+                transactionId: { type: string, maxLength: 256 }
+      responses:
+        '200':
+          description: Current payment and delivery status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, orderNumber, paymentStatus, isPaid]
+                properties:
+                  success: { type: boolean }
+                  orderNumber: { type: string }
+                  paymentStatus: { type: string }
+                  fulfillmentStatus: { type: string }
+                  isPaid: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/webhooks/khqrpay:
+    post:
+      operationId: receiveKhqrPay
+      summary: Receive signed KHQRPay payment updates
+      parameters:
+        - in: header
+          name: X-Webhook-Signature
+          required: true
+          schema: { type: string, pattern: '^sha256=[a-f0-9]{64}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event, id, status]
+              properties:
+                event: { type: string, enum: [payment.update] }
+                id: { type: integer, format: int64 }
+                status: { type: string, enum: [Paid, Failed, Expired] }
+      responses:
+        '200': { description: Acknowledged }
+        '400': { description: Invalid event }
+        '401': { description: Missing or invalid signature }
+        '500': { description: Processing failed }
+        '503': { description: Verification incomplete }
+components:
+  responses:
+    Error:
+      description: Checkout or payment check failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, error]
+            properties:
+              success: { type: boolean }
+              error: { type: string }

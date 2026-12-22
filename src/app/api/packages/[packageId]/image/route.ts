@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { GamePackage } from "@/models/GamePackage";
 import { catalogueQuery } from "@/lib/services/catalogueTiming";
+import { limitImageReads, localPackageCache } from "@/lib/services/packageImageCache";
 import {
   legacyImageBytes,
   legacyImageCacheControl,
@@ -46,20 +47,25 @@ export async function GET(
   try {
     // 2. Deduplicate concurrent requests so only 1 query hits MongoDB per packageId
     const data = await fetchWithDeduplication(`${cacheKey}:${version || ""}`, async () => {
-      const pkg = await catalogueQuery("package-image", async () =>
+      const disk = localPackageCache(packageId, version);
+      const local = await disk?.read();
+      if (local) return local;
+      const pkg = await limitImageReads(() => catalogueQuery("package-image", async () =>
         GamePackage.findById(packageId)
           .select({ imageData: 1, imageContentType: 1, customImage: 1, updatedAt: 1, _id: 0 })
           .maxTimeMS(4000)
           .lean()
-      );
+      ));
       const bytes = legacyImageBytes(pkg?.imageData);
       if (!bytes || !pkg?.imageContentType) return null;
-      return {
+      const result = {
         bytes,
         contentType: pkg.imageContentType,
         updatedAt: pkg.updatedAt,
         imageUrl: pkg.customImage,
       };
+      await disk?.write(result).catch(() => {});
+      return result;
     });
 
     if (!data) {

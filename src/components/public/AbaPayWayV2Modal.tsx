@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { CheckCircle2, Download, RefreshCw } from "lucide-react";
+import { CheckCircle2, Download, RefreshCw, X } from "lucide-react";
+import { usePaymentQrDownload } from './usePaymentQrDownload';
 import { toast } from "sonner";
 import QRCode from "qrcode";
 import { getKhqrMerchantName } from "@/lib/khqr";
 import styles from "./AbaPayWayV2Modal.module.css";
+
+const bakongIcon = "/payments/bakong-round.svg";
+
 
 export interface AbaPayWayV2ModalData {
   orderNumber: string;
@@ -46,7 +50,7 @@ function KhqrPaymentDialog({
   onClose,
   onSuccess,
   onRetry,
-  paymentCheckUrl = "/api/payment/vngzz2/check",
+  paymentCheckUrl = "/api/payment/khqrpay/check",
   checkoutToken,
   successDescription = "Your order is now being processed.",
 }: Omit<AbaPayWayV2ModalProps, "data"> & { data: AbaPayWayV2ModalData }) {
@@ -56,49 +60,25 @@ function KhqrPaymentDialog({
   const [paymentStatus, setPaymentStatus] = useState(data.paymentStatus?.toUpperCase() || "PENDING");
   const [isSuccess, setIsSuccess] = useState(false);
   const [isCheckingPayment, setIsCheckingPayment] = useState(false);
-  const [renderedQr, setRenderedQr] = useState<string | null>(data.qrImage || data.qrPngUrl || null);
-  const [generatedQr, setGeneratedQr] = useState<string | null>(null);
+  const providerQr = data.qrImage || data.qrPngUrl;
+  const qrImageRef = useRef<HTMLImageElement>(null);
   const [providerQrFailed, setProviderQrFailed] = useState(false);
-  const [qrError, setQrError] = useState(false);
+  const [generatedQr, setGeneratedQr] = useState<string | null>(null);
+  const [generationFailed, setGenerationFailed] = useState(false);
+  const renderedQr = generatedQr || (!providerQrFailed && providerQr) || null;
+  const qrError = !renderedQr && (!data.qrString || generationFailed);
+  const manualCheck = useRef<(() => void) | null>(null);
 
   const isExpired = timeLeft === 0 || paymentStatus === "EXPIRED";
   const isFailed = paymentStatus === "FAILED";
   const paymentEnded = isExpired || isFailed || isSuccess;
-  // Polling continues in the background even if the 3-minute visual timer reaches 0,
-  // allowing late payments (up to 7 minutes) from mobile banking apps to be caught automatically!
+  // Keep checking late transfers for 15 minutes after the visual countdown.
   const pollingFinished = isSuccess || isFailed;
   const notifySuccess = useEffectEvent(() =>
     onSuccess({ orderNumber: data.orderNumber, transactionId: data.transactionId })
   );
 
-  const handleManualCheck = async () => {
-    if (isCheckingPayment || (!data.orderNumber && !data.transactionId && !checkoutToken)) return;
-    setIsCheckingPayment(true);
-    try {
-      const response = await fetch(paymentCheckUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber: data.orderNumber, transactionId: data.transactionId, ...(checkoutToken ? { checkoutToken } : {}) }),
-      });
-      const result = response.ok ? await response.json() : null;
-      if (result?.success) {
-        const status = result.isPaid ? "PAID" : String(result.paymentStatus || "PENDING").toUpperCase();
-        setPaymentStatus(status);
-        if (status === "PAID") {
-          setIsSuccess(true);
-          toast.success("Payment received", { description: successDescription });
-          return;
-        }
-        if (status === "EXPIRED" || status === "PENDING") {
-          toast.info("Payment not detected yet", { description: "If you already transferred in ABA, wait a few seconds and tap again." });
-        }
-      }
-    } catch {
-      toast.error("Network error", { description: "Could not reach payment server." });
-    } finally {
-      setIsCheckingPayment(false);
-    }
-  };
+  const handleManualCheck = () => manualCheck.current?.();
 
   const requestClose = () => {
     if (data.isLoading || data.transactionId === "generating") {
@@ -151,146 +131,106 @@ function KhqrPaymentDialog({
     return () => clearInterval(timer);
   }, [deadline, paymentEnded]);
 
-  // Prefer the payment provider's QR image and keep a clean generated QR as fallback.
+  // Give a hosted image a short head start, then use the same provider payload
+  // locally if the image host is slow. Inline images need no second encoding.
   useEffect(() => {
+    const payload = data.qrString;
+    if (!payload || data.isLoading || (providerQr?.startsWith("data:") && !providerQrFailed)) return;
     let cancelled = false;
-    const providerQr = data.qrImage || data.qrPngUrl || null;
-
-    // Show the provider QR as soon as it arrives. Local encoding is only a
-    // fallback, so it should never delay a customer who already has a QR.
-    setGeneratedQr(null);
-    setProviderQrFailed(false);
-    if (providerQr) {
-      setRenderedQr(providerQr);
-      setQrError(false);
-    } else {
-      setRenderedQr(null);
-      setQrError(false);
-    }
-
-    const render = async () => {
+    const encode = async () => {
+      if (qrImageRef.current?.complete && qrImageRef.current.naturalWidth) return;
       try {
-        if (!data.qrString) {
-          if (!cancelled && !providerQr) {
-            setRenderedQr(null);
-            setGeneratedQr(null);
-            setQrError(true);
-          }
-          return;
-        }
-
-        // Keep the fallback QR high-contrast and standard sized for reliable scans.
-        const canvas = document.createElement("canvas");
-        await QRCode.toCanvas(canvas, data.qrString, {
+        const url = await QRCode.toDataURL(payload, {
           errorCorrectionLevel: "H",
           margin: 4,
           width: 360,
           color: { dark: "#000000", light: "#ffffff" },
         });
-
-        const url = canvas.toDataURL("image/png");
-        if (!cancelled) {
-          setGeneratedQr(url);
-          if (!providerQr) {
-            setRenderedQr(url);
-            setQrError(false);
-          }
-        }
+        if (!cancelled) setGeneratedQr(url);
       } catch {
-        if (!cancelled) {
-          setGeneratedQr(null);
-          if (!providerQr) {
-            setRenderedQr(null);
-            setQrError(true);
-          }
-        }
+        if (!cancelled) setGenerationFailed(true);
       }
     };
+    const timer = providerQr && !providerQrFailed ? setTimeout(encode, 400) : undefined;
+    if (timer === undefined) void encode();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [data.qrString, data.isLoading, providerQr, providerQrFailed]);
 
-    void render();
-    return () => {
-      cancelled = true;
-    };
-  }, [data.qrString, data.qrImage, data.qrPngUrl]);
-
+  // Manual checks, returning from ABA and periodic polling share one request.
   useEffect(() => {
-    if (!providerQrFailed) return;
-    if (generatedQr) {
-      setRenderedQr(generatedQr);
-      setQrError(false);
-    } else {
-      setRenderedQr(null);
-      setQrError(true);
-    }
-  }, [generatedQr, providerQrFailed]);
-
-  // Payment status polling
-  useEffect(() => {
-    if (pollingFinished || data.isLoading || data.transactionId === "generating" || (!data.orderNumber && !checkoutToken)) return;
-    let cancelled = false;
-    let inFlight = false;
-    let nextCheck: ReturnType<typeof setTimeout>;
+    if (pollingFinished || data.isLoading || data.transactionId === "generating" ||
+        (!data.orderNumber && !data.transactionId && !checkoutToken)) return;
     const controller = new AbortController();
+    const { signal } = controller;
+    let inFlight = false;
+    let manual = false;
+    let nextCheck: ReturnType<typeof setTimeout>;
+    const body = JSON.stringify({
+      orderNumber: data.orderNumber, transactionId: data.transactionId,
+      ...(checkoutToken ? { checkoutToken } : {}),
+    });
 
-    const check = async () => {
-      if (inFlight || cancelled) return;
-      // Allow checking up to 15 minutes after deadline in case customer switched apps to pay
-      if (Date.now() >= deadline + 900_000) return;
+    const check = async (requested = false) => {
+      if (signal.aborted) return;
+      if (requested) {
+        manual = true;
+        setIsCheckingPayment(true);
+      }
+      if (inFlight) return;
+      if (!requested && (document.hidden || Date.now() >= deadline + 900_000)) return;
+      clearTimeout(nextCheck);
       inFlight = true;
       try {
         const response = await fetch(paymentCheckUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orderNumber: data.orderNumber, transactionId: data.transactionId, ...(checkoutToken ? { checkoutToken } : {}) }),
-          signal: controller.signal,
+          method: "POST", headers: { "Content-Type": "application/json" }, body, signal,
         });
         const result = response.ok ? await response.json() : null;
-        if (cancelled) return;
+        if (signal.aborted) return;
         if (result?.success) {
-          const status = result.isPaid ? "PAID" : String(result.paymentStatus || "PENDING").toUpperCase();
+          const status = result.isPaid === true ? "PAID" : String(result.paymentStatus || "PENDING").toUpperCase();
           setPaymentStatus(status);
-          if (status === "PAID") {
+          if (status === "PAID" && (!checkoutToken || result.isPaid === true)) {
             setIsSuccess(true);
             toast.success("Payment received", { description: successDescription });
             return;
           }
           if (status === "FAILED") return;
+          if (manual) toast.info("Payment not detected yet", { description: "If you already transferred in ABA, wait a few seconds and tap again." });
+        } else if (manual) {
+          toast.error("Could not verify payment. Please try again.");
         }
       } catch {
-        // A temporary network failure must never be treated as a paid order.
+        if (manual && !signal.aborted) toast.error("Network error", { description: "Could not reach payment server." });
       } finally {
         inFlight = false;
+        if (manual && !signal.aborted) setIsCheckingPayment(false);
+        manual = false;
       }
-      if (!cancelled && Date.now() < deadline + 900_000) {
-        clearTimeout(nextCheck);
-        nextCheck = setTimeout(check, Date.now() < deadline ? 1800 : 3500);
+      if (!signal.aborted && !document.hidden && Date.now() < deadline + 900_000) {
+        // Keep the late-payment window, with fewer requests after QR expiry.
+        nextCheck = setTimeout(check, Date.now() < deadline ? 5000 : 30000);
       }
     };
 
-    // Auto-check immediately when customer returns from ABA mobile banking app
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible" && !cancelled) {
-        void check();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleVisibilityChange);
-    window.addEventListener("pageshow", handleVisibilityChange);
-
+    manualCheck.current = () => { void check(true); };
+    const onReturn = () => { if (!document.hidden) void check(); };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    window.addEventListener("pageshow", onReturn);
     nextCheck = setTimeout(check, 1500);
     return () => {
-      cancelled = true;
+      manualCheck.current = null;
       clearTimeout(nextCheck);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleVisibilityChange);
-      window.removeEventListener("pageshow", handleVisibilityChange);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+      window.removeEventListener("pageshow", onReturn);
       controller.abort();
     };
   }, [data.orderNumber, data.transactionId, data.isLoading, deadline, pollingFinished, paymentCheckUrl, checkoutToken, successDescription]);
 
   useEffect(() => {
     if (!isSuccess) return;
-    const timer = setTimeout(() => notifySuccess(), 650);
+    const timer = setTimeout(() => notifySuccess(), 250);
     return () => clearTimeout(timer);
   }, [isSuccess]);
 
@@ -325,36 +265,7 @@ function KhqrPaymentDialog({
   const formattedMinutes = Math.floor(timeLeft / 60);
   const formattedSeconds = String(timeLeft % 60).padStart(2, "0");
 
-  const handleSaveQr = async () => {
-    if (!renderedQr) return;
-    try {
-      const isTgWebApp = Boolean(typeof window !== "undefined" && window.Telegram?.WebApp?.initData);
-      if (isTgWebApp && typeof navigator !== "undefined" && typeof navigator.share === "function") {
-        const res = await fetch(renderedQr);
-        const blob = await res.blob();
-        const fileName = `KHQR-${data.transactionId || data.orderNumber}.png`;
-        const file = new File([blob], fileName, { type: "image/png" });
-        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: `ABA KHQR - ${data.orderNumber}`,
-          });
-          toast.success("QR Code ready to save or share!");
-          return;
-        }
-      }
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") return;
-      // Fallback to standard link download
-    }
-    const link = document.createElement("a");
-    link.href = renderedQr;
-    link.download = `KHQR-${data.transactionId || data.orderNumber}.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("QR Code downloaded!");
-  };
+  const { ready: downloadReady, saveQr: handleSaveQr } = usePaymentQrDownload(data.qrString, renderedQr, data.transactionId || data.orderNumber);
 
   return (
     <div
@@ -370,6 +281,9 @@ function KhqrPaymentDialog({
         <header className={styles.abaV2Header}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/payments/khqr-wordmark-transparent.webp" alt="KHQR" />
+          <button type="button" className={styles.abaV2Close} aria-label="Close payment" onClick={requestClose}>
+            <X size={21} aria-hidden="true" />
+          </button>
         </header>
 
         {isSuccess ? (
@@ -406,18 +320,21 @@ function KhqrPaymentDialog({
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
+                    ref={qrImageRef}
                     src={renderedQr}
+                    fetchPriority="high"
                     alt="Scan this dynamic KHQR to pay the displayed amount"
                     onError={() => {
-                      if (renderedQr !== generatedQr && (data.qrImage || data.qrPngUrl)) {
+                      if (!generatedQr && providerQr) {
                         setProviderQrFailed(true);
-                        return;
+                      } else {
+                        setGeneratedQr(null);
+                        setGenerationFailed(true);
                       }
-                      setRenderedQr(null);
-                      setQrError(true);
                     }}
                   />
-                  <span className={styles.bakongMark} aria-hidden="true" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className={styles.bakongMark} src={bakongIcon} alt="" />
                 </>
               ) : (
                 <div className={styles.abaV2QrLoading}>
@@ -442,7 +359,7 @@ function KhqrPaymentDialog({
                 type="button"
                 className={styles.abaV2Download}
                 onClick={handleSaveQr}
-                disabled={!renderedQr || Boolean(data.isLoading)}
+                disabled={!downloadReady || Boolean(data.isLoading)}
               >
                 <Download size={16} aria-hidden="true" /> Download QR
               </button>
@@ -455,11 +372,7 @@ function KhqrPaymentDialog({
               >
                 <RefreshCw size={15} aria-hidden="true" /> {isCheckingPayment ? "Checking..." : "I Already Paid — Check"}
               </button>
-              <p>
-                and upload to Mobile Banking app
-                <br />
-                supporting KHQR
-              </p>
+              <p>Scan or upload the QR in a banking app that supports KHQR.</p>
             </footer>
           </div>
         ) : (

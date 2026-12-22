@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
     return reply(200, { mode, delayMs });
   }
   if (url.pathname === "/test/state") return reply(200, { probes });
-  if (url.pathname === "/v1/status") {
+  if (url.pathname === "/v1/status" || url.pathname === "/health") {
     probes++;
     return setTimeout(() => {
       if (mode === "unavailable") return reply(503, { message: "Fixture unavailable" });

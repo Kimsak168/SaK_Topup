@@ -1,0 +1,23 @@
+$kind: http-request
+description: When both references are provided they must match the same order. Payment can be confirmed before fulfillment starts.
+url: "{{baseUrl}}/api/payment/khqrpay/check"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {"orderNumber":"{{orderNumber}}","transactionId":"{{transactionId}}"}
+settings: {}
+examples: ./.resources/Check KHQR.resources/examples
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Unpaid checkout stays pending', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().isPaid).to.eql(false);
+        pm.expect(pm.response.json().paymentStatus).to.eql('PENDING');
+      });

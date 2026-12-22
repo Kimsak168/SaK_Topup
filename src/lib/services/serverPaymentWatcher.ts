@@ -33,7 +33,10 @@ export async function watchOrderPaymentUntilSettled(
       await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
 
       // Fetch the latest order state to see if client polling or webhook already settled it
-      const order = await Order.findOne({ orderNumber }).lean();
+      const order = await Order.findOne(
+        { orderNumber, transactionId },
+        "-qrImage -qrPngUrl -qrString -telegramNotifications"
+      );
       if (!order) return;
 
       const currentStatus = String(order.paymentStatus || "").toUpperCase();
@@ -53,7 +56,7 @@ export async function watchOrderPaymentUntilSettled(
 
       // Reconcile against VngZz2 / ABA gateway
       try {
-        const latest = await reconcileOrderPayment(orderNumber, true);
+        const latest = await reconcileOrderPayment(order, true);
         const nextStatus = String(latest.paymentStatus || "").toUpperCase();
 
         if (nextStatus === "PAID") {

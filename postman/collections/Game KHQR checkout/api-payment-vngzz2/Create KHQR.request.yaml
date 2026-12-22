@@ -1,0 +1,33 @@
+$kind: http-request
+description: Supply an existing order number or a player and product. A new checkout uses the current catalog price.
+url: "{{baseUrl}}/api/payment/khqrpay/create"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "gameSlug": "fixture",
+      "supplierProductCode": "fixture",
+      "playerId": "fixture",
+      "expectedPrice": 1.25
+    }
+settings: {}
+examples: ./.resources/Create KHQR.resources/examples
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Checkout created', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Server price and fixture QR returned', () => {
+        pm.expect(data.amount).to.eql(1.25);
+        pm.expect(data.qrString).to.eql('SIMULATION-NOT-A-PAYABLE-QR');
+        pm.expect(data.state).to.eql('PENDING');
+      });
+      pm.test('QR stages timed', () => pm.expect(pm.response.headers.get('Server-Timing')).to.match(/catalog;dur=.*provider;dur=.*save;dur=/));
+      pm.collectionVariables.set('orderNumber', data.orderNumber);
+      pm.collectionVariables.set('transactionId', data.transactionId);

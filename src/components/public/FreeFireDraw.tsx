@@ -49,6 +49,15 @@ interface CampaignState {
 
 const SESSION_KEY = "riel-free-fire-draw-entry";
 const CHECKOUT_SESSION_KEY = "riel-free-fire-box-checkout";
+
+function forgetCheckout(key: string, token: string) {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved && JSON.parse(saved)?.token === token) localStorage.removeItem(key);
+  } catch {
+    // Storage can become unavailable after payment. Keep the reward visible.
+  }
+}
 const FALLBACK_ART: Record<string, string> = {
   "weekly-diamond-pass": "/images/packages/mlbb-weekly-transparent.webp",
   "55-diamonds": "/images/mlbb-diamond.webp",
@@ -104,6 +113,8 @@ const MLBB_LABELS: Record<string, string> = { "weekly-diamond-pass": "Weekly Dia
 export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCheckout = false, boxType = "standard", game = "free-fire" }: { modalMode?: boolean; sandboxPreview?: boolean; paidCheckout?: boolean; boxType?: FreeFireBoxType; game?: "free-fire" | "mobile-legends" | "robux" }) {
   const isMlbb = game === "mobile-legends";
   const isRobux = game === "robux";
+  const paidFreeFire = paidCheckout && game === "free-fire";
+  const [resumeAttempt, setResumeAttempt] = useState(0);
   const config = isMlbb ? MLBB_BOX : isRobux ? ROBUX_BOX_CONFIG[boxType] : FREE_FIRE_BOX_CONFIG[boxType];
   const labels: Record<string, string> = isMlbb ? MLBB_LABELS : isRobux ? ROBUX_BOX_REWARD_LABELS : FREE_FIRE_BOX_REWARD_LABELS;
   const REWARD_CARDS = config.rewardKeys.map(key => ({ key, label: labels[key], image: FALLBACK_ART[key] }));
@@ -223,17 +234,26 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
         const saved = localStorage.getItem(checkoutSessionKey);
         if (!saved) return;
         const purchase = JSON.parse(saved) as { token?: string; playerId?: string; zoneId?: string };
-        if (!purchase.token || !/^[a-f0-9]{64}$/.test(purchase.token) || !purchase.playerId) {
+        if (!purchase.token || !/^[a-f0-9]{64}$/.test(purchase.token) || (!paidFreeFire && !purchase.playerId)) {
           localStorage.removeItem(checkoutSessionKey);
           return;
         }
         setCheckoutToken(purchase.token);
-        setPlayerId(purchase.playerId);
+        if (paidFreeFire && purchase.playerId) localStorage.setItem(checkoutSessionKey, JSON.stringify({ token: purchase.token }));
+        setPlayerId(paidFreeFire ? "" : purchase.playerId || "");
+        setCheckoutBusy(true);
         if (isMlbb) setZoneId(purchase.zoneId || "");
         const { response, data } = await requestDraw("/api/free-fire-draw/checkout/check", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ checkoutToken: purchase.token }),
         });
         if (!active) return;
+        const allOpened = data.success && data.entry && (data.entries?.length || 1) >= (data.quantity || 1);
+        if (paidFreeFire && (response.status === 404 || allOpened)) {
+          forgetCheckout(checkoutSessionKey, purchase.token);
+          setCheckoutToken("");
+          setVerificationMessage("");
+          return;
+        }
         if (!response.ok || !data.success) {
           setVerificationMessage("Unable to check this purchase. Try again to resume the same checkout.");
           return;
@@ -267,11 +287,17 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
     };
     void resume();
     return () => { active = false; };
-  }, [paidCheckout, checkoutSessionKey, boxType, isMlbb, requestDraw]);
+  }, [paidCheckout, checkoutSessionKey, boxType, isMlbb, requestDraw, paidFreeFire, resumeAttempt]);
+
+  useEffect(() => {
+    if (!paidFreeFire || !entry || hasNextBox || !checkoutToken) return;
+    forgetCheckout(checkoutSessionKey, checkoutToken);
+  }, [paidFreeFire, entry, hasNextBox, checkoutToken, checkoutSessionKey]);
 
   useEffect(() => {
     if (!pendingEntryId || !pendingPlayerId || !["selected", "processing"].includes(pendingDeliveryStatus || "")) return;
     const usePaidCheck = Boolean(checkoutToken) && (paidCheckout || isMlbb || isRobux);
+    let active = true;
     const timer = window.setInterval(async () => {
       try {
         const { response, data } = await requestDraw(usePaidCheck ? "/api/free-fire-draw/checkout/check" : "/api/free-fire-draw", {
@@ -279,7 +305,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(usePaidCheck ? { checkoutToken } : { entryId: pendingEntryId, playerId: pendingPlayerId }),
         });
-        if (response.ok && data.success && data.entry) {
+        if (active && response.ok && data.success && data.entry) {
           setEntry(data.entry);
           if (data.entries) setEntries(previous => data.entries.length >= previous.length ? data.entries : previous);
         }
@@ -287,7 +313,10 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
         // Keep showing the last provider-confirmed status while the API is unavailable.
       }
     }, 5000);
-    return () => window.clearInterval(timer);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [pendingEntryId, pendingPlayerId, pendingDeliveryStatus, paidCheckout, isMlbb, isRobux, checkoutToken, requestDraw]);
 
   const handleVerify = async () => {
@@ -436,6 +465,10 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
 
   const handleCheckout = async () => {
     if (checkoutBusy || (!verifiedPlayer && !checkoutToken)) return;
+    if (paidFreeFire && checkoutToken && !playerId) {
+      setResumeAttempt(attempt => attempt + 1);
+      return;
+    }
     setCheckoutBusy(true);
     setVerificationMessage("");
     // Instant loading modal so the user never waits 2-5s staring at a frozen button
@@ -454,7 +487,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
     setShowPayment(true);
     try {
       const token = checkoutToken || Array.from(crypto.getRandomValues(new Uint8Array(32)), (value) => value.toString(16).padStart(2, "0")).join("");
-      localStorage.setItem(checkoutSessionKey, JSON.stringify({ token, playerId, ...(isMlbb ? { zoneId } : {}) }));
+      localStorage.setItem(checkoutSessionKey, JSON.stringify(paidFreeFire ? { token } : { token, playerId, ...(isMlbb ? { zoneId } : {}) }));
       setCheckoutToken(token);
       const { response, data } = await requestDraw("/api/free-fire-draw/checkout", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(isMlbb ? { userId: playerId, zoneId, checkoutToken: token } : { playerId, checkoutToken: token, boxType, quantity }), signal: AbortSignal.timeout(60_000),
@@ -483,26 +516,24 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
     } finally { setCheckoutBusy(false); }
   };
 
-  const handlePaymentSuccess = async () => {
+  const handlePaymentSuccess = () => {
+    // The modal already verified this checkout token. Redemption rechecks it on the server.
     setShowPayment(false);
-    setCheckoutBusy(true);
-    try {
-      const { response, data } = await requestDraw("/api/free-fire-draw/checkout/check", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ checkoutToken }),
-      });
-      if (!response.ok || !data.isPaid) throw new Error(data.error || data.notice || "Payment confirmation is pending. Resume this payment to check again.");
-      setPaymentReady(true);
-      setVerificationMessage("");
-    } catch (error) {
-      setVerificationMessage(error instanceof Error ? error.message : "Payment confirmation is pending.");
-    } finally { setCheckoutBusy(false); }
+    setPaymentReady(true);
+    setVerificationMessage("");
   };
 
   const startAnotherBox = () => {
-    localStorage.removeItem(checkoutSessionKey);
-    setQuantity(1); setEntries([]); setBoxPrice(config.price);
+    if (paidFreeFire) {
+      setPlayerId("");
+      setVerifiedPlayer(null);
+      verifyCacheRef.current.clear();
+    }
+    if (!paidFreeFire || !entry) localStorage.removeItem(checkoutSessionKey);
+    setQuantity(1); setEntries([]);
     setCheckoutToken(""); setPaymentData(null); setPaymentReady(false); setCheckoutEnded(false);
     setEntry(null); setShowResult(false); setHighlightedKey(null); setRevealedKey(null); setVerificationMessage(""); setPaidRewards(null);
+    void loadCampaign();
   };
 
   const resetPreview = () => {
@@ -525,6 +556,9 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   const Container = modalMode ? "div" : "main";
   const Heading = modalMode ? "h2" : "h1";
   const displayEntry = entries.at(-1) ?? entry;
+  const buyAnotherBox = paidCheckout && displayEntry && !hasNextBox && !entering ? (
+    <button type="button" className={styles.enterButton} onClick={startAnotherBox} lang="km">ទិញប្រអប់មួយទៀត</button>
+  ) : null;
   const openLabel = quantity > 1 ? `បើក ${quantity} ប្រអប់` : "បើកប្រអប់";
   const boxResults = !entering && entries.length > 1 && (
     <ol className={styles.boxResults} aria-label="Box rewards">
@@ -638,7 +672,8 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
 
         </section>
 
-        {paidCheckout && paymentReady && <div className={styles.paidDrawActions}>
+        {paidCheckout && (paymentReady || buyAnotherBox) && <div className={styles.paidDrawActions}>
+          {!showResult && buyAnotherBox}
           {!modalMode && <p role="status">{hasNextBox && quantity > 1 ? `${quantity - entries.length} remaining` : entry ? "Your reward is saved. View its delivery status below." : "Payment received. Open your box to reveal one of these four rewards."}</p>}
           {hasNextBox && <button type="button" className={styles.enterButton} onClick={handleEnter} disabled={entering || checkoutBusy} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Sparkles size={18} />}{entering ? "កំពុងបើក…" : quantity > 1 ? `Open box ${entries.length + 1} of ${quantity}` : openLabel}</button>}
           {verificationMessage && <p role="alert">{verificationMessage}</p>}
@@ -712,7 +747,6 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
           </button>
         )}
 
-        {paidCheckout && displayEntry && !hasNextBox && !entering && <button type="button" className={styles.secondaryButton} onClick={startAnotherBox}>ទិញប្រអប់មួយទៀត</button>}
         {!modalMode && <LuckyDrawHelp game={game} paidCheckout={paidCheckout} price={boxPrice} />}
         {!modalMode && <Link href="/" className={styles.backLink}>Back to Riel Topup</Link>}
       </div>
@@ -726,6 +760,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
             {!(modalMode && paidCheckout) && <p className={styles.resultEyebrow}>{paidCheckout ? config.name.toUpperCase() : displayEntry.simulated ? "SANDBOX SIMULATION · NO DELIVERY" : "FREE FIRE PROMOTIONAL DRAW"}</p>}
             <h2 id="draw-result-title" className={quantity === 1 && modalMode && paidCheckout ? styles.visuallyHidden : undefined}>{quantity > 1 ? `Box ${entries.length} of ${quantity} - ${displayEntry.rewardLabel}` : modalMode && paidCheckout ? displayEntry.rewardLabel : displayEntry.simulated ? "Your preview result" : "Congratulations!"}</h2>
             {quantity > 1 && hasNextBox && <button type="button" className={styles.enterButton} onClick={() => { closeResult(); void handleEnter(); }}>Open box {entries.length + 1} of {quantity}</button>}
+            {buyAnotherBox}
             {!boxResults && !(modalMode && paidCheckout) && <p className={styles.wonLine}>{displayEntry.simulated ? "You revealed " : "You won "}<strong>{displayEntry.rewardLabel}</strong></p>}
             {!(modalMode && paidCheckout) && <>
             <div className={styles.resultRows}>
@@ -749,7 +784,7 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
       ), document.body)}
       {paidCheckout && showPayment && paymentData && createPortal(
         <div data-box-payment="true">
-          <AbaPayWayV2Modal isOpen data={paymentData} checkoutToken={checkoutToken} paymentCheckUrl={isRobux ? "/api/robux-draw/checkout/check" : isMlbb ? "/api/mlbb-draw/checkout/check" : "/api/free-fire-draw/checkout/check"} successDescription={quantity === 1 ? "Your box is ready to open." : `Your ${quantity} boxes are ready to open.`} onClose={() => setShowPayment(false)} onSuccess={() => { void handlePaymentSuccess(); }} onRetry={() => { setShowPayment(false); void handleCheckout(); }} />
+          <AbaPayWayV2Modal isOpen data={paymentData} checkoutToken={checkoutToken} paymentCheckUrl={isRobux ? "/api/robux-draw/checkout/check" : isMlbb ? "/api/mlbb-draw/checkout/check" : "/api/free-fire-draw/checkout/check"} successDescription={quantity === 1 ? "Your box is ready to open." : `Your ${quantity} boxes are ready to open.`} onClose={() => setShowPayment(false)} onSuccess={handlePaymentSuccess} onRetry={() => { setShowPayment(false); void handleCheckout(); }} />
         </div>, document.body,
       )}
     </Container>

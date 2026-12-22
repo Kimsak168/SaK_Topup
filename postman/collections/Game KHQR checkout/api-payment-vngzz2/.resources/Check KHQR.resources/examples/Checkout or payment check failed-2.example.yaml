@@ -1,0 +1,23 @@
+$kind: http-example
+name: Checkout or payment check failed
+request:
+  url: "{{baseUrl}}/api/payment/khqrpay/check"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: "{}"
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": false,
+        "error": "string"
+      }
+order: 4000

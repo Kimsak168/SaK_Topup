@@ -32,7 +32,9 @@ try {
   const stats = await syncWebBuilderCatalogue({ packages: true });
   assert.equal(stats.games.failed + stats.packages.failed, 0, JSON.stringify(stats));
   assert.deepEqual((await getWebBuilderProducts({ gameCode: "mlbb_global" })).map(product => product.id), ["fixture-mlbb-global"]);
-  assert.deepEqual((await getWebBuilderProducts({ gameCode: "freefire_tw" })).map(product => product.id), ["fixture-ff-tw"]);
+  assert.deepEqual((await getWebBuilderProducts({ gameCode: "freefire_tw" })).map(product => product.id), [], "Unsupported TW products stay out of the KHSGMY catalogue");
+  assert.deepEqual((await getWebBuilderProducts({ gameCode: "freefire_khsgmy" })).map(product => product.id), ["fixture-ff-kh"]);
+  assert.equal(await GamePackage.countDocuments({ supplierProductCode: "fixture-ff-tw" }), 0);
   const moved = await GamePackage.findById(seed._id).lean();
   assert.equal(moved.gameCode, "mlbb_global");
   assert.equal(moved.buyingPrice, 1.1);
@@ -41,7 +43,7 @@ try {
   assert.equal(kh.gameSlug, "admin-mobile");
   assert.equal(kh.sellingPrice, 0.76, "A configured zero margin is respected");
   assert.equal(kh.isActive, false, "New packages await activation");
-  for (const [id, code] of [["fixture-ff-tw", "freefire_tw"], ["fixture-mc-my", "mcgg_my"], ["fixture-blood-mena", "bloodstrike_mena"]]) {
+  for (const [id, code] of [["fixture-mc-my", "mcgg_my"], ["fixture-blood-mena", "bloodstrike_mena"]]) {
     assert.equal((await GamePackage.findOne({ supplierProductCode: id }).lean()).gameCode, code);
   }
   assert.equal((await GamePackage.findOne({ supplierProductCode: "removed-package" }).lean()).supplierAvailable, false);
@@ -57,7 +59,7 @@ try {
     assert.equal(JSON.stringify(await GamePackage.find({}).sort({ _id: 1 }).lean()), before, `${mode} preserves packages`);
   }
   await fetch(`${base}/test/mode?value=valid`);
-  await Game.create({ supplier: "vngzz2", supplierGameCode: "retired-game", slug: "vngzz2-retired", name: "Retired game", image: "/retired.png" });
+  await Game.create({ supplier: "vngzz2", supplierGameCode: "retired-game", slug: "vngzz2-retired", name: "Retired game", image: "/retired.png", isActive: false });
   await GamePackage.create({ supplier: "vngzz2", gameCode: "retired-game", gameSlug: "vngzz2-retired", supplierProductCode: "retired-product", name: "Retired package", sellingPrice: 7 });
   const vngStats = await syncVngzzCatalogue({ packages: true });
   assert.equal(vngStats.packages.failed, 0);

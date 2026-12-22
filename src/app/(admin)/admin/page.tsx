@@ -1,4 +1,5 @@
 "use client";
+import { requestSupplierStatus } from "@/components/admin/supplierRequest";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -103,7 +104,10 @@ export default function AdminOverviewPage() {
     if (manual) setRefreshing(true);
     else setRangeLoading(true);
     try {
-      const response = await fetch(`/api/admin/overview?days=${days}`, { cache: "no-store" });
+      const response = await fetch(`/api/admin/overview?days=${days}${manual ? "&refresh=1" : ""}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(20_000),
+      });
       const body = await response.json();
       if (!response.ok || !body.success) throw new Error(body.error || `HTTP ${response.status}`);
       if (requestId !== activeRequest.current) return;
@@ -133,7 +137,7 @@ export default function AdminOverviewPage() {
   const verifySuppliers = useCallback(async (showToast = true) => {
     setChecking(true);
     try {
-      const initialRes = await fetch("/api/admin/suppliers", { cache: "no-store" });
+      const initialRes = await requestSupplierStatus();
       const initialBody = await initialRes.json();
       if (!initialRes.ok || !initialBody.success) throw new Error(initialBody.error || `HTTP ${initialRes.status}`);
 
@@ -203,7 +207,7 @@ export default function AdminOverviewPage() {
       if (saved) {
         const check = JSON.parse(saved) as SupplierCheck;
         const checkedAt = Date.parse(check.timestamp);
-        if (Number.isFinite(checkedAt) && Date.now() - checkedAt <= 10 * 60_000 && check.vngzz2) {
+        if (Number.isFinite(checkedAt) && Date.now() - checkedAt <= 10 * 60_000 && check.vngzz2?.reseller) {
           setSupplierCheck(check);
           return;
         }

@@ -11,8 +11,13 @@ import {
   VngZz2ConfigError,
   type GenerateQrResult,
 } from "@/lib/services/vngzzPayWayService";
+import { watchOrderPaymentUntilSettled } from "@/lib/services/serverPaymentWatcher";
+import { sendTelegramSystemErrorAlert } from "@/lib/services/telegramNotificationService";
 
-function respondWithOrderQr(orderNumber: string, amount: number, qrResult: GenerateQrResult) {
+const gameFields = "name requiresServer checkoutSupported";
+const packageFields = "name supplierProductCode isActive supplierAvailable sellingPrice buyingPrice";
+
+function respondWithOrderQr(orderNumber: string, amount: number, qrResult: GenerateQrResult, timing: string) {
   try {
     after(async () => {
       await watchOrderPaymentUntilSettled(orderNumber, qrResult.transactionId);
@@ -36,10 +41,8 @@ function respondWithOrderQr(orderNumber: string, amount: number, qrResult: Gener
     expireInSec: qrResult.expireInSec,
     gateway: "aba_payway_v2",
     isSandbox: false,
-  });
+  }, { headers: { "Server-Timing": timing } });
 }
-import { watchOrderPaymentUntilSettled } from "@/lib/services/serverPaymentWatcher";
-import { sendTelegramSystemErrorAlert } from "@/lib/services/telegramNotificationService";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -83,7 +86,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const started = Date.now();
     await connectDB();
+    const connected = Date.now();
 
     let targetOrder = null;
 
@@ -108,13 +113,13 @@ export async function POST(req: NextRequest) {
       // Parallelize game validation and package price lookup
       const [savedGame, pkg] = await Promise.all([
         targetOrder.supplier === "vngzz2"
-          ? Game.findOne({ supplier: "vngzz2", isActive: true, $or: [{ slug: targetOrder.gameSlug }, { supplierGameCode: targetOrder.gameSlug }] }).lean()
+          ? Game.findOne({ supplier: "vngzz2", isActive: true, $or: [{ slug: targetOrder.gameSlug }, { supplierGameCode: targetOrder.gameSlug }] }, gameFields).lean()
           : Promise.resolve(null),
         GamePackage.findOne({
           supplier: targetOrder.supplier || "webbuilder",
           supplierProductCode: targetOrder.supplierProductCode,
           $or: [{ gameSlug: targetOrder.gameSlug }, { gameCode: targetOrder.gameSlug }],
-        }).lean(),
+        }, packageFields).lean(),
       ]);
 
       if (targetOrder.supplier === "vngzz2" && (!savedGame || savedGame.checkoutSupported === false)) {
@@ -134,11 +139,11 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      // Persist the price and its new transaction together after QR generation.
       if (targetOrder.amount !== pkg.sellingPrice) {
         targetOrder.amount = pkg.sellingPrice;
         targetOrder.buyingPrice = pkg.buyingPrice || 0;
         targetOrder.profit = pkg.sellingPrice - (pkg.buyingPrice || 0);
-        await targetOrder.save();
       }
     } else {
       const cleanPlayerId = String(playerId || "").trim();
@@ -160,12 +165,12 @@ export async function POST(req: NextRequest) {
           supplier: cleanSupplier,
           $or: [{ slug: cleanGameSlug }, { supplierGameCode: cleanGameSlug }],
           isActive: true,
-        }).lean(),
+        }, gameFields).lean(),
         GamePackage.findOne({
           supplier: cleanSupplier,
           supplierProductCode: cleanProductCode,
           $or: [{ gameSlug: cleanGameSlug }, { gameCode: cleanGameSlug }],
-        }).lean(),
+        }, packageFields).lean(),
       ]);
 
       if (!game) {
@@ -228,6 +233,7 @@ export async function POST(req: NextRequest) {
 
       // Generate the QR first so new checkouts only perform one parallel DB write roundtrip
       // and never leave orphan unpaid orders in MongoDB if QR creation fails.
+      const providerStarted = Date.now();
       const qrResult = await generateVngZz2Qr({
         retryOnTimeout: true,
         amount: pkg.sellingPrice,
@@ -240,6 +246,7 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      const saveStarted = Date.now();
       const [createdOrder] = await Promise.all([
         Order.create({
           orderNumber: generatedOrderNumber,
@@ -266,7 +273,7 @@ export async function POST(req: NextRequest) {
           paymentStatus: "PENDING",
           fulfillmentStatus: "NOT_STARTED",
         }),
-        Payment.findOneAndUpdate(
+        Payment.updateOne(
           { orderNumber: generatedOrderNumber },
           {
             paymentId: `PAY-${generatedOrderNumber}`,
@@ -277,14 +284,16 @@ export async function POST(req: NextRequest) {
             currency: "USD",
             status: "PENDING",
           },
-          { upsert: true, returnDocument: "after" }
+          { upsert: true }
         ),
       ]);
 
-      return respondWithOrderQr(createdOrder.orderNumber, createdOrder.amount, qrResult);
+      return respondWithOrderQr(createdOrder.orderNumber, createdOrder.amount, qrResult,
+        checkoutTiming(started, connected, providerStarted, saveStarted));
     }
 
     // Existing orderNumber path: customer checkout must always use a provider-issued payment code.
+    const providerStarted = Date.now();
     const qrResult = await generateVngZz2Qr({
       retryOnTimeout: true,
       amount: targetOrder.amount,
@@ -297,6 +306,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const saveStarted = Date.now();
     targetOrder.transactionId = qrResult.transactionId;
     targetOrder.paymentMethod = "aba_payway_v2";
     targetOrder.paymentGateway = "aba_payway_v2";
@@ -309,7 +319,7 @@ export async function POST(req: NextRequest) {
     // Parallelize targetOrder save and Payment upsert for optimal speed
     await Promise.all([
       targetOrder.save(),
-      Payment.findOneAndUpdate(
+      Payment.updateOne(
         { orderNumber: targetOrder.orderNumber },
         {
           paymentId: `PAY-${targetOrder.orderNumber}`,
@@ -320,11 +330,12 @@ export async function POST(req: NextRequest) {
           currency: "USD",
           status: "PENDING",
         },
-        { upsert: true, returnDocument: "after" }
+        { upsert: true }
       ),
     ]);
 
-    return respondWithOrderQr(targetOrder.orderNumber, targetOrder.amount, qrResult);
+    return respondWithOrderQr(targetOrder.orderNumber, targetOrder.amount, qrResult,
+      checkoutTiming(started, connected, providerStarted, saveStarted));
   } catch (error: unknown) {
     const errMessage = error instanceof Error ? error.message : "Unknown payment creation error";
     void sendTelegramSystemErrorAlert({
@@ -333,14 +344,14 @@ export async function POST(req: NextRequest) {
     }).catch(() => {});
 
     if (error instanceof VngZz2ConfigError) {
-      console.warn("[VngZz2 Create] Configuration note:", error.message);
+      console.warn("[KHQRPay ABA] Configuration note:", error.message);
       return NextResponse.json(
         { success: false, error: "Payment gateway is temporarily unconfigured. Please contact support." },
         { status: 400 }
       );
     }
 
-    console.error("[VngZz2 Create] Error generating payment:", error);
+    console.error("[KHQRPay ABA] Error generating payment:", error);
     return NextResponse.json(
       {
         success: false,
@@ -349,4 +360,16 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+function checkoutTiming(started: number, connected: number, providerStarted: number, saveStarted: number) {
+  const finished = Date.now();
+  const timing = {
+    connect: connected - started, catalog: providerStarted - connected,
+    provider: saveStarted - providerStarted, save: finished - saveStarted,
+  };
+  if (process.env.NODE_ENV === "development" || finished - started >= 2000) {
+    console.info("[KHQRPay] checkout timings (ms)", timing);
+  }
+  return Object.entries(timing).map(([stage, ms]) => `${stage};dur=${ms}`).join(", ");
 }

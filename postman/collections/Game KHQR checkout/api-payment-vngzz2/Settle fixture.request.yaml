@@ -1,0 +1,16 @@
+$kind: http-request
+description: Local simulation only. This endpoint belongs to the test payment provider.
+order: 3000
+method: POST
+url: '{{providerUrl}}/test/payment'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {"transactionId":"{{transactionId}}","state":"PAID"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Fixture settled', () => pm.response.to.have.status(200));

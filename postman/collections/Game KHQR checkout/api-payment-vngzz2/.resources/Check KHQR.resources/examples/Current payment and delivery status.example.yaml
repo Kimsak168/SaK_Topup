@@ -1,0 +1,25 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/payment/khqrpay/check"
+  method: POST
+  headers:
+    Accept: application/json
+  body:
+    type: json
+    content: "{}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": false,
+        "orderNumber": "string",
+        "paymentStatus": "string",
+        "isPaid": true,
+        "fulfillmentStatus": "string"
+      }
+order: 1000

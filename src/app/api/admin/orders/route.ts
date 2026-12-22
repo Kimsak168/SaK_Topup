@@ -53,10 +53,47 @@ export async function GET(req: NextRequest) {
     }
     if (conditions.length) filter.$and = conditions;
 
-    const [rawOrders, allOrdersForKpi, allBoxRows] = await Promise.all([
-      Order.find(filter).sort({ createdAt: -1 }).lean().catch(() => []),
-      Order.find({}).lean().catch(() => []),
-      loadLuckyBoxOrders(),
+    const khNow = new Date(Date.now() + 7 * 3600_000);
+    khNow.setUTCHours(0, 0, 0, 0);
+    const todayStartMs = khNow.getTime() - 7 * 3600_000;
+    const completed = { $in: ["$state", ["completed", "delivered"]] };
+    const paidToday = { $and: [
+      { $eq: ["$payment", "PAID"] },
+      { $gte: [{ $ifNull: ["$paidAt", "$createdAt"] }, new Date(todayStartMs)] },
+    ] };
+    // Only the first page * limit regular orders can appear after merging boxes.
+    const [rawOrders, filteredCount, [stats], boxes] = await Promise.all([
+      Order.find(filter, "orderNumber gameSlug gameName packageName supplier supplierProductCode playerId serverId playerName amount buyingPrice profit currency paymentMethod paymentStatus fulfillmentStatus transactionId paidAt fulfilledAt supplierOrderId customerContact adminNotes errorLog createdAt updatedAt")
+        .sort({ createdAt: -1, _id: -1 }).limit(page * limit).lean(),
+      Object.keys(filter).length ? Order.countDocuments(filter) : null,
+      Order.aggregate([
+        { $project: {
+          payment: { $toUpper: "$paymentStatus" },
+          state: { $toLower: "$fulfillmentStatus" },
+          paidAt: 1, createdAt: 1, amount: 1, profit: 1, gameSlug: 1, gameName: 1,
+        } },
+        { $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          completedCount: { $sum: { $cond: [completed, 1, 0] } },
+          pendingCount: { $sum: { $cond: [{ $or: [
+            { $in: ["$state", ["not_started", "pending", "processing"]] },
+            { $eq: ["$payment", "PENDING"] },
+          ] }, 1, 0] } },
+          failedCount: { $sum: { $cond: [{ $or: [
+            { $eq: ["$state", "failed"] }, { $eq: ["$payment", "FAILED"] },
+          ] }, 1, 0] } },
+          totalRevenue: { $sum: { $cond: [completed, "$amount", 0] } },
+          profitToday: { $sum: { $cond: [paidToday, "$profit", 0] } },
+          robuxProfitToday: { $sum: { $cond: [{ $and: [paidToday, {
+            $regexMatch: {
+              input: { $concat: [{ $ifNull: ["$gameSlug", ""] }, " ", { $ifNull: ["$gameName", ""] }] },
+              regex: "robux|roblox", options: "i",
+            },
+          }] }, "$profit", 0] } },
+        } },
+      ]),
+      loadLuckyBoxOrders({ limit: page * limit, supplier, status, search, today: new Date(todayStartMs) }),
     ]);
 
     const normalizeOrder = (o: (typeof rawOrders)[number]) => ({
@@ -88,71 +125,43 @@ export async function GET(req: NextRequest) {
       updatedAt: o.updatedAt || o.createdAt,
     });
 
-    const boxRows = allBoxRows.filter((row) => {
-      if (supplier !== "all" && row.supplier !== supplier) return false;
-      const f = row.fulfillmentStatus.toLowerCase();
-      const p = row.paymentStatus.toLowerCase();
-      if (status === "completed" && !["completed", "delivered"].includes(f)) return false;
-      if (status === "pending" && !(["not_started", "pending", "processing"].includes(f) || p === "pending")) return false;
-      if (status === "failed" && !(f === "failed" || p === "failed")) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        const hay = [row.orderNumber, row.playerId, row.gameName, row.packageName, row.playerName || ""]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    const combined = [...rawOrders.map(normalizeOrder), ...boxRows].sort(
+    const combined = [...rawOrders.map(normalizeOrder), ...boxes.rows].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
-    const total = combined.length;
+    const total = (filteredCount ?? stats?.totalOrders ?? 0) + boxes.total;
     const paginatedOrders = combined.slice((page - 1) * limit, page * limit);
 
-    const khNow = new Date(Date.now() + 7 * 3600_000);
-    khNow.setUTCHours(0, 0, 0, 0);
-    const todayStartMs = khNow.getTime() - 7 * 3600_000;
-
-    const isRobux = (slug?: string, name?: string) => /robux|roblox/i.test(`${slug || ""} ${name || ""}`);
-    const kpiItems = [
-      ...allOrdersForKpi.map((o) => ({
-        paymentStatus: String(o.paymentStatus || "").toUpperCase(),
-        fulfillmentStatus: String(o.fulfillmentStatus || "").toLowerCase(),
-        amount: Number(o.amount || 0),
-        profit: Number(o.profit || 0),
-        effectiveTime: new Date(o.paidAt || o.createdAt).getTime(),
-        isRobux: isRobux(o.gameSlug, o.gameName),
-        isLuckyDraw: false,
-      })),
-      ...allBoxRows.map((b) => ({
-        paymentStatus: String(b.paymentStatus || "").toUpperCase(),
-        fulfillmentStatus: String(b.fulfillmentStatus || "").toLowerCase(),
-        amount: Number(b.amount || 0),
-        profit: Number(b.profit || 0),
-        effectiveTime: new Date(b.paidAt || b.createdAt).getTime(),
-        isRobux: b.boxCategory === "robux",
-        isLuckyDraw: true,
-      })),
-    ];
-
-    const roundMoney = (val: number) => Math.round(val * 100) / 100;
-    const totalOrders = kpiItems.length;
-    const completedCount = kpiItems.filter((i) => ["completed", "delivered"].includes(i.fulfillmentStatus)).length;
-    const pendingCount = kpiItems.filter((i) => ["not_started", "pending", "processing"].includes(i.fulfillmentStatus) || i.paymentStatus === "PENDING").length;
-    const failedCount = kpiItems.filter((i) => i.fulfillmentStatus === "failed" || i.paymentStatus === "FAILED").length;
-    const totalRevenue = roundMoney(kpiItems
-      .filter((i) => ["completed", "delivered"].includes(i.fulfillmentStatus))
-      .reduce((sum, i) => sum + i.amount, 0));
-    const paidTodayItems = kpiItems.filter((i) => i.paymentStatus === "PAID" && i.effectiveTime >= todayStartMs);
-    const profitToday = roundMoney(paidTodayItems.reduce((sum, i) => sum + i.profit, 0));
-    const robuxProfitToday = roundMoney(paidTodayItems.filter((i) => i.isRobux).reduce((sum, i) => sum + i.profit, 0));
-    const luckyDrawPaidToday = paidTodayItems.filter((i) => i.isLuckyDraw);
-    const luckyDrawTotalToday = roundMoney(luckyDrawPaidToday.reduce((sum, i) => sum + i.amount, 0));
-    const luckyDrawProfitToday = roundMoney(luckyDrawPaidToday.reduce((sum, i) => sum + i.profit, 0));
-    const luckyDrawCountToday = luckyDrawPaidToday.length;
-
+    const roundMoney = (value: number) => Math.round(value * 100) / 100;
+    const totalOrders = (stats?.totalOrders ?? 0) + boxes.buckets.reduce((n, box) => n + box.count, 0);
+    let completedCount = stats?.completedCount ?? 0;
+    let pendingCount = stats?.pendingCount ?? 0;
+    let failedCount = stats?.failedCount ?? 0;
+    let revenue = stats?.totalRevenue ?? 0;
+    let boxProfit = 0;
+    let boxRevenue = 0;
+    let robuxProfit = stats?.robuxProfitToday ?? 0;
+    let luckyDrawCountToday = 0;
+    for (const box of boxes.buckets) {
+      const state = box.fulfillmentStatus.toLowerCase();
+      const payment = box.paymentStatus.toUpperCase();
+      if (state === "completed" || state === "delivered") {
+        completedCount += box.count;
+        revenue += box.amount;
+      }
+      if (["not_started", "pending", "processing"].includes(state) || payment === "PENDING") pendingCount += box.count;
+      if (state === "failed" || payment === "FAILED") failedCount += box.count;
+      if (payment === "PAID" && new Date(box.paidAt || box.createdAt).getTime() >= todayStartMs) {
+        luckyDrawCountToday += box.count;
+        boxProfit += box.profit;
+        boxRevenue += box.amount;
+        if (box.boxCategory === "robux") robuxProfit += box.profit;
+      }
+    }
+    const totalRevenue = roundMoney(revenue);
+    const profitToday = roundMoney((stats?.profitToday ?? 0) + boxProfit);
+    const robuxProfitToday = roundMoney(robuxProfit);
+    const luckyDrawTotalToday = roundMoney(boxRevenue);
+    const luckyDrawProfitToday = roundMoney(boxProfit);
     return NextResponse.json({
       success: true,
       orders: paginatedOrders,

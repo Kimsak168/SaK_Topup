@@ -68,7 +68,7 @@ export default function AdminPaymentsPage() {
     try {
       setTestingGatewayId(gatewayId);
       if (gatewayId === "aba_payway_v2") {
-        const res = await fetch("/api/payment/vngzz2/health");
+        const res = await fetch("/api/payment/khqrpay/health");
         const data = await res.json();
         if (data.available) {
           toast.success("ABA PayWay V2 is OPERATIONAL", {

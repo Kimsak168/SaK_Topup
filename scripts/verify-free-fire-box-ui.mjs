@@ -3,7 +3,7 @@
 // scripts/performance/free-fire-box.test.mjs.
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
-import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createServer } from "node:net";
@@ -69,7 +69,7 @@ try {
   });
   const payload = (boxType = "standard") => {
     const isVip = boxType === "vip", isPaid = isVip ? vipPaid : paid;
-    const price = isVip ? 2 : 0.68, orderNumber = isVip ? "VIPBOX-UI-FIXTURE" : "FFBOX-UI-FIXTURE";
+    const price = isVip ? 1.99 : 0.68, orderNumber = isVip ? "VIPBOX-UI-FIXTURE" : "FFBOX-UI-FIXTURE";
     return { success: true, boxType, price, orderNumber, playerId: "12345678", playerName: "Fixture Player", paymentStatus: isPaid ? "PAID" : "PENDING", isPaid, notice: null, rewards: isVip ? vipRewards : rewards, entry: isVip ? vipEntry : savedEntry, payment: { orderNumber, transactionId: isVip ? "VIP-PAYBOX-UI" : "PAYBOX-UI", amount: price, currency: "USD", packageName: isVip ? "Free Fire VIP Lucky Box" : "Free Fire Lucky Box", gameName: "Free Fire", paymentStatus: isPaid ? "PAID" : "PENDING", qrString: "SIMULATION-NOT-A-PAYABLE-QR", expireInSec: 180 } };
   };
   const mlbbPayload = () => ({ success: true, price: 1.29, orderNumber: "MLBBBOX-UI-FIXTURE", userId: "12345678", zoneId: "1234", playerName: "Fixture Player", paymentStatus: mlbbPaid ? "PAID" : "PENDING", isPaid: mlbbPaid, notice: null, rewards: mlbbRewards, entry: mlbbEntry, payment: { orderNumber: "MLBBBOX-UI-FIXTURE", transactionId: "MLBB-PAYBOX-UI", amount: 1.29, currency: "USD", packageName: "Mobile Legends Lucky Box", gameName: "Mobile Legends", paymentStatus: mlbbPaid ? "PAID" : "PENDING", qrString: "SIMULATION-NOT-A-PAYABLE-QR", expireInSec: 180 } });
@@ -100,7 +100,7 @@ try {
         } else body = { success: true, entry: { ...(freeEntry || savedEntry), deliveryStatus: "delivered" } };
       }
       else if (path === "/api/mlbb-draw") body = { success: true, isOpen: false, campaignStatus: "Disabled", entriesRemaining: 100, rewards: [], notice: "The free draw is not open yet." };
-      else if (path === "/api/free-fire-draw/checkout" && request.method === "GET") body = { success: true, boxType, isOpen: true, entriesRemaining: 100, rewards: boxType === "vip" ? vipRewards : rewards, notice: null, price: boxType === "vip" ? 2 : 0.68, currency: "USD" };
+      else if (path === "/api/free-fire-draw/checkout" && request.method === "GET") body = { success: true, boxType, isOpen: true, entriesRemaining: 100, rewards: boxType === "vip" ? vipRewards : rewards, notice: null, price: boxType === "vip" ? 1.99 : 0.68, currency: "USD" };
       else if (path.endsWith("/verify")) body = { success: true, playerName: "Fixture Player" };
       else if (path === "/api/mlbb-draw/checkout" && request.method === "GET") body = { success: true, isOpen: true, entriesRemaining: 100, rewards: mlbbRewards, notice: null, price: 1.29, currency: "USD" };
       else if (path === "/api/mlbb-draw/checkout" || path === "/api/mlbb-draw/checkout/check") body = mlbbPayload();
@@ -233,6 +233,27 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 960, mobile: false, deviceScaleFactor: 1 });
   await evaluate('[...document.querySelectorAll("[role=dialog] button")].find(b=>b.textContent.trim()==="បើកប្រអប់").click()');
   await waitFor('document.querySelector("[data-box-payment]")');
+  const downloadButton = '[...document.querySelectorAll("[data-box-payment] button")].find(b=>b.textContent.includes("Download QR")&&!b.disabled)';
+  await waitFor(downloadButton);
+  await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: profile });
+  await evaluate(`Object.defineProperty(navigator,"maxTouchPoints",{configurable:true,value:0}) && true`);
+  await evaluate(`${downloadButton}.click()`);
+  let png;
+  for (let attempt = 0; attempt < 50 && !png; attempt++) {
+    await delay(100);
+    png = await readFile(join(profile, "KHQR-PAYBOX-UI.png")).catch(() => null);
+  }
+  assert.ok(png, "Browser saved the checkout QR file");
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(png.readUInt32BE(16), 768);
+  await evaluate(`Object.defineProperty(navigator,"maxTouchPoints",{configurable:true,value:5});
+    navigator.canShare = ({files}) => files[0].type === "image/png";
+    navigator.share = async ({files}) => { window.sharedQr = files[0]; };`);
+  await evaluate(`${downloadButton}.click()`);
+  assert.equal(await evaluate("window.sharedQr?.name"), "KHQR-PAYBOX-UI.png");
+  assert.equal(await evaluate("window.sharedQr?.size"), png.length);
+  await evaluate("delete navigator.maxTouchPoints; delete navigator.canShare; delete navigator.share; delete window.sharedQr");
+  console.log("Desktop PNG download and simulated mobile file sharing passed.");
   assert.equal(await evaluate('document.querySelector("[role=dialog]").innerText.includes("Payment confirmed")'), false);
   paid = true;
   await waitFor('!document.querySelector("[data-box-payment]") && document.querySelector("[data-paid-reveal]") && !document.querySelector("[data-gift-stage]")');
@@ -243,6 +264,7 @@ try {
   assert.equal(await evaluate('document.querySelectorAll("[data-single-draw]").length'), 1, "Paid checkout shows one tall draw window");
   assert.equal(await evaluate('document.querySelector("#free-fire-modal-player-id").getBoundingClientRect().height'), 0);
   await shot("rewards-desktop.png");
+  assert.deepEqual(await evaluate('Object.keys(JSON.parse(localStorage.getItem("riel-free-fire-box-checkout")))'), ["token"]);
   for (const width of [390, 320]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 820, mobile: true, deviceScaleFactor: 1 });
     await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
@@ -263,8 +285,10 @@ try {
   await evaluate('[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Close Lucky Draw").click()');
   await waitFor('!document.querySelector("[role=dialog]")');
   await evaluate('window.dispatchEvent(new CustomEvent("open-lucky-draw",{detail:{category:"free-fire"}}))');
-  await waitFor('document.querySelector("[data-single-draw] [data-reward]")?.dataset.reward === "weekly-lite"');
+  await waitFor('document.querySelector("#free-fire-modal-player-id:enabled")?.value === ""');
+  assert.equal(await evaluate('localStorage.getItem("riel-free-fire-box-checkout")'), null);
   await evaluate('[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Close Lucky Draw").click()');
+  if (!process.env.FREE_FIRE_ONLY) {
   await waitFor('!document.querySelector("[role=dialog]")');
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 960, mobile: false, deviceScaleFactor: 1 });
   await send("Page.navigate", { url: origin + "/" });
@@ -274,7 +298,7 @@ try {
   const giftCards = await evaluate('[...document.querySelectorAll("img")].filter(img=>img.getAttribute("src")==="/images/lucky-draw/free-fire-gift-box.webp").map(img=>({fullImage:getComputedStyle(img).objectFit==="contain", label:img.closest("button").textContent}))');
   assert.equal(giftCards.every((card) => card.fullImage), true);
   assert.equal(giftCards.some((card) => card.label.includes("$0.68")), true);
-  assert.equal(giftCards.some((card) => card.label.includes("VIP") && card.label.includes("$2.00")), true);
+  assert.equal(giftCards.some((card) => card.label.includes("VIP") && card.label.includes("$1.99")), true);
   await waitFor('[...document.querySelectorAll("img")].some(img=>img.getAttribute("src")==="/images/lucky-draw/mobile-legends-gift-box-black.webp"&&img.complete&&img.naturalWidth>0)');
   const mobileLegendsCard = await evaluate('(() => {const img=[...document.querySelectorAll("img")].find(img=>img.getAttribute("src")==="/images/lucky-draw/mobile-legends-gift-box-black.webp");return {fullImage:getComputedStyle(img).objectFit==="contain",label:img.closest("button").textContent};})()');
   assert.equal(mobileLegendsCard.fullImage, true);
@@ -324,7 +348,7 @@ try {
   assert.equal(await evaluate('document.querySelector("[data-draw-result]").textContent.includes("Copy reference")'), false);
   await shot("mlbb-paid-result.png");
   await evaluate('[...document.querySelectorAll("[data-draw-result] button")].find(b=>b.getAttribute("aria-label")==="Close result").click()');
-  assert.equal(await evaluate('JSON.parse(localStorage.getItem("riel-mlbb-box-checkout")).token !== JSON.parse(localStorage.getItem("riel-free-fire-box-checkout")).token'), true, "MLBB and Free Fire keep separate purchases");
+  assert.equal(await evaluate('Boolean(localStorage.getItem("riel-mlbb-box-checkout")) && !localStorage.getItem("riel-free-fire-box-checkout")'), true);
   console.log("Mobile Legends: ID validation, USD 1.29 payment lock, 99% displayed odds, paid reveal and delivery receipt passed.");
   await evaluate('[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Close Lucky Draw").click()');
   await waitFor('!document.querySelector("[role=dialog]")');
@@ -332,6 +356,7 @@ try {
   await waitFor('document.querySelector("[data-single-draw] [data-reward]")?.dataset.reward === "55-diamonds"');
   await evaluate('[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Close Lucky Draw").click()');
   await waitFor('!document.querySelector("[role=dialog]")');
+  }
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 960, mobile: false, deviceScaleFactor: 1 });
   await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
   await evaluate('window.dispatchEvent(new CustomEvent("open-lucky-draw",{detail:{category:"vip"}}))');
@@ -339,7 +364,7 @@ try {
   const vipStyle = await dialogStyle();
   assert.equal(vipStyle.background, freeFireStyle.background, "VIP shares the Free Fire popup theme");
   assert.equal(vipStyle.heading, freeFireStyle.heading);
-  assert.equal(await evaluate('document.querySelector("[role=dialog]").textContent.includes("$2.00")'), true);
+  assert.equal(await evaluate('document.querySelector("[role=dialog]").textContent.includes("$1.99")'), true);
   assert.equal(await evaluate('document.querySelector("[role=dialog]").textContent.includes("11,500 Diamonds")'), true);
   await shot("vip-gift-popup.png");
   for (const width of [390, 320]) {
@@ -353,7 +378,7 @@ try {
   await waitFor('[...document.querySelectorAll("[role=dialog] button")].some(b=>b.textContent.trim()==="បើកប្រអប់"&&!b.disabled)');
   await evaluate('[...document.querySelectorAll("[role=dialog] button")].find(b=>b.textContent.trim()==="បើកប្រអប់").click()');
   await waitFor('document.querySelector("[data-box-payment]")');
-  assert.equal(await evaluate('document.querySelector("[data-box-payment]").textContent.includes("2.00")'), true);
+  assert.equal(await evaluate('document.querySelector("[data-box-payment]").textContent.includes("1.99")'), true);
   assert.equal(await evaluate('document.querySelector("[data-paid-reveal]") !== null'), false, "VIP draw stays locked before settlement");
   vipPaid = true;
   await waitFor('!document.querySelector("[data-box-payment]") && document.querySelector("[data-paid-reveal]") && !document.querySelector("[data-gift-stage]")');
@@ -364,11 +389,13 @@ try {
   await shot("vip-paid-result.png");
   await evaluate('[...document.querySelectorAll("[data-draw-result] button")].find(b=>b.getAttribute("aria-label")==="Close result").click()');
   assert.equal(await evaluate('document.querySelector("[data-single-draw] [data-reward]")?.dataset.reward'), "diamonds-11500");
-  assert.equal(await evaluate('JSON.parse(localStorage.getItem("riel-free-fire-vip-box-checkout")).token !== JSON.parse(localStorage.getItem("riel-free-fire-box-checkout")).token'), true, "VIP and standard purchases keep separate tokens");
-  console.log("VIP: USD 2 payment, unpaid lock, confirmed reveal, 11,500 Diamonds receipt and purchase isolation passed.");
+  assert.equal(await evaluate('localStorage.getItem("riel-free-fire-vip-box-checkout")'), null);
+  await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="ទិញប្រអប់មួយទៀត").click()');
+  await waitFor('document.querySelector("#free-fire-modal-player-id:enabled")?.value === ""');
+  console.log("VIP: USD 1.99 payment, unpaid lock, confirmed reveal, 11,500 Diamonds receipt and purchase isolation passed.");
   await evaluate('[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Close Lucky Draw").click()');
   await waitFor('!document.querySelector("[role=dialog]")');
-  if (!process.argv.includes("--draw-only")) {
+  if (!process.env.FREE_FIRE_ONLY && !process.argv.includes("--draw-only")) {
   await send("Page.navigate", { url: origin + "/game" });
   await waitFor('location.pathname==="/games" && document.body?.innerText.includes("All Games")');
   assert.ok(await evaluate("window.__extensionMarkersInjected > 0"), "Extension markers were injected before hydration");
@@ -377,7 +404,7 @@ try {
   }
   assert.equal(hydrationWarnings.length, 0, hydrationWarnings.join("\n"));
   assert.equal(errors.length, 0, JSON.stringify(errors));
-  console.log("Browser checks passed: Lucky Box checkout and draw, responsive layouts, gift artwork, /game redirect, and hydration with injected browser-extension markers. Screenshots: " + output);
+  console.log(process.env.FREE_FIRE_ONLY ? "Free Fire standard and VIP checkout reset passed." : "Browser checks passed: Lucky Box checkout and draw, responsive layouts, gift artwork, /game redirect, and hydration with injected browser-extension markers. Screenshots: " + output);
 } finally {
   if (ws?.readyState === WebSocket.OPEN) { ws.send(JSON.stringify({ id: 999999, method: "Browser.close" })); await delay(300); }
   ws?.close();
