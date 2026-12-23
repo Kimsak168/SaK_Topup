@@ -58,7 +58,7 @@
 }
 
 .cardSelected .artwork {
-  box-shadow: 0 0 0 2px #f9a8d4;
+  box-shadow: 0 0 0 2px #fbbf24;
 }
 
 .titleWrap {
@@ -81,12 +81,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .card:hover .title {
-    color: #f472b6 !important;
+    color: #FDE047 !important;
   }
 }
 
 .comingSoon {
-  color: #f472b6 !important;
+  color: #FDE047 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

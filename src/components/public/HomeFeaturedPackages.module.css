@@ -7,8 +7,8 @@
   background: linear-gradient(150deg, #1c1e2c, #08090f);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
 }
-.heading { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--storefront-text-accent, #f472b6); font-family: var(--font-khmer), sans-serif; font-size: clamp(18px, 2.2vw, 25px); font-weight: 800; line-height: 1.6; }
-.heading svg { flex-shrink: 0; color: #f9a8d4; }
+.heading { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: #fde047; font-family: var(--font-khmer), sans-serif; font-size: clamp(18px, 2.2vw, 25px); font-weight: 800; line-height: 1.6; }
+.heading svg { flex-shrink: 0; color: #fbbf24; }
 .grid { --card-gap: 16px; display: grid; width: min(100%, 680px); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--card-gap); margin-inline: 0; padding: 2px 0; }
 .card {
   display: flex;
@@ -20,7 +20,7 @@
   border: 1px solid rgba(251, 191, 36, 0.34);
   border-radius: 16px;
   background: linear-gradient(180deg, #111520 0%, #08090f 100%);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(244,114,182, 0.08);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(253, 224, 71, 0.08);
   color: #f5f5f7;
   cursor: pointer;
   -webkit-user-select: none;
@@ -29,11 +29,11 @@
 }
 .card:hover {
   transform: translateY(-4px);
-  border-color: rgba(244,114,182, 0.72);
+  border-color: rgba(253, 224, 71, 0.72);
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.58), 0 0 22px rgba(251, 191, 36, 0.18);
 }
 .card:active { transform: translateY(-1px) scale(0.98); }
-.card:focus-visible { outline: 2px solid #f472b6; outline-offset: 3px; }
+.card:focus-visible { outline: 2px solid #fde047; outline-offset: 3px; }
 .artwork {
   display: block;
   width: 100%;
@@ -47,7 +47,7 @@
 .cardTitle {
   margin: 12px 8px 0;
   padding-inline: 4px;
-  color: var(--storefront-text-accent, #f472b6);
+  color: #fde047;
   font-family: var(--font-khmer), sans-serif;
   font-size: 15.5px;
   font-weight: 800;
@@ -65,11 +65,11 @@
   border: 1px solid rgba(251, 191, 36, 0.38);
   border-radius: 10px;
   background: rgba(251, 191, 36, 0.1);
-  color: var(--storefront-text-accent, #f472b6);
+  color: #fde047;
   font: 850 15.5px/1.3 var(--font-inter), sans-serif;
   transition: background 200ms ease, border-color 200ms ease;
 }
-.card:hover .price { background: rgba(251, 191, 36, 0.18); border-color: rgba(244,114,182, 0.62); }
+.card:hover .price { background: rgba(251, 191, 36, 0.18); border-color: rgba(253, 224, 71, 0.62); }
 .notice { margin: 16px 0 0; color: var(--storefront-muted, #a9b8c8); font-size: 11px; line-height: 1.5; text-align: center; }
 @media (max-width: 600px) {
   .section { margin: 14px auto 22px; padding: 14px 11px 12px; border-radius: 18px; }

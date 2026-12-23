@@ -71,8 +71,8 @@
   white-space: nowrap;
   font-weight: 800;
   letter-spacing: -0.025em;
-  color: #f9a8d4;
-  background-image: linear-gradient(135deg, #fce7f3 0%, #f9a8d4 48%, #db2777 100%);
+  color: #FBBF24;
+  background-image: linear-gradient(135deg, #FFF4B0 0%, #FBBF24 48%, #D97706 100%);
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -81,12 +81,12 @@
 .caret {
   display: inline-block;
   margin-left: 1.5px;
-  color: #f9a8d4;
+  color: #FBBF24;
   font-weight: 300;
   font-size: 0.95em;
   animation: caret-blink 0.8s steps(2, start) infinite;
   user-select: none;
-  -webkit-text-fill-color: #f9a8d4;
+  -webkit-text-fill-color: #FBBF24;
 }
 
 .brandBadge {
@@ -163,7 +163,7 @@
 }
 
 .navLink:hover,
-.navLinkActive { color: var(--storefront-text-accent, #f472b6); }
+.navLinkActive { color: #FDE047; }
 .navLink:hover { background: rgb(181 71 121 / .08); }
 .navLinkActive { font-weight: 650; }
 .navLinkActive::after { right: 6px; left: 6px; }
@@ -207,7 +207,7 @@
   color: #ffffff;
 }
 .searchButton:active,
-.menuButton:active { transform: scale(.92); color: var(--storefront-text-accent, #f472b6); }
+.menuButton:active { transform: scale(.92); color: #FDE047; }
 .searchButton:focus-visible,
 .menuButton:focus-visible,
 .drawerClose:focus-visible,
@@ -288,7 +288,7 @@
   display: none;
   font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
-.drawerWordmark strong { color: #f9a8d4; font-weight: inherit; }
+.drawerWordmark strong { color: #FBBF24; font-weight: inherit; }
 
 .drawerClose {
   display: flex;

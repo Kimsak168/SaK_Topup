@@ -179,12 +179,12 @@ function OrderTrackingContent() {
               {orders.map((order) => (
                 <div
                   key={order.orderNumber}
-                  className="min-w-0 rounded-2xl border border-[rgba(244,114,182,0.3)] bg-[#0e121b] p-4 sm:p-6 space-y-4 shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+                  className="min-w-0 rounded-2xl border border-[rgba(253,224,71,0.3)] bg-[#0e121b] p-4 sm:p-6 space-y-4 shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
                 >
                   {/* Branded Website Receipt Header */}
                   <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-white/15">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="relative size-9 shrink-0 overflow-hidden rounded-xl border border-[rgba(244,114,182,0.45)] bg-[#090b10] p-0.5">
+                      <div className="relative size-9 shrink-0 overflow-hidden rounded-xl border border-[rgba(253,224,71,0.45)] bg-[#090b10] p-0.5">
                         <Image
                           src="/images/riel-emblem-logo.webp"
                           alt="Riel Topup"
@@ -194,11 +194,11 @@ function OrderTrackingContent() {
                         />
                       </div>
                       <div className="min-w-0">
-                        <span className="block text-sm font-black text-[#f472b6] tracking-tight">Riel Topup</span>
+                        <span className="block text-sm font-black text-[#fde047] tracking-tight">Riel Topup</span>
                         <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Official Order Receipt</span>
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-full border border-[rgba(244,114,182,0.28)] bg-[rgba(244,114,182,0.08)] px-2.5 py-0.5 text-[10px] font-bold text-[#f472b6]">
+                    <span className="shrink-0 rounded-full border border-[rgba(253,224,71,0.28)] bg-[rgba(253,224,71,0.08)] px-2.5 py-0.5 text-[10px] font-bold text-[#fde047]">
                       rieltopup.store
                     </span>
                   </div>
@@ -206,7 +206,7 @@ function OrderTrackingContent() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-all font-mono font-bold text-[#f472b6] text-base">
+                        <span className="break-all font-mono font-bold text-[#fde047] text-base">
                           {order.orderNumber}
                         </span>
                         <span
@@ -239,7 +239,7 @@ function OrderTrackingContent() {
                       <span className="text-[10px] uppercase font-bold text-slate-400">
                         Paid Amount
                       </span>
-                      <div className="text-lg font-black text-[#f472b6]">
+                      <div className="text-lg font-black text-[#fde047]">
                         ${order.amount.toFixed(2)} {order.currency}
                       </div>
                     </div>
@@ -249,7 +249,7 @@ function OrderTrackingContent() {
                     <div className="p-3 rounded-xl bg-[#080b11] border border-white/10">
                       <span className="text-slate-400 text-[10px]">Game & Denomination:</span>
                       <p className="font-bold text-white mt-0.5">{order.gameName}</p>
-                      <p className="text-[#f472b6] text-[11px] font-semibold">{order.packageName}</p>
+                      <p className="text-[#fde047] text-[11px] font-semibold">{order.packageName}</p>
                     </div>
 
                     <div className="p-3 rounded-xl bg-[#080b11] border border-white/10">

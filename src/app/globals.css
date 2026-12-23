@@ -427,7 +427,7 @@
 }
 
 .gradient-text-saksuuu {
-  background: linear-gradient(135deg, #FCE7F3 0%, #F9A8D4 30%, #F472B6 70%, #EC4899 100%);
+  background: linear-gradient(135deg, #FFF4B0 0%, #FDE047 30%, #FBBF24 70%, #D97706 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -660,7 +660,7 @@ html:has(.admin-theme) {
   .product-card-enter { animation: none; }
 }
 
-/* Use the storefront accent on public pages and retain gold in the dashboard. */
+/* Keep pink brand text readable in the new gold storefront palette. */
 :root :is(
   [class*="text-pink-"]:not(svg), [class*="text-fuchsia-"]:not(svg),
   [class~="text-primary"]:not(svg), [class~="text-accent-foreground"]:not(svg),
@@ -670,8 +670,8 @@ html:has(.admin-theme) {
   [class~="text-[#F9A8D4]"]:not(svg), [class~="text-[#E9439C]"]:not(svg),
   [class~="text-[#A94776]"]:not(svg), [class~="text-[#B54779]"]:not(svg)
 ) {
-  color: var(--storefront-text-accent, #FDE047) !important;
-  -webkit-text-fill-color: var(--storefront-text-accent, #FDE047) !important;
+  color: #FDE047 !important;
+  -webkit-text-fill-color: #FDE047 !important;
 }
 
 .admin-shell-light :is(

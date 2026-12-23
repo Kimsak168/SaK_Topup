@@ -36,7 +36,7 @@
 
 .storefront-eyebrow {
   margin-bottom: 5px;
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .13em;
@@ -74,7 +74,7 @@
   left: 13px;
   width: 17px;
   height: 17px;
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   transform: translateY(-50%);
   pointer-events: none;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease;
@@ -82,7 +82,7 @@
 
 .storefront-search-field:focus-within .storefront-search-icon {
   transform: translateY(-50%) scale(1.12);
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .storefront-search input {
@@ -129,7 +129,7 @@
 
 .storefront-search-clear:hover {
   background: var(--storefront-soft);
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   transform: scale(1.06);
 }
 
@@ -214,7 +214,7 @@
 }
 
 .storefront-catalogue-heading h2 {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 21px;
   font-weight: 750;
   line-height: 1.3;
@@ -340,7 +340,7 @@
 
 .home-hero-secondary:hover,
 .home-inline-link:hover {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .home-hero-banner {
@@ -387,14 +387,14 @@
 .storefront-category-filters button:hover,
 .home-package-filters button:hover {
   border-color: var(--storefront-primary-hover);
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .storefront-category-filters button[aria-pressed="true"],
 .home-package-filters button[aria-pressed="true"] {
   border-color: var(--storefront-primary-hover);
   background: color-mix(in srgb, var(--storefront-primary) 14%, var(--storefront-card));
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .home-section {
@@ -507,7 +507,7 @@
   align-items: center;
   border: 0;
   background: transparent;
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 11px;
   font-weight: 700;
   text-decoration: none;
@@ -703,7 +703,7 @@
   place-items: center;
   border-radius: 10px;
   background: color-mix(in srgb, var(--storefront-primary) 15%, var(--storefront-card));
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 11px;
   font-weight: 750;
 }
@@ -749,7 +749,7 @@
   border: 1px solid var(--storefront-border);
   border-radius: 9px;
   background: var(--storefront-soft);
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 10px;
   font-weight: 800;
 }
@@ -757,7 +757,7 @@
 .home-payment-mark-aba {
   border-color: var(--storefront-border);
   background: color-mix(in srgb, var(--storefront-primary) 15%, var(--storefront-card));
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .game-card-selected {
@@ -778,7 +778,7 @@
 
 .public-theme .game-card:hover .game-card-cta,
 .public-theme .game-card-selected .game-card-cta {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 @media (max-width: 767px) {
@@ -970,11 +970,11 @@
 .public-theme .topup-back-home:hover {
   border-color: var(--storefront-primary);
   background: color-mix(in srgb, var(--storefront-primary) 12%, var(--storefront-card));
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .topup-back-home svg {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .topup-step-number {
@@ -1140,14 +1140,14 @@
 }
 
 .topup-summary-heading svg {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .topup-payment-assurance {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 10px;
   font-weight: 600;
 }
@@ -1203,7 +1203,7 @@
 
 .topup-summary-package,
 .topup-summary-account-verified {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .topup-summary-pricing {
@@ -1216,7 +1216,7 @@
 }
 
 .topup-summary-discount {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .topup-summary-total-label {
@@ -1224,7 +1224,7 @@
 }
 
 .topup-summary-total {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1237,7 +1237,7 @@
 }
 
 .topup-order-summary .topup-payment-assurance svg {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .topup-mobile-payment-bar {
@@ -1278,7 +1278,7 @@
 }
 
 .storefront-footer-explore-title {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .storefront-footer-copy {
@@ -1296,7 +1296,7 @@
 }
 
 .storefront-footer-link:hover {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .storefront-footer-bottom {
@@ -1710,7 +1710,7 @@ body:has(.public-theme) {
 .public-theme .topup-summary-heading svg,
 .public-theme .topup-payment-assurance,
 .public-theme .storefront-footer-link:hover {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .storefront-search input {
@@ -1731,7 +1731,7 @@ body:has(.public-theme) {
 .public-theme .storefront-search-submit {
   color: #0b0d12;
   font-weight: 800;
-  background: linear-gradient(135deg, #db2777 0%, #ec4899 52%, #f472b6 100%);
+  background: linear-gradient(135deg, #d97706 0%, #f59e0b 52%, #fde047 100%);
   background-size: 180% 100%;
   animation: none;
   box-shadow: 0 3px 0 #92400e, 0 6px 18px rgba(245, 158, 11, 0.28);
@@ -1806,7 +1806,7 @@ body:has(.public-theme) {
 }
 
 .public-theme .ticker-wrapper a {
-  background-image: linear-gradient(90deg, #f472b6 0%, #f9a8d4 55%, #fbcfe8 100%);
+  background-image: linear-gradient(90deg, #fde047 0%, #fbbf24 55%, #fef08a 100%);
   background-size: 100% 100%;
   animation: none;
 }
@@ -1816,7 +1816,7 @@ body:has(.public-theme) {
   border-radius: 999px;
   border: 1px solid rgba(251, 191, 36, 0.24);
   background: rgba(251, 191, 36, 0.08);
-  color: var(--storefront-text-accent, #f472b6);
+  color: #fde047;
   font-size: 11px;
   font-weight: 700;
 }
@@ -1978,7 +1978,7 @@ body:has(.public-theme) {
 .public-theme .topup-summary-total,
 .public-theme .topup-summary-discount,
 .public-theme .topup-order-summary .topup-payment-assurance svg {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .storefront-footer {
@@ -1987,7 +1987,7 @@ body:has(.public-theme) {
 }
 
 .public-theme .storefront-footer-brand :is([class~="text-[#172033]"]) {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .topup-mobile-payment-bar {
@@ -2041,7 +2041,7 @@ body:has(.public-theme) {
 }
 
 .public-theme :is([class~="text-[#16A34A]"], [class~="text-[#15803D]"], [class~="text-[#004B87]"], [class~="text-[#2779A7]"]) {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme :is([class~="border-[#BBF7D0]"], [class~="border-[#DCFCE7]"], [class~="border-[#22C55E]/30"], [class~="border-[#16A34A]"]) {
@@ -2100,7 +2100,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 }
 
 .public-theme :is([class~="hover:text-[#16A34A]"]:hover, [class~="active:text-[#22C55E]"]:active) {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme [class~="bg-emerald-50"][class~="text-[#22C55E]"] {
@@ -2174,12 +2174,12 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
   [class~="text-purple-200"], [class~="text-purple-300"], [class~="text-purple-400"],
   [class~="text-violet-200"], [class~="text-violet-300"], [class~="text-violet-400"],
   [class~="text-[#7C3AED]"], [class~="text-[#A855F7]"], [class~="text-[#C084FC]"]) {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme main :is([class~="text-emerald-300"], [class~="text-emerald-400"],
   [class~="text-emerald-600"], [class~="text-emerald-700"], [class~="text-emerald-800"]) {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme main :is([class~="text-amber-200"], [class~="text-amber-300"], [class~="text-amber-400"]) {
@@ -2218,11 +2218,11 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 }
 
 .public-theme main :is([class~="hover:text-white"], [class~="group-hover:text-white"]):hover {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme main .group:hover [class~="group-hover:text-white"] {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme main [class*="focus:border-cyan-"]:focus,
@@ -2403,7 +2403,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
       rgba(192, 132, 252, 0.35) 275deg,
       #EC4899 305deg,
       #F43F5E 328deg,
-      #f9a8d4 345deg,
+      #FBBF24 345deg,
       #FFFFFF 355deg,
       #EC4899 360deg);
   animation: card-running-beam-spin 3.2s linear infinite;
@@ -2439,7 +2439,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 /* Hover boost: spins faster and glows intensely */
 .public-theme .game-card:hover .card-running-light-beam {
   animation-duration: 2s;
-  filter: drop-shadow(0 0 10px #F43F5E) drop-shadow(0 0 5px #f472b6) drop-shadow(0 0 2px #FFFFFF);
+  filter: drop-shadow(0 0 10px #F43F5E) drop-shadow(0 0 5px #FDE047) drop-shadow(0 0 2px #FFFFFF);
 }
 
 /* 2. Luminous Light Sweep Across the Card Face (active on both mobile and desktop) */
@@ -2563,7 +2563,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 }
 
 .public-theme .package-option-bonus {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 10px;
 }
 
@@ -2581,7 +2581,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 .public-theme .package-option-discount {
   border: 1px solid color-mix(in srgb, var(--storefront-primary) 32%, transparent);
   background: color-mix(in srgb, var(--storefront-primary) 12%, var(--storefront-card));
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
   font-size: 9px;
 }
 
@@ -2670,7 +2670,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
   [class*="text-violet-"], [class*="text-purple-"], [class*="text-fuchsia-"],
   [class*="text-teal-"], [class~="text-[#22C55E]"], [class~="text-[#10B981]"],
   [class~="text-[#16A34A]"], [class~="text-[#15803D]"]) {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme main :is([class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-green-50"],
@@ -2785,7 +2785,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 
 .public-theme .service-topup-page .service-back-pill:hover {
   border-color: var(--storefront-primary);
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .service-platform-chip {
@@ -2963,27 +2963,27 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 
 .service-pkg-icon-box {
   background: rgb(30 41 59 / .9);
-  color: var(--storefront-text-accent, #f472b6);
+  color: #FDE047;
 }
 
 .public-theme .service-pkg-icon-box {
   border: 1px solid var(--storefront-border-soft);
   background: var(--storefront-soft);
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .service-pkg-card--selected .service-pkg-icon-box {
   border-color: color-mix(in srgb, var(--storefront-primary) 35%, transparent);
   background: color-mix(in srgb, var(--storefront-primary) 14%, var(--storefront-card));
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .service-pkg-price {
-  color: var(--storefront-text-accent, #f472b6);
+  color: #FDE047;
 }
 
 .public-theme .service-pkg-price {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .service-badge-refill {
@@ -3019,7 +3019,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 .public-theme .service-badge-featured {
   border-color: var(--storefront-border);
   background: color-mix(in srgb, var(--storefront-primary) 11%, var(--storefront-card));
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .service-selected-check {
@@ -3068,7 +3068,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 }
 
 .public-theme .service-qty-tile--active .service-qty-tile__price {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .public-theme .service-qty-tile__price {
@@ -3219,7 +3219,7 @@ body:has(.public-theme)::-webkit-scrollbar-thumb:hover {
 }
 
 .product-mini-shop:not(.product-mini-shop--embedded) .product-shop-delivery svg {
-  color: var(--storefront-text-accent, #f472b6);
+  color: var(--storefront-text-accent, #fde047);
 }
 
 .product-mini-shop:not(.product-mini-shop--embedded) .product-shop-card h3 {

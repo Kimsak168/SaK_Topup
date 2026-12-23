@@ -524,16 +524,49 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
   };
 
   const startAnotherBox = () => {
-    if (paidFreeFire) {
+    if (paidFreeFire || isRobux) {
       setPlayerId("");
       setVerifiedPlayer(null);
       verifyCacheRef.current.clear();
     }
-    if (!paidFreeFire || !entry) localStorage.removeItem(checkoutSessionKey);
+    if (isRobux) forgetCheckout(checkoutSessionKey, checkoutToken);
+    else if (!paidFreeFire || !entry) localStorage.removeItem(checkoutSessionKey);
     setQuantity(1); setEntries([]);
     setCheckoutToken(""); setPaymentData(null); setPaymentReady(false); setCheckoutEnded(false);
     setEntry(null); setShowResult(false); setHighlightedKey(null); setRevealedKey(null); setVerificationMessage(""); setPaidRewards(null);
     void loadCampaign();
+  };
+
+  const changeRobloxUsername = async () => {
+    if (!checkoutToken || checkoutBusy || paymentReady || entry || showPayment) return;
+    if (!window.confirm("Leave this checkout and change username? If you already paid, stay here. Do not pay the old QR code after switching.")) return;
+    setCheckoutBusy(true);
+    try {
+      const { response, data } = await requestDraw("/api/free-fire-draw/checkout/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkoutToken }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (response.status === 404 && data.success === false) {
+        startAnotherBox();
+        return;
+      }
+      if (!response.ok || !data.success) throw new Error("Payment check failed");
+      if (data.isPaid || data.entry || data.entries?.length || data.paymentStatus === "REVIEW") {
+        setVerificationMessage(data.notice || "This purchase is linked to the original username.");
+        setResumeAttempt(attempt => attempt + 1);
+        return;
+      }
+      if (data.isPaid !== false || !["PENDING", "EXPIRED", "FAILED"].includes(data.paymentStatus)) {
+        throw new Error("Unknown payment status");
+      }
+      startAnotherBox();
+    } catch {
+      setVerificationMessage("Could not confirm payment status. Your checkout is saved. Please try again.");
+    } finally {
+      setCheckoutBusy(false);
+    }
   };
 
   const resetPreview = () => {
@@ -734,7 +767,12 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
               </button>
               <span className={styles.noCost}>{paidCheckout ? <>Total <strong>{formattedPrice}</strong></> : sandboxPreview ? <>Preview total <strong>{formattedPrice}</strong></> : <><strong>FREE</strong> · No purchase needed</>}</span>
             </div>
-            {paidCheckout && checkoutEnded && <button type="button" className={styles.secondaryButton} onClick={startAnotherBox}>Start a new box</button>}
+            {isRobux && paidCheckout && checkoutToken && !paymentReady && !entry && !showPayment && (
+              <button type="button" className={styles.secondaryButton} disabled={checkoutBusy || entering} onClick={changeRobloxUsername}>
+                Change Username
+              </button>
+            )}
+            {!isRobux && paidCheckout && checkoutEnded && <button type="button" className={styles.secondaryButton} onClick={startAnotherBox}>Start a new box</button>}
             {!sandboxPreview && !checkoutToken && !campaign?.isOpen && <p className={styles.closedNotice} role="status">{campaignLoading ? "Checking draw availability…" : campaign?.notice || "This draw is not open right now."}</p>}
             {!sandboxPreview && !paidCheckout && campaign?.isOpen && <p className={styles.limitNotice}>{campaign.entriesRemaining.toLocaleString()} entries remaining in this campaign.</p>}
           </div>
