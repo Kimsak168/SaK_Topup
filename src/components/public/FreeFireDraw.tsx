@@ -10,7 +10,7 @@ import { FreeFireRewardArtwork } from "./FreeFireRewardArtwork";
 import { LuckyDrawPoster } from "./LuckyDrawPoster";
 import { LuckyDrawHelp, LuckyDrawIntro, LuckyDrawProgress, LuckyDrawReceiptTools } from "./LuckyDrawGuide";
 import AbaPayWayV2Modal, { type AbaPayWayV2ModalData } from "./AbaPayWayV2Modal";
-import { fetchDrawJson } from "./drawRequest";
+import { fetchDrawJson, loadDrawDetails } from "./drawRequest";
 import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, type FreeFireBoxType } from "@/lib/freeFireBoxConfig";
 import { ROBUX_BOX_CONFIG, ROBUX_BOX_REWARD_LABELS } from "@/lib/robuxBoxConfig";
 import { Check, CheckCircle2, LoaderCircle, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
@@ -131,7 +131,9 @@ export function FreeFireDraw({ modalMode = false, sandboxPreview = false, paidCh
       : isRobux
         ? url.replace("/api/free-fire-draw", "/api/robux-draw")
         : url;
-    const result = await fetchDrawJson(resolvedUrl, options);
+    const result = options?.cache === "no-store" && !options.method
+      ? await loadDrawDetails(resolvedUrl)
+      : await fetchDrawJson(resolvedUrl, options);
     if (isMlbb) {
       const data = result.data;
       if (data.userId) data.playerId = data.userId;

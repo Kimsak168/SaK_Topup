@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChristmasLogo } from "./ChristmasLogo";
 import { X } from "lucide-react";
+import { preloadDraw } from "./drawRequest";
 import { FreeFireDraw } from "./FreeFireDraw";
 import styles from "./LuckyDrawModal.module.css";
 
@@ -50,7 +51,9 @@ export function LuckyDrawModal() {
       closeTimerRef.current = null;
       closingRef.current = false;
       setIsClosing(false);
-      setCategory(isDrawCategory(detail?.category) ? detail.category : "free-fire");
+      const nextCategory = isDrawCategory(detail?.category) ? detail.category : "free-fire";
+      preloadDraw(nextCategory);
+      setCategory(nextCategory);
       setIsOpen(true);
     };
     window.addEventListener("open-lucky-draw", handleOpen as EventListener);

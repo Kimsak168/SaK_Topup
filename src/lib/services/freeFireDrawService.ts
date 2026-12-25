@@ -100,9 +100,13 @@ export function availableInventory(reward: IFreeFireDrawReward) {
   return reward.inventoryLimit === 0 || reward.awardedCount < reward.inventoryLimit;
 }
 
-export async function getFreeFireDrawPublicState(boxType: FreeFireBoxType = "standard") {
-  const campaign = await ensureFreeFireDrawCampaign(boxType);
-  const packages = await getFreeFirePackages();
+export async function getFreeFireDrawPublicState(
+  boxType: FreeFireBoxType = "standard",
+  existingCampaign?: IFreeFireDrawCampaign,
+  existingPackages?: Awaited<ReturnType<typeof getFreeFirePackages>>,
+) {
+  const campaign = existingCampaign ?? await ensureFreeFireDrawCampaign(boxType);
+  const packages = existingPackages ?? await getFreeFirePackages();
   const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
   const eligible = campaign.rewards.filter((reward) => reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode)));
   const totalWeight = eligible.reduce((sum, reward) => sum + reward.probability, 0);

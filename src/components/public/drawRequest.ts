@@ -1,3 +1,29 @@
+type DrawRequest = ReturnType<typeof fetchDrawJson>;
+const previews = new Map<string, { request: DrawRequest; started: number }>();
+
+export function preloadDraw(category: string) {
+  const url = category === "mobile-legends" ? "/api/mlbb-draw/checkout?boxType=standard"
+    : "/api/free-fire-draw/checkout?boxType=" + (category === "vip" ? "vip" : "standard");
+  const previous = previews.get(url);
+  if (previous && Date.now() - previous.started < 5000) return;
+  const request = fetchDrawJson(url, { cache: "no-store" });
+  previews.set(url, { request, started: Date.now() });
+  const discard = () => {
+    if (previews.get(url)?.request === request) previews.delete(url);
+  };
+  request.then(({ response, data }) => {
+    if (!response.ok || !data.success) discard();
+  }, discard);
+  setTimeout(discard, 5000);
+}
+
+export function loadDrawDetails(url: string) {
+  const preview = previews.get(url);
+  previews.delete(url);
+  return preview && Date.now() - preview.started < 5000
+    ? preview.request : fetchDrawJson(url, { cache: "no-store" });
+}
+
 export async function fetchDrawJson(url: string, options?: RequestInit) {
   let response: Response;
   try {

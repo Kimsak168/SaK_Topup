@@ -28,10 +28,12 @@ const RESERVATION_MS = 10 * 60_000;
 
 export async function getFreeFireBoxPublicState(boxType: FreeFireBoxType = "standard") {
   await prepare();
-  await releaseExpiredReservations();
   const config = FREE_FIRE_BOX_CONFIG[boxType];
-  const campaign = await ensureFreeFireDrawCampaign(boxType);
-  const state = await getFreeFireDrawPublicState(boxType);
+  const [campaign, packages] = await Promise.all([
+    releaseExpiredReservations().then(() => ensureFreeFireDrawCampaign(boxType)),
+    getFreeFirePackages(),
+  ]);
+  const state = await getFreeFireDrawPublicState(boxType, campaign, packages);
   const allRewardsReady = campaign.rewards.some(reward => reward.isEnabled && reward.probability > 0) && config.rewardKeys.every((key) =>
     campaign.rewards.some((reward) => reward.key === key && reward.isEnabled && reward.probability >= 0) &&
     state.rewards.some((reward) => reward.key === key && reward.available)
@@ -76,8 +78,13 @@ export async function findFreeFireBox(token: string) {
 
 // Reservation release and late-payment recovery both write the same campaign
 // document as normal draws, so MongoDB transactions serialize inventory changes.
-async function releaseExpiredReservations() {
-  const stale = await FreeFireBoxCheckout.find({ reserved: true, paymentStatus: { $in: ["PENDING", "FAILED", "EXPIRED"] }, expiresAt: { $lte: new Date() } }).limit(25).select("_id");
+async function expiredReservations() {
+  return FreeFireBoxCheckout.find({ reserved: true, paymentStatus: { $in: ["PENDING", "FAILED", "EXPIRED"] }, expiresAt: { $lte: new Date() } }).limit(25).select("_id");
+
+}
+
+async function releaseExpiredReservations(candidates?: Awaited<ReturnType<typeof expiredReservations>>) {
+  const stale = candidates ?? await expiredReservations();
   for (const candidate of stale) {
     const session = await mongoose.startSession();
     try {
@@ -105,7 +112,11 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
   await prepare();
   const config = FREE_FIRE_BOX_CONFIG[boxType];
   const tokenHash = hashToken(token);
-  let checkout = await FreeFireBoxCheckout.findOne({ tokenHash });
+  const [existing, candidates] = await Promise.all([
+    FreeFireBoxCheckout.findOne({ tokenHash }),
+    expiredReservations(),
+  ]);
+  let checkout = existing;
   const created = !checkout;
   if (checkout && checkout.playerId !== playerId) throw new FreeFireBoxError("This checkout belongs to another Player ID.", 409);
   if (checkout && (checkout.boxType || "standard") !== boxType) throw new FreeFireBoxError("This checkout belongs to another box type.", 409);
@@ -113,7 +124,7 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
     if (!isVngZz2Configured()) throw new FreeFireBoxError("ABA KHQR is temporarily unavailable.", 503);
     const [, , verification] = await Promise.all([
       ensureFreeFireDrawCampaign(boxType),
-      releaseExpiredReservations(),
+      releaseExpiredReservations(candidates),
       verifyFreeFirePlayer(playerId),
     ]);
     if (!verification.success) throw new FreeFireBoxError(verification.message, verification.unavailable ? 503 : 400);

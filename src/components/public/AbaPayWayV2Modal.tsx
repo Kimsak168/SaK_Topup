@@ -163,6 +163,8 @@ function KhqrPaymentDialog({
     const controller = new AbortController();
     const { signal } = controller;
     let inFlight = false;
+    let refreshOnReturn = false;
+    const draw = paymentCheckUrl.endsWith("/checkout/check");
     let manual = false;
     let nextCheck: ReturnType<typeof setTimeout>;
     const body = JSON.stringify({
@@ -180,6 +182,7 @@ function KhqrPaymentDialog({
       if (!requested && (document.hidden || Date.now() >= deadline + 900_000)) return;
       clearTimeout(nextCheck);
       inFlight = true;
+      refreshOnReturn = false;
       try {
         const response = await fetch(paymentCheckUrl, {
           method: "POST", headers: { "Content-Type": "application/json" }, body, signal,
@@ -208,16 +211,20 @@ function KhqrPaymentDialog({
       }
       if (!signal.aborted && !document.hidden && Date.now() < deadline + 900_000) {
         // Keep the late-payment window, with fewer requests after QR expiry.
-        nextCheck = setTimeout(check, Date.now() < deadline ? 5000 : 30000);
+        nextCheck = setTimeout(check, refreshOnReturn ? 0 : Date.now() >= deadline ? 30000 : draw ? 2000 : 5000);
       }
     };
 
     manualCheck.current = () => { void check(true); };
-    const onReturn = () => { if (!document.hidden) void check(); };
+    const onReturn = () => {
+      if (document.hidden) return;
+      if (inFlight && draw) refreshOnReturn = true;
+      else void check();
+    };
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
     window.addEventListener("pageshow", onReturn);
-    nextCheck = setTimeout(check, 1500);
+    nextCheck = setTimeout(check, draw ? 500 : 1500);
     return () => {
       manualCheck.current = null;
       clearTimeout(nextCheck);
