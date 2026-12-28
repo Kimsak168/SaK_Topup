@@ -44,6 +44,7 @@ before(async () => {
   Payment = load("src/models/Payment").Payment;
   const Package = load("src/models/GamePackage").GamePackage;
   await Promise.all([Campaign.init(), Checkout.init(), Entry.init(), Payment.init(), Package.init()]);
+  await Package.create(["Weekly Lite x2", "100 Diamonds", "25 Diamonds"].map((name, index) => ({ gameSlug: "free-fire-khsgmy", gameCode: "freefire_khsgmy", supplier: "webbuilder", supplierProductCode: "lite-fixture-" + index, name, sellingPrice: 1, isActive: true, supplierAvailable: true })));
   const keys = ["weekly", "weekly-lite", "monthly", "3-in-1"];
   await Package.create(keys.map((key, index) => ({ gameSlug: "free-fire-khsgmy", gameCode: "freefire_khsgmy", supplier: "webbuilder", supplierProductCode: key, name: ["Weekly", "Weekly Lite", "Monthly", "3 in 1"][index], sellingPrice: 1, isActive: true, supplierAvailable: true })));
   await Campaign.create({ key: "free-fire", campaignId: "fixture-paid-box", isEnabled: false, maxEntries: 100, entriesIssued: 0, rewards: keys.map((key) => ({ key, label: key, supplierProductCode: key, probability: 25, inventoryLimit: 100, awardedCount: 0, isEnabled: true })) });
@@ -445,6 +446,45 @@ test("background reconciliation rotates pending purchases across sweeps", async 
   assert.equal((await service.findFreeFireBox(second.checkoutToken)).paymentStatus, "PAID");
 });
 
+test("Lite charges USD 1.60 and delivers each of its four prizes on a resumed purchase", async () => {
+  const keys = ["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25"];
+  for (const [index, key] of keys.entries()) {
+    const checkoutToken = token();
+    forcedRoll = 250000 * index;
+    let created;
+    try { created = await call("create", { boxType: "lite", playerId: "12345678", checkoutToken }); }
+    finally { forcedRoll = undefined; }
+    assert.equal(created.status, 201);
+    const orderNumber = created.data.orderNumber;
+    assert.match(orderNumber, /^RIEL-LITE-/);
+    assert.equal(created.data.payment.amount, 1.60);
+    assert.equal((await call("draw", { checkoutToken, orderNumber })).status, 402);
+    await updatePayment(checkoutToken, { state: "PAID", amount: 1.60 });
+    const opened = await call("draw", { checkoutToken, orderNumber });
+    assert.equal(opened.data.entry.rewardKey, key);
+    assert.equal(opened.data.entry.deliveryStatus, "delivered");
+    const resumed = await call("check", { checkoutToken, orderNumber });
+    assert.equal(resumed.data.entry.id, opened.data.entry.id);
+    assert.equal(resumed.data.remainingBoxes, 0);
+  }
+});
+
+test("Lite restores missing catalogue rewards after sync without duplicating prizes or resetting inventory", async () => {
+  const state = () => service.getFreeFireBoxPublicState("lite");
+  await state();
+  await Campaign.updateOne({ key: "free-fire-lite" }, { $pull: { rewards: { key: "diamonds-100" } } });
+  await Campaign.updateOne({ key: "free-fire-lite", "rewards.key": "weekly-lite" }, { $set: { "rewards.$.awardedCount": 2 } });
+  const results = await Promise.all([state(), state()]);
+  for (const result of results) {
+    assert.equal(result.isOpen, true);
+    assert.equal(result.rewards.length, 4);
+    assert.equal(new Set(result.rewards.map(reward => reward.key)).size, 4);
+    assert.ok(result.rewards.every(reward => reward.probability === 25));
+  }
+  const saved = await Campaign.findOne({ key: "free-fire-lite" });
+  assert.equal(saved.rewards.find(reward => reward.key === "weekly-lite").awardedCount, 2);
+});
+
 test("saved Postman collection exercises real route handlers and MongoDB over local HTTP", async () => {
   await Campaign.updateOne({}, { $set: { isEnabled: false, maxEntries: 100 } });
   const app = createServer(async (req, res) => {
@@ -462,7 +502,7 @@ test("saved Postman collection exercises real route handlers and MongoDB over lo
   });
   await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
   try {
-    for (const name of ["Free Fire paid Lucky Box", "Free Fire VIP Lucky Box"]) {
+    for (const name of ["Free Fire Lite Lucky Box", "Free Fire paid Lucky Box", "Free Fire VIP Lucky Box"]) {
       const { stdout, stderr } = await promisify(execFile)("postman", ["collection", "run", `postman/collections/${name}`, "--env-var", `baseUrl=http://127.0.0.1:${app.address().port}`, "--no-report-events"], { windowsHide: true, timeout: 45_000 });
       console.log(stdout);
       assert.equal(stderr.includes("Error"), false, stderr);

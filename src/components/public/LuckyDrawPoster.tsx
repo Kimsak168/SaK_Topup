@@ -3,7 +3,7 @@ import { MLBB_BOX } from "@/lib/mlbbBoxConfig";
 import { MAGIC_CHESS_BOX } from "@/lib/magicChessBoxConfig";
 import styles from "./LuckyDrawPoster.module.css";
 
-export type LuckyDrawCategory = "free-fire" | "mobile-legends" | "magic-chess" | "vip";
+export type LuckyDrawCategory = "free-fire" | "mobile-legends" | "magic-chess" | "vip" | "lite";
 
 export function LuckyDrawPoster({ category, transparentBackground = false }: {
   category: LuckyDrawCategory;

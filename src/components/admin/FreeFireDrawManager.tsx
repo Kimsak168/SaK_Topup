@@ -17,7 +17,7 @@ export function FreeFireDrawManager({ boxType = "standard" }: { boxType?: FreeFi
 function FreeFireDrawManagerContent({ boxType }: { boxType: FreeFireBoxType }) {
   const config = FREE_FIRE_BOX_CONFIG[boxType];
   const [data, setData] = useState<DrawAdminData | null>(null);
-  const [campaignId, setCampaignId] = useState(boxType === "vip" ? "free-fire-vip-launch" : "free-fire-launch");
+  const [campaignId, setCampaignId] = useState(config.campaignKey + "-launch");
   const [isEnabled, setIsEnabled] = useState(false);
   const [paidBoxEnabled, setPaidBoxEnabled] = useState(true);
   const [maxEntries, setMaxEntries] = useState("1000");
@@ -110,7 +110,7 @@ function FreeFireDrawManagerContent({ boxType }: { boxType: FreeFireBoxType }) {
 
   return (
     <DrawEditor
-      game={boxType === "vip" ? "free-fire-vip" : "free-fire"}
+      game={config.campaignKey}
       campaign={data?.campaign}
       price={config.price}
       campaignInput={<label>Campaign ID<input value={campaignId} onChange={event => setCampaignId(event.target.value)} /></label>}

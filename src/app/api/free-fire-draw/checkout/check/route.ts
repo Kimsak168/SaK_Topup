@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const explicitToken = normalizeCheckoutToken(body?.checkoutToken);
   const token = explicitToken || normalizeCheckoutToken(guestTokenFromRequest(req));
-  const orderNumber = typeof body?.orderNumber === "string" && /^(?:FFBOX|VIPBOX)-[a-f0-9-]{36}$|^RIEL-(?:FF|VIP)-[A-F0-9]{8}$/i.test(body.orderNumber) ? body.orderNumber : null;
+  const orderNumber = typeof body?.orderNumber === "string" && /^(?:FFBOX|VIPBOX)-[a-f0-9-]{36}$|^RIEL-(?:FF|VIP|LITE)-[A-F0-9]{8}$/i.test(body.orderNumber) ? body.orderNumber : null;
   if (!token) return NextResponse.json({ success: false, error: "A valid checkout token or order number is required." }, { status: 400 });
   try {
     const checkout = await checkFreeFireBox(token);

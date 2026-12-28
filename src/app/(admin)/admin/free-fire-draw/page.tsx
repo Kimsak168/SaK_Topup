@@ -7,6 +7,6 @@ export default async function AdminFreeFireDrawPage({
 }) {
   const params = await searchParams;
   const raw = Array.isArray(params.boxType) ? params.boxType[0] : params.boxType;
-  const boxType = raw === "vip" ? "vip" : "standard";
+  const boxType = raw === "lite" || raw === "vip" ? raw : "standard";
   return <FreeFireDrawManager boxType={boxType} />;
 }

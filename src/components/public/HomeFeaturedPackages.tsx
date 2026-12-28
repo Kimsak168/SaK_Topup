@@ -7,7 +7,7 @@ import { LuckyDrawPoster, type LuckyDrawCategory } from "./LuckyDrawPoster";
 import styles from "./HomeFeaturedPackages.module.css";
 
 const DRAW_CARDS: { category: LuckyDrawCategory; title: string; game: string; price: string | null }[] = [
-  { category: "mobile-legends", title: "កាតសំណាង", game: "Mobile Legends", price: "$1.29" },
+  { category: "lite", title: "កាតសំណាង", game: "Free Fire", price: "$" + FREE_FIRE_BOX_CONFIG.lite.price.toFixed(2) },
   { category: "free-fire", title: "ប្រអប់សំណាង", game: "Free Fire", price: "$" + FREE_FIRE_BOX_CONFIG.standard.price.toFixed(2) },
   { category: "vip", title: "ប្រអប់សំណាង VIP", game: "Free Fire VIP", price: "$" + FREE_FIRE_BOX_CONFIG.vip.price.toFixed(2) },
 ];

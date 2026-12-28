@@ -111,7 +111,7 @@ interface Box {
   remainingBoxes?: number;
   _id: string;
   entry?: LinkedEntry;
-  boxType?: "standard" | "vip";
+  boxType?: "standard" | "vip" | "lite";
   paymentStatus: string;
   paidAt?: Date;
   createdAt: Date;
@@ -164,7 +164,10 @@ function pipeline(category: LuckyBoxCategory, from: string, options: Options): P
   }
   if (search) {
     const name = category === "magic-chess" ? "Magic Chess Lucky Box" : category === "mlbb" ? "Mobile Legends Lucky Box"
-      : { $cond: [{ $eq: ["$boxType", "vip"] }, config.vip.name, config.standard.name] };
+      : { $switch: {
+        branches: Object.entries(config).map(([type, box]) => ({ case: { $eq: ["$boxType", type] }, then: box.name })),
+        default: config.standard.name,
+      } };
     filters.push({ $match: { $expr: { $gte: [{ $indexOfCP: [{ $toLower: { $concat: [
       "$orderNumber", " ", category === "mlbb" || category === "magic-chess" ? "$userId" : "$playerId", " ", name, " ",
       { $ifNull: ["$reward.label", category === "robux" ? "Robux Lucky Box" : "Lucky Box"] },
@@ -275,7 +278,7 @@ export async function loadLuckyBoxOrders(options: Options) {
         id: String(b._id),
         orderNumber: b.orderNumber,
         remainingBoxes: b.remainingBoxes,
-        gameSlug: b.boxType === "vip" ? "free-fire-vip-lucky-box" : "free-fire-lucky-box",
+        gameSlug: boxCfg.campaignKey + "-lucky-box",
         gameName: boxCfg.name,
         packageName: b.reward?.label || "Lucky Box",
         supplier: "webbuilder",
@@ -344,7 +347,7 @@ export async function loadLuckyBoxOrders(options: Options) {
     }),
     ...rawRobuxBoxes.map((b): LuckyBoxAnalyticsRow => {
       const linked = b.entry;
-      const boxCfg = ROBUX_BOX_CONFIG[b.boxType || "standard"];
+      const boxCfg = ROBUX_BOX_CONFIG[b.boxType === "vip" ? "vip" : "standard"];
       const code = b.reward?.supplierProductCode || "";
       const amount = Number(b.amount || 0);
       const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus);

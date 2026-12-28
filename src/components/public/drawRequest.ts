@@ -31,7 +31,7 @@ const previews = new Map<string, { request: DrawRequest; started: number }>();
 export function preloadDraw(category: string) {
   const url = category === "mobile-legends" ? "/api/mlbb-draw/checkout?boxType=standard"
     : category === "magic-chess" ? "/api/magic-chess-draw/checkout"
-    : "/api/free-fire-draw/checkout?boxType=" + (category === "vip" ? "vip" : "standard");
+    : "/api/free-fire-draw/checkout?boxType=" + (category === "vip" || category === "lite" ? category : "standard");
   const previous = previews.get(url);
   if (previous && Date.now() - previous.started < 5000) return;
   const request = fetchDrawJson(url, { cache: "no-store" });

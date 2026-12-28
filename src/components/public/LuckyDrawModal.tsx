@@ -17,7 +17,7 @@ const FreeFireDraw = dynamic(() => import("./FreeFireDraw").then(module => modul
   ),
 });
 
-type DrawCategory = "free-fire" | "mobile-legends" | "magic-chess" | "vip";
+type DrawCategory = "free-fire" | "mobile-legends" | "magic-chess" | "vip" | "lite";
 interface OpenLuckyDrawDetail { category?: DrawCategory }
 
 function isDrawCategory(value: unknown): value is DrawCategory {
@@ -25,7 +25,7 @@ function isDrawCategory(value: unknown): value is DrawCategory {
     value === "free-fire" ||
     value === "mobile-legends" ||
     value === "magic-chess" ||
-    value === "vip"
+    value === "lite" || value === "vip"
   );
 }
 
@@ -131,6 +131,7 @@ export function LuckyDrawModal() {
     "mobile-legends": "ប្រអប់សំណាង Mobile Legends",
     "magic-chess": "ប្រអប់សំណាង Magic Chess",
     "free-fire": "ប្រអប់សំណាង Free Fire",
+    lite: "Free Fire Lite",
     vip: "ប្រអប់សំណាង VIP",
   })[category];
 
@@ -166,7 +167,7 @@ export function LuckyDrawModal() {
           {category === "free-fire" ? <FreeFireDraw modalMode paidCheckout /> : null}
           {category === "mobile-legends" ? <FreeFireDraw key="mlbb" modalMode paidCheckout game="mobile-legends" /> : null}
           {category === "magic-chess" ? <FreeFireDraw key="magic-chess" modalMode paidCheckout game="magic-chess" /> : null}
-          {category === "vip" ? <FreeFireDraw key="vip" modalMode paidCheckout boxType="vip" /> : null}
+          {(category === "lite" || category === "vip") ? <FreeFireDraw key={category} modalMode paidCheckout boxType={category} /> : null}
         </div>
       </section>
     </div>

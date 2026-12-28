@@ -616,6 +616,7 @@ test('customer payment check persists settlement before replying and defers supp
         return Object.assign(order, update.$set);
       },
     } },
+    '@/lib/tiktokEvents': { sendVerifiedTikTokPurchase: async () => { throw new Error('Tracking unavailable'); } },
     '@/models/Payment': { Payment: { findOneAndUpdate: async () => writes.push('payment') } },
     '@/lib/services/vngzzPayWayService': {
       checkVngZz2Transaction: async () => ({ success: true, state: 'PAID', amount: 1.25, currency: 'USD', transactionId: order.transactionId }),

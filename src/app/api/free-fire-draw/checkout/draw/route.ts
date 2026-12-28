@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
   const rawRecoveryToken = req.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith("free_fire_box_recovery="))?.slice("free_fire_box_recovery=".length);
   const explicitToken = normalizeCheckoutToken(body?.checkoutToken);
   const token = explicitToken || normalizeCheckoutToken(rawRecoveryToken);
-  const orderNumber = typeof body?.orderNumber === "string" && /^(?:FFBOX|VIPBOX)-[a-f0-9-]{36}$|^RIEL-(?:FF|VIP)-[A-F0-9]{8}$/i.test(body.orderNumber) ? body.orderNumber : null;
+  const orderNumber = typeof body?.orderNumber === "string" && /^(?:FFBOX|VIPBOX)-[a-f0-9-]{36}$|^RIEL-(?:FF|VIP|LITE)-[A-F0-9]{8}$/i.test(body.orderNumber) ? body.orderNumber : null;
   if (!token) return NextResponse.json({ success: false, error: "A valid checkout token or order number is required." }, { status: 400 });
   // Older clients identify a box by its zero-based index. Keep retries stable.
   const index = body?.boxIndex ?? 0;

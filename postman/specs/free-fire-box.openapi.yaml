@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Free Fire paid Lucky Box
   version: 1.2.1
-  description: Server-priced checkouts cost USD 0.69 for standard or USD 1.99 for VIP. The default Standard reward is Weekly Lite (100%) and the default VIP reward is Weekly (100%). Settlement is verified before redemption; a token cannot switch box types. VIP has its own campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1. Authenticated Free Fire campaign administration accepts boxType (standard by default) as a GET query parameter and PATCH body field, with independent odds, inventory and paidBoxEnabled settings. Omitted paidBoxEnabled preserves its value. Free promotion settings are independent of paid checkout.
+  description: Server-priced checkouts cost USD 0.69 for standard, USD 1.60 for Lite or USD 1.99 for VIP. Lite offers Weekly Lite x2, 100 Diamonds, Weekly Lite and 25 Diamonds, each with a default 25% chance. The default Standard reward is Weekly Lite (100%) and the default VIP reward is Weekly (100%). Settlement is verified before redemption; a token cannot switch box types. VIP has its own campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1. Authenticated Free Fire campaign administration accepts boxType (standard by default) as a GET query parameter and PATCH body field, with independent odds, inventory and paidBoxEnabled settings. Omitted paidBoxEnabled preserves its value. Free promotion settings are independent of paid checkout.
 servers:
   - url: http://localhost:3000
 paths:
@@ -15,14 +15,14 @@ paths:
           name: boxType
           schema:
             type: string
-            enum: [standard, vip]
+            enum: [standard, vip, lite]
             default: standard
           description: Standard costs 0.69 USD; VIP costs 1.99 USD and has a separate campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1 rewards.
       summary: Check paid Lucky Box availability independently of the free promotion
-      description: All four rewards must be configured and deliverable. Zero-weight rewards are allowed and can never win. At least one reward must have positive weight. A single reward weighted 100 with the others 0 guarantees that reward for new purchases. Existing reserved or paid purchases retain their original saved reward. Free promotion and paid availability switches are independent.
+      description: All campaign rewards must be configured and deliverable. Zero-weight rewards are allowed and can never win. At least one reward must have positive weight. A single reward weighted 100 with the others 0 guarantees that reward for new purchases. Existing reserved or paid purchases retain their original saved reward. Free promotion and paid availability switches are independent.
       responses:
         '200':
-          description: success, boxType, isOpen, server price (0.69 standard or 1.99 VIP), currency (USD), four rewards, entriesRemaining, and notice or null
+          description: success, boxType, isOpen, server price (0.69 standard, 1.60 Lite or 1.99 VIP), currency (USD), campaign rewards, entriesRemaining, and notice or null
         '400':
           $ref: '#/components/responses/BadRequest'
         '503':
@@ -30,7 +30,7 @@ paths:
     post:
       operationId: createFreeFireBoxCheckout
       summary: Create or resume one checkout using a private client-generated token
-      description: Reuse the same random 64-character hexadecimal checkoutToken on retries. Price and reward are chosen by the server. A new token creates a new purchase. Unpaid reservations expire after ten minutes. Requires paidBoxEnabled and all four rewards configured and available, independently of the free-promotion switch.
+      description: Reuse the same random 64-character hexadecimal checkoutToken on retries. Price and reward are chosen by the server. A new token creates a new purchase. Unpaid reservations expire after ten minutes. Requires paidBoxEnabled and all campaign rewards configured and available, independently of the free-promotion switch.
       requestBody:
         required: true
         content:
@@ -52,14 +52,14 @@ paths:
                       description: VIP requires one. The checkout price is the total for all boxes.
                     boxType:
                       type: string
-                      enum: [standard, vip]
+                      enum: [standard, vip, lite]
                       default: standard
                       description: Persisted with the purchase. The server enforces its price and separate campaign. Reusing a token with another box type returns 409. Client amount and reward fields are ignored.
       responses:
         '200':
           description: Checkout resumed; contains orderNumber, paymentStatus, and payment dialog data when a QR exists
         '201':
-          description: Checkout created; amount is 0.69 USD per standard box or 1.99 USD for VIP. Response includes boxType and price. Existing purchases retain their original amount and reward.
+          description: Checkout created; amount is 0.69 USD per standard box, 1.60 USD for Lite or 1.99 USD for VIP. Response includes boxType and price. Existing purchases retain their original amount and reward.
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':

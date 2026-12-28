@@ -327,7 +327,7 @@ function selectFreeFireCataloguePackages(
 ): CatalogueItem[] {
   const byRewardKey = new Map(activeRewards.map(item => [item.key, item]));
   const byStoreKey = new Map(storePackages.map(pkg => [pkg.key, pkg]));
-  const displayKeys = boxType === "vip" ? FREE_FIRE_VIP_DISPLAY_KEYS : FREE_FIRE_STANDARD_DISPLAY_KEYS;
+  const displayKeys = boxType === "lite" ? FREE_FIRE_BOX_CONFIG.lite.rewardKeys : boxType === "vip" ? FREE_FIRE_VIP_DISPLAY_KEYS : FREE_FIRE_STANDARD_DISPLAY_KEYS;
 
   return displayKeys.map((key) => {
     const item = byRewardKey.get(key) ?? byStoreKey.get(key) ?? { key, label: FREE_FIRE_BOX_REWARD_LABELS[key], image: null };
@@ -491,7 +491,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const isMagicChess = game === "magic-chess";
   const isZoneGame = isMlbb || isMagicChess;
   const storePackages = useStorePackages(game);
-  const standardFire = paidCheckout && !isZoneGame && activeBoxType === "standard";
+  const usesFreeFirePoster = paidCheckout && !isZoneGame && activeBoxType !== "vip";
   const compactReceipt = modalMode && paidCheckout && isZoneGame;
   const config = isMlbb ? MLBB_BOX : isMagicChess ? MAGIC_CHESS_BOX : FREE_FIRE_BOX_CONFIG[activeBoxType];
   const labels: Record<string, string> = isMlbb ? MLBB_LABELS : isMagicChess ? MAGIC_CHESS_LABELS : FREE_FIRE_BOX_REWARD_LABELS;
@@ -506,7 +506,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
       ? "riel-magic-chess-box-checkout"
       : activeBoxType === "vip"
         ? "riel-free-fire-vip-box-checkout"
-        : CHECKOUT_SESSION_KEY;
+        : activeBoxType === "lite" ? "riel-free-fire-lite-box-checkout" : CHECKOUT_SESSION_KEY;
   const drawApiBase = isMlbb ? "/api/mlbb-draw" : isMagicChess ? "/api/magic-chess-draw" : "/api/free-fire-draw";
   const requestDraw = useCallback(async (url: string, options?: RequestInit) => {
     const resolvedUrl = isZoneGame
@@ -1122,7 +1122,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
           method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
         });
         if (result.data.success && (result.data.boxType || "standard") !== activeBoxType) {
-          setActiveBoxType(result.data.boxType === "vip" ? "vip" : "standard");
+          setActiveBoxType(result.data.boxType === "vip" || result.data.boxType === "lite" ? result.data.boxType : "standard");
         }
       }
       const { response, data } = result;
@@ -1206,7 +1206,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
     (isMagicChess && rewardCards.length === 1 && rewardCards[0].key === MAGIC_CHESS_BOX.rewardKeys[0])
   );
   const fullBoxOpening = false;
-  const showFirePoster = standardFire && !paidReveal && !entry && casePhase === "idle";
+  const showFirePoster = usesFreeFirePoster && !paidReveal && !entry && casePhase === "idle";
   const showMlbbPoster = isMlbb && !paidReveal && Boolean(activeRewardSource?.length) && fixedBox && !entry && casePhase === "idle";
   // Keep the public gallery, live spin and replay on the same package list.
   const catalogueSource = campaign?.rewards.length
@@ -1278,7 +1278,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
       </main>
     );
   }
-  const currentCategory = isMlbb ? "mobile-legends" : isMagicChess ? "magic-chess" : activeBoxType === "vip" ? "vip" : "free-fire";
+  const currentCategory = isMlbb ? "mobile-legends" : isMagicChess ? "magic-chess" : activeBoxType === "standard" ? "free-fire" : activeBoxType;
 
   return (
     <Container data-saved-fire-result={savedFireResult || undefined} data-fire-opening={fullBoxOpening && paidReveal && !showFirePoster && !showMlbbPoster && !showMagicChessPoster || undefined} data-paid-reveal={paidReveal || undefined} data-lucky-draw-modal={modalMode || undefined} className={styles.page + (modalMode ? " " + styles.modalPage + " " + styles.compactPage : "") + (paidReveal ? " " + styles.revealPage : "")}>

@@ -103,7 +103,10 @@ export async function reconcileOrderPayment(orderOrOrderNumber: string | IOrder,
     await Payment.updateOne({ orderNumber, transactionId: order.transactionId }, { $set: { status: "PAID", paidAt: order.paidAt } });
   }
   if (String(order.paymentStatus).toUpperCase() === "PAID") {
-    await sendVerifiedTikTokPurchase(order);
+    // A tracking outage must not turn an already settled payment into a failed status check.
+    await sendVerifiedTikTokPurchase(order).catch(() => {
+      console.warn("[Payment] Purchase tracking temporarily unavailable");
+    });
   }
   if (fulfill && String(order.paymentStatus).toUpperCase() === "PAID") {
     await triggerAutomaticFulfillment(orderNumber);

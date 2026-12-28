@@ -1,0 +1,20 @@
+$kind: http-request
+name: Check Free Fire Lite price and prizes
+url: "{{baseUrl}}/api/free-fire-draw/checkout?boxType=lite"
+method: GET
+queryParams:
+  - key: boxType
+    value: lite
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Lite is available at USD 1.60 with four winnable prizes", () => {
+        pm.response.to.have.status(200);
+        const data = pm.response.json();
+        pm.expect(data.boxType).to.eql("lite");
+        pm.expect(data.isOpen).to.eql(true);
+        pm.expect(data.price).to.eql(1.6);
+        pm.expect(data.rewards.map(r => r.key)).to.have.members(["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25"]);
+        pm.expect(data.rewards.every(r => r.probability === 25)).to.eql(true);
+      });

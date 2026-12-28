@@ -6,6 +6,7 @@ import { boxUnitPrice } from "@/lib/services/boxNotificationAmounts";
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
+import { FREE_FIRE_BOX_CONFIG } from "@/lib/freeFireBoxConfig";
 import { FreeFireBoxCheckout } from "@/models/FreeFireBoxCheckout";
 import { FreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
 import { GamePackage } from "@/models/GamePackage";
@@ -120,9 +121,12 @@ export async function POST(req: NextRequest) {
         { returnDocument: "after" },
       );
       if (updatedDraw) {
-        const paidOrder = drawEntry.campaignId.startsWith("paid:") ? drawEntry.campaignId.split(":")[1] : null;
-        const checkout = paidOrder ? await FreeFireBoxCheckout.findOne({ orderNumber: paidOrder }).select("amount totalBoxes").lean() : null;
-        const boxAmount = checkout ? boxUnitPrice(checkout) : /^(VIPBOX-|RIEL-VIP-)/.test(drawEntry.providerReference) ? 1.99 : 0.68;
+        const paidOrder = drawEntry.campaignId?.startsWith("paid:") ? drawEntry.campaignId.split(":")[1] : null;
+        const checkout = paidOrder ? await FreeFireBoxCheckout.findOne({ orderNumber: paidOrder }).select("amount totalBoxes boxType").lean() : null;
+        const boxType = checkout?.boxType ?? (drawEntry.providerReference.startsWith("RIEL-LITE-") ? "lite"
+          : /^(VIPBOX-|RIEL-VIP-)/.test(drawEntry.providerReference) ? "vip" : "standard");
+        const config = FREE_FIRE_BOX_CONFIG[boxType];
+        const boxAmount = checkout ? boxUnitPrice(checkout) : boxType === "standard" ? 0.68 : config.price;
         const pkg = await GamePackage.findOne({ supplierProductCode: drawEntry.supplierProductCode }).select("buyingPrice").lean().catch(() => null);
         const profit = typeof pkg?.buyingPrice === "number" && Number.isFinite(pkg.buyingPrice)
           ? Math.round((boxAmount - pkg.buyingPrice) * 100) / 100
@@ -133,7 +137,7 @@ export async function POST(req: NextRequest) {
           payload: {
             orderNumber: drawEntry.providerReference,
             customerName: drawEntry.playerName,
-            gameName: /^(VIPBOX-|RIEL-VIP-)/.test(drawEntry.providerReference) ? "Free Fire VIP Lucky Box" : "Free Fire Lucky Box",
+            gameName: config.name,
             packageName: drawEntry.rewardLabel,
             playerId: drawEntry.playerId,
             amount: boxAmount,

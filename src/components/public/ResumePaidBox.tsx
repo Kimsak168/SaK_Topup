@@ -15,7 +15,7 @@ export function ResumePaidBox() {
     async function refresh() {
       const current = ++sequence;
       const tokens = new Set<string>();
-      for (const key of ["riel-free-fire-box-checkout", "riel-free-fire-vip-box-checkout"]) {
+      for (const key of ["riel-free-fire-box-checkout", "riel-free-fire-vip-box-checkout", "riel-free-fire-lite-box-checkout"]) {
         try {
           const token = JSON.parse(localStorage.getItem(key) || "null")?.token;
           if (typeof token === "string" && /^[a-f0-9]{64}$/.test(token)) tokens.add(token);
@@ -29,7 +29,7 @@ export function ResumePaidBox() {
         });
         if (response.ok && data.success && data.isPaid && data.remainingBoxes > 0 && data.orderNumber) {
           found.set(data.orderNumber, {
-            orderNumber: data.orderNumber, category: data.boxType === "vip" ? "vip" : "free-fire",
+            orderNumber: data.orderNumber, category: data.boxType === "vip" || data.boxType === "lite" ? data.boxType : "free-fire",
             remaining: data.remainingBoxes,
           });
         }

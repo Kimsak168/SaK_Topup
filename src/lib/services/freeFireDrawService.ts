@@ -68,7 +68,9 @@ export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "sta
       campaign.rewards = configuredRewards;
       await campaign.save();
     }
-    return campaign;
+    if (boxType !== "lite" || config.rewardKeys.every(key => configuredRewards.some(reward => reward.key === key))) {
+      return campaign;
+    }
   }
 
   const packages = await getFreeFirePackages();
@@ -80,17 +82,35 @@ export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "sta
       label: FREE_FIRE_BOX_REWARD_LABELS[key],
       supplierProductCode: pkg.supplierProductCode,
       image: pkg.customImage || undefined,
-      probability: key === config.defaultReward ? 100 : 0,
+      probability: boxType === "lite"
+        ? 25
+        : (key === config.defaultReward ? 100 : 0),
       inventoryLimit: 0,
       awardedCount: 0,
       isEnabled: true,
     }];
   });
 
+  if (campaign) {
+    const savedKeys = campaign.rewards.map(reward => reward.key);
+    const missing = rewards.filter(reward => !savedKeys.includes(reward.key));
+    if (!missing.length) return campaign;
+    // Reconcile only the observed lineup. Preserve counts and limits from the current document.
+    const updated = await FreeFireDrawCampaign.findOneAndUpdate(
+      { _id: campaign._id, "rewards.key": { $nin: missing.map(reward => reward.key) }, rewards: { $size: savedKeys.length } },
+      [{ $set: { rewards: { $concatArrays: [
+        { $map: { input: "$rewards", as: "reward", in: { $mergeObjects: ["$$reward", { probability: 25 }] } } },
+        { $literal: missing },
+      ] } } }],
+      { updatePipeline: true, returnDocument: "after" },
+    );
+    return updated ?? FreeFireDrawCampaign.findById(campaign._id).orFail();
+  }
+
   try {
     campaign = await FreeFireDrawCampaign.create({
       key: config.campaignKey,
-      campaignId: boxType === "vip" ? "free-fire-vip-launch" : "free-fire-launch",
+      campaignId: config.campaignKey + "-launch",
       isEnabled: false,
       maxEntries: 1000,
       entriesIssued: 0,

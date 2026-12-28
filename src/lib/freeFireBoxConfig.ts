@@ -1,6 +1,6 @@
 import { MAGIC_CHESS_REWARD_RARITY } from "./magicChessBoxConfig";
 
-export type FreeFireBoxType = "standard" | "vip";
+export type FreeFireBoxType = "standard" | "vip" | "lite";
 
 export const FREE_FIRE_STANDARD_REWARD_KEYS = [
   "diamonds-25",
@@ -44,6 +44,13 @@ export const FREE_FIRE_BOX_CONFIG = {
     name: "Free Fire Lucky Box",
     poster: "/images/lucky-draw/free-fire-packages-poster.webp",
     rewardKeys: FREE_FIRE_STANDARD_REWARD_KEYS,
+  },
+  lite: {
+    price: 1.60,
+    defaultReward: "weekly-lite",
+    campaignKey: "free-fire-lite",
+    name: "Free Fire Lite Lucky Box",
+    rewardKeys: ["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25"],
   },
   vip: {
     price: 1.99,
@@ -104,5 +111,5 @@ export function getRewardRarity(rewardKey: string): CaseRarityTier {
 }
 
 export function isFreeFireBoxType(value: unknown): value is FreeFireBoxType {
-  return value === "standard" || value === "vip";
+  return value === "standard" || value === "vip" || value === "lite";
 }

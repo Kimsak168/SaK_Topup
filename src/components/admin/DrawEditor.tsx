@@ -12,6 +12,7 @@ export interface Reward {
 
 const games = {
   "free-fire": { name: "Free Fire", href: "/admin/free-fire-draw?boxType=standard", publicCategory: "free-fire" },
+  "free-fire-lite": { name: "Free Fire Lite", href: "/admin/free-fire-draw?boxType=lite", publicCategory: "lite" },
   "free-fire-vip": { name: "Free Fire VIP", href: "/admin/free-fire-draw?boxType=vip", publicCategory: "vip" },
   mlbb: { name: "Mobile Legends", href: "/admin/mlbb-draw", publicCategory: "mobile-legends" },
   "magic-chess": { name: "Magic Chess: Go Go", href: "/admin/magic-chess-draw", publicCategory: "magic-chess" },
@@ -53,7 +54,7 @@ export function DrawEditor({ game, rewards, saved, setRewards, campaign, maxEntr
 
   const updateReward = (id: string, patch: Partial<Reward>) =>
     setRewards(rewards.map(item => item.rewardId === id ? {...item, ...patch} : item));
-  const requireTotal = game === "free-fire" || game === "free-fire-vip" || (game === "mlbb" ? promotion?.enabled : paidBoxEnabled);
+  const requireTotal = game.startsWith("free-fire") || (game === "mlbb" ? promotion?.enabled : paidBoxEnabled);
   const confirmLeave = () => !changed || window.confirm("Discard unsaved changes?");
   const valid = hasValidMagicChessOdds(rewards);
   return <div className={styles.editor}>
@@ -109,7 +110,7 @@ export function DrawEditor({ game, rewards, saved, setRewards, campaign, maxEntr
             </div>
           </div>
           {game === "mlbb" && <p>Paid boxes guarantee 55 Diamonds. Keep that prize active. Free promotions need two or more active prizes with positive odds.</p>}
-          {(game === "free-fire" || game === "free-fire-vip") && <p>Keep all prizes active for paid boxes. Use 0% to exclude a prize from winning.</p>}
+          {(game.startsWith("free-fire")) && <p>Keep all prizes active for paid boxes. Use 0% to exclude a prize from winning.</p>}
           <p>Active chances must total 100%. Set stock to 0 for unlimited supply. Sales pause if a winning prize runs out.</p>
         </div>
         <div className={styles.columns} aria-hidden="true">

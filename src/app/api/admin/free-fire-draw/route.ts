@@ -121,9 +121,8 @@ export async function PATCH(req: NextRequest) {
       if (rewardByKey.has(reward.key)) return NextResponse.json({ success: false, error: "Reward categories must be unique." }, { status: 400 });
       rewardByKey.set(reward.key, reward);
     }
-    const coreVipKeys = ["weekly", "diamonds-11500", "monthly", "3-in-1"] as const;
-    if (boxType === "vip" && coreVipKeys.some((key) => !rewardByKey.has(key))) {
-      return NextResponse.json({ success: false, error: "All four core VIP reward categories are required." }, { status: 400 });
+    if (boxType !== "standard" && config.rewardKeys.some(key => !rewardByKey.has(key))) {
+      return NextResponse.json({ success: false, error: "All four reward categories are required for this box." }, { status: 400 });
     }
 
     const mappedRewards = config.rewardKeys.flatMap((key) => {

@@ -10,6 +10,7 @@ import styles from "./LuckyDrawGuide.module.css";
 
 const categories = [
   { id: "free-fire", label: "Free Fire" },
+  { id: "lite", label: "Free Fire Lite", note: "$1.60" },
   { id: "vip", label: "VIP", note: "$1.99" },
   { id: "mobile-legends", label: "Mobile Legends" },
   { id: "magic-chess", label: "Magic Chess" },

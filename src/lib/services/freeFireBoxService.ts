@@ -30,10 +30,10 @@ export async function getFreeFireBoxPublicState(boxType: FreeFireBoxType = "stan
   ]);
   const state = await getFreeFireDrawPublicState(boxType, campaign, packages);
   const enabledRewards = campaign.rewards.filter((reward) => reward.isEnabled);
-  const coreVipKeys = ["weekly", "diamonds-11500", "monthly", "3-in-1"] as const;
+  const requiredKeys = config.rewardKeys;
   const allRewardsReady = enabledRewards.length >= 2 && enabledRewards.length === campaign.rewards.length && enabledRewards.some((reward) => reward.probability > 0) && enabledRewards.every((reward) =>
     reward.probability >= 0 && state.rewards.some((item) => item.key === reward.key && item.available)
-  ) && (boxType === "vip" ? coreVipKeys.every((key) => enabledRewards.some((reward) => reward.key === key)) : true);
+  ) && (boxType !== "standard" ? requiredKeys.every((key) => enabledRewards.some((reward) => reward.key === key)) : true);
   const notice = campaign.paidBoxEnabled === false ? "The Lucky Box is currently paused."
     : !isVngZz2Configured() ? "ABA KHQR payments are temporarily unavailable."
     : !process.env.WEBBUILDER_API_KEY?.trim() ? "Membership delivery is temporarily unavailable."
@@ -161,9 +161,9 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
         const packages = await getFreeFirePackages(session);
         const eligible = campaign?.rewards.filter((reward) => reward.isEnabled && availableInventory(reward) && usablePackage(packages.find((pkg) => pkg.supplierProductCode === reward.supplierProductCode))) || [];
         const hasAllEnabled = Boolean(campaign) && eligible.length === campaign!.rewards.length && campaign!.rewards.every((reward) => reward.isEnabled && eligible.some((item) => item.key === reward.key));
-        const coreVipKeys = ["weekly", "diamonds-11500", "monthly", "3-in-1"] as const;
-        const hasVipComplete = boxType !== "vip" || coreVipKeys.every((key) => eligible.some((reward) => reward.key === key));
-        if (!campaign || campaign.paidBoxEnabled === false || campaign.entriesIssued + quantity > campaign.maxEntries || eligible.length < 2 || !eligible.some(reward => reward.probability > 0) || !hasAllEnabled || !hasVipComplete) {
+        const requiredKeys = config.rewardKeys;
+        const hasRequiredRewards = boxType === "standard" || requiredKeys.every((key) => eligible.some((reward) => reward.key === key));
+        if (!campaign || campaign.paidBoxEnabled === false || campaign.entriesIssued + quantity > campaign.maxEntries || eligible.length < 2 || !eligible.some(reward => reward.probability > 0) || !hasAllEnabled || !hasRequiredRewards) {
           throw new FreeFireBoxError("The Lucky Box is unavailable until all configured rewards are ready.", 503);
         }
         const boxRewards = [];
@@ -180,7 +180,7 @@ export async function createFreeFireBox(playerId: string, token: string, boxType
         await campaign.save({ session });
         [checkout] = await FreeFireBoxCheckout.create([{
           qrCreationStatus: "creating",
-          tokenHash, boxType, orderNumber: `${boxType === "vip" ? "RIEL-VIP" : "RIEL-FF"}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`, campaignId: campaign.campaignId,
+          tokenHash, boxType, orderNumber: `${boxType === "vip" ? "RIEL-VIP" : boxType === "lite" ? "RIEL-LITE" : "RIEL-FF"}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`, campaignId: campaign.campaignId,
           playerId, playerName: verification.playerName, amount: Math.round(config.price * quantity * 100) / 100, currency: "USD",
           totalBoxes: quantity, openedBoxes: 0, remainingBoxes: quantity, accountId,
           reward: selected,

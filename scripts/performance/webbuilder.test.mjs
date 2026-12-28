@@ -490,6 +490,8 @@ test("WebBuilder webhook records Free Fire Draw delivery and ignores event repla
         },
       },
     },
+    "@/models/GamePackage": { GamePackage: { findOne: () => ({ select: () => ({ lean: async () => null }) }) } },
+    "@/lib/services/telegramNotificationService": { sendTelegramNotification: async () => {} },
     "@/models/Order": { Order: { findOne: async () => assert.fail("Draw delivery must not use paid orders") } },
   }, { process: { env: { WEBBUILDER_WEBHOOK_SECRET: secret } } })("src/app/api/webhooks/webbuilder/route.ts");
 
