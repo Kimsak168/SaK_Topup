@@ -307,7 +307,6 @@ function selectMlbbCataloguePackages(
 }
 
 const FREE_FIRE_STANDARD_DISPLAY_KEYS = [
-  "weekly-lite",
   "weekly",
   "monthly",
   "3-in-1",
