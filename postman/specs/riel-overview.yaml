@@ -1,0 +1,68 @@
+openapi: 3.0.3
+info:
+  title: Riel admin overview
+  version: 1.0.0
+  description: Authenticated sales summaries and daily CSV exports for Riel Topup.
+servers:
+  - url: http://127.0.0.1:3219
+security:
+  - adminSession: []
+  - bearer: []
+paths:
+  /api/admin/overview:
+    get:
+      operationId: readOverview
+      summary: Read dashboard totals
+      description: Select a Cambodia time range. Without range the legacy days-based dashboard is returned. Activity covers seven days and fulfillment covers today.
+      parameters:
+        - {in: query, name: range, schema: {type: string, enum: [all, today, 7d, 30d, 90d]}}
+        - {in: query, name: format, schema: {type: string, enum: [json, csv], default: json}}
+        - {in: query, name: fresh, schema: {type: string, enum: ["0", "1"]}}
+        - {in: query, name: days, schema: {type: integer, enum: [7, 14, 30, 90], default: 14}}
+        - {in: query, name: refresh, schema: {type: string, enum: ["0", "1"]}}
+      responses:
+        "200":
+          description: Summary, legacy response or CSV of delivered USD sales by day
+          content:
+            text/csv:
+              schema: {type: string}
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [stats, salesChart]
+                    properties:
+                      stats: {type: object}
+                      salesChart: {type: array, items: {type: object}}
+                  - type: object
+                    required: [updatedAt, revenue, profit, activity, fulfillment, recentOrders]
+                    properties:
+                      updatedAt: {type: string, format: date-time}
+                      revenue: {type: number}
+                      profit: {type: number}
+                      activity:
+                        type: array
+                        minItems: 7
+                        maxItems: 7
+                        items:
+                          type: object
+                          required: [date, orders, successfulOrders, revenue, profit]
+                          properties:
+                            date: {type: string, format: date}
+                            orders: {type: integer}
+                            successfulOrders: {type: integer}
+                            revenue: {type: number}
+                            profit: {type: number}
+                      fulfillment:
+                        type: object
+                        properties:
+                          date: {type: string, format: date}
+                          counts: {type: object, additionalProperties: {type: integer}}
+                      recentOrders: {type: array, maxItems: 8, items: {type: object}}
+        "400": {description: Invalid range}
+        "401": {description: Admin authentication required}
+        "503": {description: Dashboard temporarily unavailable}
+components:
+  securitySchemes:
+    adminSession: {type: apiKey, in: cookie, name: saksuuu_admin_token}
+    bearer: {type: http, scheme: bearer}

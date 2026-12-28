@@ -1,110 +1,80 @@
-@property --promotion-rotation {
-  syntax: "<angle>";
-  inherits: true;
-  initial-value: 0deg;
-}
-
 .carousel {
-  width: 100%;
-  max-width: 1100px;
+  width: min(100%, 800px);
   margin-inline: auto;
 }
 
 .stage {
-  --card-width: clamp(180px, 72cqw, 660px);
-  --radius: clamp(125px, 39cqw, 410px);
   position: relative;
   container-type: inline-size;
-  aspect-ratio: 2;
-  max-height: 540px;
-  min-height: 200px;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
+  border-radius: 16px;
+  background: #21182f;
 }
 
-.stage[data-single="true"] {
-  aspect-ratio: 16 / 9;
-  max-height: 560px;
-  min-height: 0;
+.viewport, .card, .placeholder {
+  position: absolute;
+  inset: 0;
+}
+
+.placeholder {
+  background: linear-gradient(110deg, #21182f, #30213f);
 }
 
 .viewport {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  perspective: 1500px;
   touch-action: pan-y;
   user-select: none;
 }
 
-.stage[data-single="false"] .viewport {
-  cursor: grab;
-  animation: rise 650ms ease-out both;
+.stage[data-single="false"] .viewport { cursor: grab; }
+
+.card { transition: opacity 300ms ease; }
+.card[aria-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
 }
 
-.viewport:active {
-  cursor: grabbing;
+.dots {
+  display: flex;
+  justify-content: center;
 }
 
-.ring {
-  position: relative;
-  width: var(--card-width);
-  aspect-ratio: 16 / 9;
-  transform: rotateX(-5deg);
-  transform-style: preserve-3d;
-  transition: --promotion-rotation 850ms cubic-bezier(.22, .65, .28, 1);
+.dots button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  cursor: pointer;
 }
 
-.ring[data-dragging="true"] {
-  transition: none;
+.dots button::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 8px;
+  background: #88799d;
 }
 
-.placeholder {
-  width: var(--card-width);
-  aspect-ratio: 16 / 9;
-  border-radius: 12px;
-  background: #3b2913;
-}
-
-.card {
-  --orbit-angle: calc(var(--angle) + var(--promotion-rotation));
-  --orbit-x: sin(var(--orbit-angle));
-  --orbit-depth: cos(var(--orbit-angle));
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 12px;
-  background: #110d08;
-  box-shadow: 0 15px 36px #0008;
-  backface-visibility: hidden;
-  transform:
-    translate3d(calc(var(--orbit-x) * var(--radius)), 0, calc((var(--orbit-depth) - 1) * var(--radius)))
-    rotateY(calc(var(--orbit-x) * 48deg));
-  opacity: clamp(0, calc((var(--orbit-depth) + .8) * 2), 1);
-  filter: brightness(clamp(.45, calc(.7 + var(--orbit-depth) * .3), 1));
+.dots button[aria-current]::before {
+  width: 22px;
+  background: #f472b6;
 }
 
 .card img {
   object-fit: contain;
 }
 
-.card a,
-.card button {
+.card a {
   position: relative;
 }
 
 .card a,
-.card button,
 .unavailable {
   display: grid;
   width: 100%;
   height: 100%;
   place-items: center;
   color: #fff4d8;
-}
-
-.card button {
-  cursor: pointer;
 }
 
 .card a:focus-visible {
@@ -117,103 +87,6 @@
   text-align: center;
 }
 
-.luckyDraw {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-  align-items: center;
-  overflow: hidden;
-  border-radius: inherit;
-  background:
-    radial-gradient(ellipse at 83% 70%, #9d431676, transparent 47%),
-    radial-gradient(ellipse at 74% 25%, #6641ae88, transparent 50%),
-    linear-gradient(125deg, #161128 5%, #21112c 57%, #100910);
-  color: #fff0c9;
-  text-align: start;
-}
-
-.luckyDrawCopy {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  justify-items: start;
-  gap: clamp(5px, 1.2cqw, 14px);
-  padding-inline-start: clamp(8px, 4cqw, 44px);
-  font-family: var(--font-khmer), sans-serif;
-  font-size: clamp(10px, 1.8cqw, 17px);
-  line-height: 1.45;
-}
-
-.luckyDrawGames {
-  color: #e2c5ff;
-  font-size: .76em;
-  font-weight: 750;
-  letter-spacing: .06em;
-}
-
-.luckyDrawCopy strong {
-  color: #ffe39c;
-  font-size: clamp(16px, 4.5cqw, 49px);
-  font-weight: 800;
-  line-height: 1.4;
-  text-wrap: balance;
-}
-
-.luckyDrawCta {
-  display: inline-flex;
-  align-items: center;
-  gap: .45em;
-  padding: .45em .72em;
-  border-radius: .45em;
-  background: linear-gradient(110deg, #ffe9a6, #f4b74f);
-  color: #281706;
-  font-weight: 750;
-}
-
-.luckyDrawCta svg { width: 1em; height: 1em; }
-.card a:hover .luckyDrawCta { background: #fff0b5; }
-
-.luckyDrawArt {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  isolation: isolate;
-}
-
-.freeFireArt,
-.mobileLegendsArt {
-  position: absolute;
-  display: block;
-  mix-blend-mode: screen;
-}
-
-.freeFireArt {
-  inset: 7% 35% 30% 0;
-  transform: rotate(-9deg);
-}
-
-.mobileLegendsArt {
-  inset: 24% 1% 4% 28%;
-  transform: rotate(5deg);
-}
-
-.stage[data-single="true"] .ring {
-  width: 100%;
-  height: 100%;
-  transform: none;
-}
-
-.stage[data-single="true"] .card {
-  transform: none;
-  filter: none;
-}
-
-@keyframes rise {
-  from { opacity: 0; transform: translateY(18px); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .stage[data-single="false"] .viewport { animation: none; }
-  .ring, .card { transition: none; }
+  .card { transition: none; }
 }

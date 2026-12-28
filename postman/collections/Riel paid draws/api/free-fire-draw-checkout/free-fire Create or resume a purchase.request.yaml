@@ -1,0 +1,18 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/free-fire-draw/checkout"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "playerId": "string",
+      "checkoutToken": "string",
+      "boxType": "string",
+      "quantity": 3
+    }
+settings: {}
+examples: ./.resources/free-fire Create or resume a purchase.resources/examples
+order: 2000

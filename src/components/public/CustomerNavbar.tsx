@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation";
 import { Gamepad2, Headphones, Home, Menu, Search, X } from "lucide-react";
 import { SOCIAL_URLS } from "@/lib/socialLinks";
 import { SpiderWebSvg } from "./HalloweenAccents";
-import { CalmParrotNavPill } from "./CalmParrotNavPill";
 import styles from "./CustomerNavbar.module.css";
 
 const navLinks = [
@@ -233,17 +232,6 @@ export function CustomerNavbar({ logoUrl }: { logoUrl?: string | null } = {}) {
             </span>
           </span>
         </Link>
-
-        <div className={styles.primaryNav}>
-          <CalmParrotNavPill
-            ariaLabel="Primary navigation"
-            items={navLinks.map(({ href, label }) => ({
-              href,
-              label,
-              active: isCurrentPage(pathname, href, activeHomeSection),
-            }))}
-          />
-        </div>
 
         <div className={styles.actions}>
           <Link

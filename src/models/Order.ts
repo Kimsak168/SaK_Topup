@@ -18,6 +18,7 @@ export interface IOrder extends Document {
   packageId?: string;
   packageName: string;
   supplierProductCode: string;
+  robuxAutoDelivery?: boolean;
   playerId: string;
   serverId?: string;
   playerName?: string;
@@ -79,6 +80,8 @@ export interface IOrder extends Document {
   supplierPollLockedUntil?: Date;
   supplierPollToken?: string;
   paidAt?: Date;
+  tiktokPurchaseSentAt?: Date;
+  tiktokPurchaseLockedUntil?: Date;
   fulfilledAt?: Date;
   manualAlertSentAt?: Date;
   refundVersion?: number;
@@ -149,6 +152,7 @@ const OrderSchema = new Schema<IOrder>(
       required: true,
       trim: true,
     },
+    robuxAutoDelivery: { type: Boolean, immutable: true },
     supplierProductCode: {
       type: String,
       required: true,
@@ -331,6 +335,8 @@ const OrderSchema = new Schema<IOrder>(
     paidAt: {
       type: Date,
     },
+    tiktokPurchaseSentAt: { type: Date },
+    tiktokPurchaseLockedUntil: { type: Date },
     fulfilledAt: {
       type: Date,
     },

@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { getVngzzProducts } from "@/lib/suppliers/vngzz2";
 import { connectDB } from "@/lib/mongodb";
 import { Game } from "@/models/Game";
 import { GamePackage } from "@/models/GamePackage";
@@ -387,6 +388,13 @@ const getSavedPackages = cachePublicQuery("packages", CATALOGUE_TAG, async (
   });
 })));
 
+// The game page uses ISR. Keep the uncached supplier call inside the catalogue
+// cache and expose only product codes. Checkout independently rechecks stock.
+const getRobuxStock = cachePublicQuery("robux-send-stock", CATALOGUE_TAG, async () => {
+  const products = await getVngzzProducts("robux_send", true);
+  return products.filter(item => item.available).map(item => item.product_code);
+});
+
 export const getNormalizedPackages = cache(async (supplier: string, code: string): Promise<ClientPackage[]> => {
   try {
     const result = await getGameBySupplierAndCode(supplier, code);
@@ -397,6 +405,11 @@ export const getNormalizedPackages = cache(async (supplier: string, code: string
     if (!result.game) return [];
     const game = result.game;
     const packages = await getSavedPackages(game.supplier, game.code, game.slug);
+    if (game.supplier === "vngzz2" && game.code === "robux_send" && game.checkoutSupported !== false) {
+      const available = new Set(await getRobuxStock().catch(() => []));
+      return packages.map(pkg => available.has(pkg.supplierProductCode || pkg.id)
+        ? pkg : { ...pkg, isAvailable: false, isOutOfStock: true });
+    }
     return game.checkoutSupported === false ? packages.map(pkg => ({ ...pkg, isAvailable: false })) : packages;
   } catch (error) {
     console.error("[getNormalizedPackages] Error loading packages:", error);

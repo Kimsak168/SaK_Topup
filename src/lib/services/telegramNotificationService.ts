@@ -34,8 +34,8 @@ export function getTelegramTopicThreadId(
     val = env.TELEGRAM_TOPIC_FAILED;
   }
   if (!val || !val.trim()) return undefined;
-  const num = parseInt(val.trim(), 10);
-  return Number.isFinite(num) && num > 0 ? num : undefined;
+  const num = /^\d+$/.test(val.trim()) ? Number(val) : NaN;
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
 }
 
 export async function sendTelegramNotification(
@@ -43,6 +43,10 @@ export async function sendTelegramNotification(
   fetcher: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<TelegramSendResult> {
+  // Block pending payments already queued before the preference changed.
+  if (event.kind === "PAYMENT" && event.status === "PENDING") {
+    return { ok: false, retryable: false, error: "Pending payment notifications disabled." };
+  }
   const token = env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = env.TELEGRAM_ADMIN_CHAT_ID?.trim();
   if (!token || !chatId) {
@@ -50,6 +54,9 @@ export async function sendTelegramNotification(
   }
 
   const topicId = getTelegramTopicThreadId(event.status, env);
+  if (topicId === undefined && [env.TELEGRAM_TOPIC_PENDING, env.TELEGRAM_TOPIC_SUCCESS, env.TELEGRAM_TOPIC_FAILED].some(value => value?.trim())) {
+    return { ok: false, retryable: false, error: "Missing or invalid Telegram topic for " + event.status };
+  }
   const formattedText = formatTelegramNotificationMessage(event);
 
   // Send pure clean text notification via sendMessage (no QR code image)
@@ -82,30 +89,7 @@ export async function sendTelegramNotification(
     };
   }
 
-  let body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-
-  // Graceful fallback: If topic thread was deleted/not found, retry without thread_id
-  if (
-    !response.ok &&
-    typeof topicId === "number" &&
-    typeof body?.description === "string" &&
-    body.description.toLowerCase().includes("thread not found")
-  ) {
-    delete payloadJson.message_thread_id;
-    try {
-      response = await fetcher(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payloadJson),
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    } catch {
-      // Ignore fallback failure, handled below
-    }
-  }
+  const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
 
   if (response.ok && body?.ok === true) {
     const result = body.result && typeof body.result === "object" ? (body.result as Record<string, unknown>) : {};
@@ -377,30 +361,14 @@ export async function sendTelegramManualFulfillmentAlert(
   }
 
   try {
-    let res = await effectiveFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const res = await effectiveFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
-    let body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-
-    if (
-      !res.ok &&
-      typeof topicId === "number" &&
-      typeof body?.description === "string" &&
-      body.description.toLowerCase().includes("thread not found")
-    ) {
-      delete payload.message_thread_id;
-      res = await effectiveFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    }
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
 
     if (res.ok && body?.ok === true) {
       const result = (body.result || {}) as Record<string, unknown>;
@@ -446,30 +414,14 @@ export async function sendTelegramSystemErrorAlert(
   }
 
   try {
-    let res = await effectiveFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const res = await effectiveFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
-    let body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-
-    if (
-      !res.ok &&
-      typeof topicId === "number" &&
-      typeof body?.description === "string" &&
-      body.description.toLowerCase().includes("thread not found")
-    ) {
-      delete payload.message_thread_id;
-      res = await effectiveFetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    }
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
 
     if (res.ok && body?.ok === true) {
       const result = (body.result || {}) as Record<string, unknown>;

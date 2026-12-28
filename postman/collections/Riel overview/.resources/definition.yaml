@@ -1,0 +1,14 @@
+$kind: collection
+description: "Local Riel dashboard tests"
+variables:
+  baseUrl: http://127.0.0.1:3219
+scripts:
+  - type: http:afterResponse
+    language: text/javascript
+    code: |-
+      pm.test(pm.info.requestName, () => {
+        const name = pm.info.requestName;
+        pm.response.to.have.status(name === "Missing session" ? 401 : name === "Invalid range" ? 400 : 200);
+        if (name === "Read dashboard totals") pm.expect(pm.response.json().activity).to.have.length(7);
+        if (name === "Export daily sales") pm.expect(pm.response.text()).to.include("Date (ICT),Orders");
+      });

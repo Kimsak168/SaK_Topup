@@ -1,0 +1,15 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/free-fire-draw/checkout/check"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "string"
+    }
+settings: {}
+examples: ./.resources/free-fire Read payment and opening history.resources/examples
+order: 3000

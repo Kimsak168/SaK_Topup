@@ -1,0 +1,16 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/admin/magic-chess-draw"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "entryId": "string",
+      "retryFailed": true
+    }
+settings: {}
+examples: ./.resources/magic-chess Refresh or retry delivery.resources/examples
+order: 3000

@@ -693,15 +693,17 @@ export async function checkWebBuilderPlayer(
       signal,
     });
 
-    const username = res.data.username || res.data.player_name || "";
-    const region = res.data.detected_region || res.data.region || res.data.zone_name;
+    const envelope = res.data as typeof res.data & { data?: typeof res.data; success?: boolean };
+    const player = envelope.data ?? envelope;
+    const username = player.username || player.player_name || "";
+    const region = player.detected_region || player.region || player.zone_name;
 
-    if (res.data.found === false || (!username && res.data.valid === false)) {
+    if (envelope.success === false || player.found === false || (!username && player.valid === false)) {
       return {
         success: false,
         isInvalidId: true,
         username: "",
-        message: res.data.message || "Player account not found. Please verify your Player ID.",
+        message: player.message || "Player account not found. Please verify your Player ID.",
       };
     }
 

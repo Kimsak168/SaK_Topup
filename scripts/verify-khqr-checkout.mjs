@@ -77,11 +77,12 @@ try {
   const routes = new Map(["create", "check"].map(action => [
     `/api/payment/khqrpay/${action}`, load(`src/app/api/payment/khqrpay/${action}/route`).POST,
   ]));
+  routes.set("/api/webhooks/khqrpay", load("src/app/api/webhooks/khqrpay/route").POST);
   app.on("request", async (req, res) => {
     try {
       let body = "";
       for await (const chunk of req) body += chunk;
-      const response = await routes.get(req.url)(new Request(`http://localhost${req.url}`, { method: "POST", body }));
+      const response = await routes.get(req.url)(new Request(`http://localhost${req.url}`, { method: "POST", headers: req.headers, body }));
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(await response.text());
     } catch (error) {

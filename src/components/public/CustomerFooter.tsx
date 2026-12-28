@@ -29,12 +29,12 @@ export function CustomerFooter() {
 
       <div className="storefront-container relative z-10">
         <div className="storefront-footer-bottom !mt-0 !pt-0 !border-t-0 flex flex-col items-center text-center gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:text-left sm:pr-20">
-          <div className="flex flex-col items-center gap-1 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:gap-3">
+          <div className="flex flex-col items-center gap-1 text-[11px] text-[#d4b32a] sm:flex-row sm:items-center sm:gap-3">
             <div>
               <p>&copy; 2026 Riel Topup. All rights reserved.</p>
-              <p>Credit from <span className="font-medium text-slate-300">@sok_koemsak</span></p>
+              <p>Credit from <span className="font-semibold text-[#b89416]">@sok_koemsak</span></p>
             </div>
-            <span aria-hidden="true" className="hidden sm:inline text-slate-600">&middot;</span>
+            <span aria-hidden="true" className="hidden sm:inline text-[#d4b32a]/50">&middot;</span>
             <div className="flex items-center gap-2">
               {socialLinks.map(({ label, href, color, path }) => (
                 <a
@@ -43,7 +43,7 @@ export function CustomerFooter() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Visit us on ${label} (opens in a new tab)`}
-                  className="flex size-5 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+                  className="flex size-5 items-center justify-center rounded-full transition-colors hover:bg-black/10"
                   style={{ color }}
                 >
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="size-3.5">
@@ -53,20 +53,19 @@ export function CustomerFooter() {
               ))}
               <Link
                 href="/policy"
-                className="font-medium text-slate-300 hover:text-white underline-offset-4 hover:underline transition-colors"
+                className="font-semibold text-[#d4b32a] hover:text-[#b89416] underline-offset-4 hover:underline transition-colors"
               >
                 Privacy &amp; Policy
               </Link>
             </div>
           </div>
 
-          <div className="flex items-center justify-center text-[11px] text-slate-300">
+          <div className="flex items-center justify-center text-[11px] text-[#d4b32a]">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck aria-hidden="true" size={12} className="text-[#22C55E]" />
+              <ShieldCheck aria-hidden="true" size={12} className="text-[#d4b32a]" />
               <span>Secure payments</span>
-              <Image src="/payments/bakong-round.svg" alt="Bakong" width={20} height={20} unoptimized className="inline-block size-5 shrink-0" />
               <Image src="/images/aba-logo.webp" alt="ABA Pay" width={18} height={18} sizes="18px" quality={80} className="size-4.5 rounded" loading="lazy" />
-              <span className="font-semibold text-white">KHQR</span>
+              <span className="font-semibold text-[#b89416]">KHQR</span>
             </span>
           </div>
         </div>

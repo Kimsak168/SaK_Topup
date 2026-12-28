@@ -20,16 +20,16 @@ import { dispatchOrderNotifications } from "@/lib/services/telegramNotificationS
 export async function watchOrderPaymentUntilSettled(
   orderNumber: string,
   transactionId: string,
-  maxWaitMs = 54_000
+  maxWaitMs = 180_000
 ): Promise<void> {
   const started = Date.now();
-  const pollIntervalMs = 2500;
 
   try {
     await connectDB();
 
     while (Date.now() - started < maxWaitMs) {
       // Wait before checking to give the customer time to transfer in ABA
+      const pollIntervalMs = Date.now() - started < 30_000 ? 2500 : 15_000;
       await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
 
       // Fetch the latest order state to see if client polling or webhook already settled it

@@ -6,17 +6,12 @@ import { FreeFireDrawCampaign, type IFreeFireDrawCampaign, type IFreeFireDrawRew
 import { FreeFireDrawEntry, type IFreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
 import { GamePackage } from "@/models/GamePackage";
 import { checkWebBuilderPlayer, createWebBuilderOrder, getWebBuilderOrder } from "@/lib/suppliers/webbuilder";
-import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, type FreeFireBoxType, type FreeFireRewardKey } from "@/lib/freeFireBoxConfig";
+import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, FREE_FIRE_DEFAULT_PROBABILITIES, type FreeFireBoxType, type FreeFireRewardKey } from "@/lib/freeFireBoxConfig";
 import { buildVerifyCacheKey, getCachedVerifyResult, setCachedVerifyResult } from "./playerVerifyCache";
 
 export const FREE_FIRE_CAMPAIGN_KEY = "free-fire";
-export const FREE_FIRE_REWARD_KEYS = ["weekly", "weekly-lite", "monthly", "3-in-1"] as const;
-export const FREE_FIRE_REWARD_LABELS: Record<(typeof FREE_FIRE_REWARD_KEYS)[number], string> = {
-  weekly: "Weekly",
-  "weekly-lite": "Weekly Lite",
-  monthly: "Monthly",
-  "3-in-1": "3 in 1",
-};
+export const FREE_FIRE_REWARD_KEYS = FREE_FIRE_BOX_CONFIG.standard.rewardKeys;
+export const FREE_FIRE_REWARD_LABELS = FREE_FIRE_BOX_REWARD_LABELS;
 
 let drawIndexesPromise: Promise<void> | null = null;
 async function ensureDrawIndexes() {
@@ -33,9 +28,20 @@ async function ensureDrawIndexes() {
 }
 
 export function rewardKeyForName(name: string, boxType: FreeFireBoxType = "standard"): FreeFireRewardKey | null {
-  const normalized = name.trim().toLowerCase();
-  if (boxType === "vip" && /^11[,.]?500\s*diamonds?$/.test(normalized)) return "diamonds-11500";
+  const normalized = name.trim().toLowerCase().replace(/\s+/g, " ");
+  if (boxType === "vip" && /^11[,.]?500(?:\s*diamonds?)?$/.test(normalized)) return "diamonds-11500";
+  if (/^25(?:\s*diamonds?)?$/.test(normalized)) return "diamonds-25";
+  if (/^100(?:\s*diamonds?)?$/.test(normalized)) return "diamonds-100";
+  if (/^310(?:\s*diamonds?)?$/.test(normalized)) return "diamonds-310";
+  if (/^520(?:\s*diamonds?)?$/.test(normalized)) return "diamonds-520";
+  if (/^5[,.]?600(?:\s*diamonds?)?$/.test(normalized)) return "diamonds-5600";
+  if (/^weekly\s*lite\s*[x×]\s*2$/.test(normalized)) return "weekly-lite-2";
+  if (/^weekly\s*lite\s*[x×]\s*3$/.test(normalized)) return "weekly-lite-3";
+  if (/^weekly\s*lite\s*[x×]\s*5$/.test(normalized)) return "weekly-lite-5";
   if (/^weekly\s*lite$/.test(normalized)) return "weekly-lite";
+  if (/^weekly\s*[x×]\s*2$/.test(normalized)) return "weekly-2";
+  if (/^weekly\s*[x×]\s*3$/.test(normalized)) return "weekly-3";
+  if (/^weekly\s*[x×]\s*5$/.test(normalized)) return "weekly-5";
   if (/^weekly(?:\s+membership)?$/.test(normalized)) return "weekly";
   if (/^monthly(?:\s+membership)?$/.test(normalized)) return "monthly";
   if (/^3\s*in\s*1$/.test(normalized)) return "3-in-1";
@@ -69,12 +75,15 @@ export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "sta
   const rewards = config.rewardKeys.flatMap((key) => {
     const pkg = packages.find((candidate) => rewardKeyForName(candidate.name, boxType) === key);
     if (!pkg) return [];
+    const defaultProb = boxType === "vip"
+      ? (key === "weekly" || key === "diamonds-11500" || key === "monthly" || key === "3-in-1" ? 25 : 0)
+      : (FREE_FIRE_DEFAULT_PROBABILITIES[key] ?? 0);
     return [{
       key,
       label: FREE_FIRE_BOX_REWARD_LABELS[key],
       supplierProductCode: pkg.supplierProductCode,
       image: pkg.customImage || undefined,
-      probability: 25,
+      probability: defaultProb,
       inventoryLimit: 0,
       awardedCount: 0,
       isEnabled: true,
@@ -117,13 +126,17 @@ export async function getFreeFireDrawPublicState(
   const packages = existingPackages ?? await getFreeFirePackages();
   const packageByCode = new Map(packages.map((pkg) => [pkg.supplierProductCode, pkg]));
   const eligible = campaign.rewards.filter((reward) => reward.isEnabled && availableInventory(reward) && usablePackage(packageByCode.get(reward.supplierProductCode)));
+  if (boxType === "standard" && eligible[0] && process.env.NODE_ENV !== "test") {
+    cachedVerifyProductId = { id: eligible[0].supplierProductCode, expiresAt: Date.now() + 5 * 60_000 };
+  }
   const totalWeight = eligible.reduce((sum, reward) => sum + reward.probability, 0);
+  const lastPositiveKey = [...eligible].reverse().find((reward) => reward.probability > 0)?.key;
   let roundedTotal = 0;
   const rewards = campaign.rewards.map((reward) => {
     const pkg = packageByCode.get(reward.supplierProductCode);
     const isAvailable = reward.isEnabled && availableInventory(reward) && usablePackage(pkg);
     let probability = isAvailable && totalWeight > 0 ? Math.round((reward.probability / totalWeight) * 10000) / 100 : 0;
-    if (isAvailable && reward.key === eligible.at(-1)?.key) {
+    if (isAvailable && lastPositiveKey && reward.key === lastPositiveKey) {
       probability = Math.max(0, Math.round((100 - roundedTotal) * 100) / 100);
     }
     roundedTotal += probability;
@@ -175,7 +188,20 @@ export function chooseFreeFireDrawReward(rewards: IFreeFireDrawReward[]) {
 let cachedVerifyProductId: { id: string; expiresAt: number } | null = null;
 const DEFAULT_FF_VERIFY_PRODUCT_ID = "web_product_9c49381bdfe8553e36e8e506";
 
-export async function verifyFreeFirePlayer(playerId: string) {
+// Share only server-owned checks. A browser abort must not cancel another checkout.
+const pendingEligibility = new Map<string, ReturnType<typeof checkFreeFireEligibility>>();
+
+export async function verifyFreeFirePlayer(playerId: string, signal?: AbortSignal) {
+  if (signal || process.env.NODE_ENV === "test") return checkFreeFireEligibility(playerId, signal);
+  const pending = pendingEligibility.get(playerId);
+  if (pending) return pending;
+  const check = checkFreeFireEligibility(playerId)
+    .finally(() => pendingEligibility.delete(playerId));
+  pendingEligibility.set(playerId, check);
+  return check;
+}
+
+async function checkFreeFireEligibility(playerId: string, signal?: AbortSignal) {
   if (!process.env.WEBBUILDER_API_KEY?.trim()) {
     return { success: false as const, unavailable: true, message: "Account verification is temporarily unavailable." };
   }
@@ -200,7 +226,8 @@ export async function verifyFreeFirePlayer(playerId: string) {
       cachedVerifyProductId = { id: productId, expiresAt: Date.now() + 5 * 60_000 };
     }
   }
-  const result = await checkWebBuilderPlayer(productId, playerId);
+  signal?.throwIfAborted();
+  const result = await checkWebBuilderPlayer(productId, playerId, undefined, signal);
   if (result.success) {
     const playerName = result.username || "Verified Player";
     setCachedVerifyResult(cacheKey, { success: true, playerName });
@@ -284,12 +311,43 @@ function statusFromProvider(status: string): IFreeFireDrawEntry["deliveryStatus"
   return "processing";
 }
 
+// Concurrent openings on the same server should receive the same supplier result.
+// The database claim below also protects requests handled by different servers.
+const pendingDeliveries = new Map<string, ReturnType<typeof deliverFreeFireEntry>>();
+
 export async function submitFreeFireDrawDelivery(entryId: string) {
+  const pending = pendingDeliveries.get(entryId);
+  if (pending) return pending;
+  const delivery = deliverFreeFireEntry(entryId);
+  pendingDeliveries.set(entryId, delivery);
+  try {
+    return await delivery;
+  } finally {
+    pendingDeliveries.delete(entryId);
+  }
+}
+
+async function deliverFreeFireEntry(entryId: string) {
   await connectDB();
   const entry = await FreeFireDrawEntry.findById(entryId);
   if (!entry) return { success: false, error: "Draw entry not found." };
-  if (entry.deliveryStatus === "delivered") return { success: true, entry };
+  if (["delivered", "failed", "manual_review"].includes(entry.deliveryStatus)) return { success: entry.deliveryStatus !== "failed", entry };
   if (!process.env.WEBBUILDER_API_KEY?.trim()) return { success: false, error: "WebBuilder delivery is not configured." };
+
+  // Only one caller can submit a given entry. Allow recovery after a worker
+  // exits mid-request, always reusing the entry's original supplier reference.
+  const claimed = await FreeFireDrawEntry.findOneAndUpdate(
+    {
+      _id: entry._id, providerOrderId: null, deliveryStatus: { $in: ["selected", "processing"] },
+      $or: [{ providerStatus: { $ne: "submitting" } }, { updatedAt: { $lt: new Date(Date.now() - 120_000) } }],
+    },
+    { $set: { deliveryStatus: "processing", providerStatus: "submitting" } },
+    { returnDocument: "after" },
+  );
+  if (!claimed) {
+    const current = await FreeFireDrawEntry.findById(entry._id) || entry;
+    return { success: current.deliveryStatus !== "failed", entry: current };
+  }
 
   try {
     const providerOrder = await createWebBuilderOrder({
@@ -300,7 +358,7 @@ export async function submitFreeFireDrawDelivery(entryId: string) {
     });
     const deliveryStatus = statusFromProvider(providerOrder.status);
     const updated = await FreeFireDrawEntry.findOneAndUpdate(
-      { _id: entry._id, deliveryStatus: { $in: ["selected", "processing"] } },
+      { _id: entry._id, deliveryStatus: "processing", providerStatus: "submitting", providerOrderId: null },
       { $set: {
         providerOrderId: providerOrder.id,
         providerStatus: providerOrder.status,
@@ -317,7 +375,7 @@ export async function submitFreeFireDrawDelivery(entryId: string) {
     // idempotency reference and mark it pending for safe status reconciliation.
     const deliveryError = "Supplier acceptance is not confirmed yet. Reconciliation will reuse the same idempotency key.";
     const updated = await FreeFireDrawEntry.findOneAndUpdate(
-      { _id: entry._id, deliveryStatus: { $in: ["selected", "processing"] } },
+      { _id: entry._id, deliveryStatus: "processing", providerStatus: "submitting", providerOrderId: null },
       { $set: { deliveryStatus: "processing", providerStatus: "pending_confirmation", deliveryError } },
       { returnDocument: "after" },
     );
@@ -330,7 +388,7 @@ export async function refreshFreeFireDrawDelivery(
   entry: IFreeFireDrawEntry,
   options?: Parameters<typeof getWebBuilderOrder>[1],
 ) {
-  if (!entry.providerOrderId || entry.deliveryStatus === "delivered") return entry;
+  if (!entry.providerOrderId || ["delivered", "failed", "manual_review"].includes(entry.deliveryStatus)) return entry;
   try {
     const providerOrder = await getWebBuilderOrder(entry.providerOrderId, options);
     const deliveryStatus = statusFromProvider(providerOrder.status);

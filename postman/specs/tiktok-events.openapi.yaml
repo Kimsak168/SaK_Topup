@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: TikTok browser event relay
+  version: 1.0.0
+  description: Accepts allowlisted browser events and forwards them to TikTok Events API. Purchase events are emitted only by the server after verified payment.
+servers:
+  - url: http://127.0.0.1:3000
+paths:
+  /api/analytics/tiktok:
+    post:
+      operationId: relayTikTokBrowserEvent
+      summary: Relay a browser event to TikTok
+      description: Accepts ViewContent and InitiateCheckout only. Purchase is not accepted from clients.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, event_id, page_path]
+              properties:
+                event: { type: string, enum: [ViewContent, Search, InitiateCheckout] }
+                event_id: { type: string, minLength: 8, maxLength: 128 }
+                page_path: { type: string, minLength: 1, maxLength: 2048, pattern: '^/(?!/)' }
+                content_id: { type: string, minLength: 1, maxLength: 256 }
+                content_name: { type: string, minLength: 1, maxLength: 256 }
+                content_type: { type: string, enum: [product, product_group] }
+                search_string: { type: string, maxLength: 256, description: Required when event is Search. }
+                value: { type: number, minimum: 0 }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                quantity: { type: integer, minimum: 1, maximum: 1000 }
+      responses:
+        '202': { description: Event accepted by TikTok }
+        '400': { description: Invalid or unsupported event }
+        '503': { description: TikTok configuration or upstream service unavailable }

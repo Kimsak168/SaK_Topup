@@ -1,3 +1,8 @@
+import { MagicChessDrawEntry } from "@/models/MagicChessDrawEntry";
+import { recordMagicChessDelivery } from "@/lib/services/magicChessDrawService";
+import { magicChessUnits } from "@/lib/magicChessOdds";
+import { MagicChessBoxCheckout } from "@/models/MagicChessBoxCheckout";
+import { boxUnitPrice } from "@/lib/services/boxNotificationAmounts";
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Order } from "@/models/Order";
@@ -114,7 +119,7 @@ export async function POST(req: NextRequest) {
         { returnDocument: "after" },
       );
       if (updatedDraw) {
-        const boxAmount = drawEntry.providerReference.startsWith("VIPBOX-") ? 2 : 0.68;
+        const boxAmount = /^(VIPBOX-|RIEL-VIP-)/.test(drawEntry.providerReference) ? 1.99 : 0.68;
         const pkg = await GamePackage.findOne({ supplierProductCode: drawEntry.supplierProductCode }).select("buyingPrice").lean().catch(() => null);
         const profit = typeof pkg?.buyingPrice === "number" && Number.isFinite(pkg.buyingPrice)
           ? Math.round((boxAmount - pkg.buyingPrice) * 100) / 100
@@ -125,7 +130,7 @@ export async function POST(req: NextRequest) {
           payload: {
             orderNumber: drawEntry.providerReference,
             customerName: drawEntry.playerName,
-            gameName: drawEntry.providerReference.startsWith("VIPBOX-") ? "Free Fire VIP Lucky Box" : "Free Fire Lucky Box",
+            gameName: /^(VIPBOX-|RIEL-VIP-)/.test(drawEntry.providerReference) ? "Free Fire VIP Lucky Box" : "Free Fire Lucky Box",
             packageName: drawEntry.rewardLabel,
             playerId: drawEntry.playerId,
             amount: boxAmount,
@@ -144,6 +149,72 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Locate order in database
+    const providerStatus = ({ "order.succeeded": "succeeded", "order.failed": "failed", "order.manual_review": "manual_review" } as Record<string, string>)[eventType];
+    if (wbOrderId && providerStatus && (!data.status || data.status === providerStatus)) {
+      const mcggDrawEntry = await MagicChessDrawEntry.findOne({
+        $or: [
+          { providerOrderId: wbOrderId },
+          { "deliveryAttempts.providerOrderId": wbOrderId },
+          ...(reference ? [{ providerReference: reference }] : []),
+        ],
+      });
+      if (mcggDrawEntry) {
+        const previous = mcggDrawEntry.deliveryAttempts?.find(attempt =>
+          attempt.providerOrderId === wbOrderId && attempt.reference !== mcggDrawEntry.providerReference
+        );
+        if (previous && (!reference || reference === previous.reference)) {
+          return NextResponse.json({ success: true, message: "Previous delivery attempt acknowledged." });
+        }
+        if ((mcggDrawEntry.providerOrderId && mcggDrawEntry.providerOrderId !== wbOrderId) ||
+            (reference && reference !== mcggDrawEntry.providerReference) ||
+            (data.product_id && String(data.product_id) !== mcggDrawEntry.productSku) ||
+            (data.zone_id && String(data.zone_id) !== mcggDrawEntry.zoneId) ||
+            (data.player_id && String(data.player_id) !== mcggDrawEntry.userId)) {
+          return NextResponse.json({ success: false, error: "Provider order does not match the draw entry." }, { status: 409 });
+        }
+        if ((mcggDrawEntry.webhookEvents || []).includes(effectiveEventId)) {
+          return NextResponse.json({ success: true, message: "Duplicate draw delivery event acknowledged." });
+        }
+        const updatedMcgg = await recordMagicChessDelivery(mcggDrawEntry, {
+          id: wbOrderId, status: providerStatus, failure_reason: failureReason,
+        }, effectiveEventId);
+        if (updatedMcgg && ["delivered", "failed", "manual_review"].includes(updatedMcgg.deliveryStatus)) {
+          const deliveryStatus = updatedMcgg.deliveryStatus;
+          const orderNumber = mcggDrawEntry.campaignId?.split(":")[1];
+          const checkout = orderNumber && mcggDrawEntry.campaignId.startsWith("paid:")
+            ? await MagicChessBoxCheckout.findOne({ orderNumber }).select("amount totalBoxes transactionId").lean().catch(() => null)
+            : null;
+          const boxAmount = checkout ? boxUnitPrice(checkout) : 1.29;
+          const pkg = await GamePackage.findOne({ supplierProductCode: mcggDrawEntry.productSku }).select("buyingPrice").lean().catch(() => null);
+          const profit = typeof pkg?.buyingPrice === "number" && Number.isFinite(pkg.buyingPrice)
+            ? Math.round((boxAmount - pkg.buyingPrice * magicChessUnits(mcggDrawEntry.rewardId)) * 100) / 100
+            : undefined;
+          await sendTelegramNotification({
+            kind: "ORDER",
+            status: deliveryStatus === "delivered" ? "SUCCESS" : "FAILED",
+            payload: {
+              orderNumber: orderNumber || mcggDrawEntry.providerReference,
+              customerName: mcggDrawEntry.playerName,
+              gameName: "Magic Chess Lucky Box",
+              packageName: mcggDrawEntry.rewardName,
+              playerId: mcggDrawEntry.userId,
+              serverId: mcggDrawEntry.zoneId,
+              amount: boxAmount,
+              currency: "USD",
+              profit,
+              paymentMethod: "aba_payway_v2",
+              paymentGateway: "aba_payway_v2",
+              supplier: "webbuilder",
+              supplierOrderId: updatedMcgg.providerOrderId || wbOrderId,
+              transactionId: checkout?.transactionId,
+              errorReason: updatedMcgg.deliveryError,
+              occurredAt: new Date(),
+            },
+          }).catch(() => {});
+        }
+        return NextResponse.json({ success: true, message: "Magic Chess draw delivery status recorded." });
+      }
+    }
     const order = await Order.findOne({
       supplier: "webbuilder",
       $or: [

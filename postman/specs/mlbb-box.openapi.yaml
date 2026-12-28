@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Mobile Legends paid Lucky Box
   version: 1.0.0
-  description: Server-priced USD 1.29 checkout. Each private purchase token reserves one reward and verifies the exact provider transaction, amount and USD currency before redemption. Paid checkout has a separate paidBoxEnabled switch from the free promotion. Existing odds and inventory are preserved; incomplete odds or any unavailable configured reward block payment. No preview result can be redeemed.
+  description: Server-priced USD 1.29 checkout. Each private purchase token reserves one to five guaranteed 55 Diamond packages and verifies the exact provider transaction, amount and USD currency before redemption. Paid checkout has a separate paidBoxEnabled switch from the free promotion. Paid inventory is independent of free promotion odds. No preview result can be redeemed.
 servers:
   - url: http://localhost:3000
 paths:
@@ -16,7 +16,7 @@ paths:
     patch:
       operationId: configureMlbbDrawAdmin
       summary: Configure authenticated campaign settings
-      description: Optional boolean paidBoxEnabled preserves its saved value when omitted. Enabling either flow requires configured delivery and active rewards with valid odds totaling 100% and available stock. Paid checkout requires all four rewards active. Existing isEnabled continues to control only the free promotion.
+      description: Optional boolean paidBoxEnabled preserves its saved value when omitted. The free campaign requires valid odds. Paid checkout requires 55 Diamonds in stock. Existing isEnabled continues to control only the free promotion.
       responses:
         '200': { description: 'Settings saved with campaign switches.' }
         '400': { description: 'Invalid settings or odds.' }
@@ -29,7 +29,7 @@ paths:
       summary: Read live paid box readiness without creating a payment
       responses:
         '200':
-          description: success, isOpen, price (1.29), currency (USD), campaignId, oddsConfigured, entriesRemaining, four rewards and notice. Opening requires paidBoxEnabled, valid probabilities totaling 100%, all four configured reward products and remaining inventory, payment and delivery configuration and campaign capacity.
+          description: success, isOpen, price (1.29), currency (USD), campaignId, entriesRemaining, guaranteed 55 Diamonds and notice.
         '503':
           description: Availability unavailable; no payment created
     post:
@@ -68,7 +68,7 @@ paths:
     post:
       operationId: redeemMlbbBox
       summary: Open exactly one provider-confirmed paid box
-      description: A settled purchase records one durable result and claims supplier submission once. Retries return the same reward and reconcile the original supplier reference. Campaign closure after payment cannot discard an already reserved paid reward. Supplier failures are never reported as delivery success.
+      description: Each requestId on a settled purchase records one durable result and claims supplier submission once. Retries return the same reward and reconcile the original supplier reference. Campaign closure after payment cannot discard an already reserved paid reward. Supplier failures are never reported as delivery success.
       requestBody: { $ref: '#/components/requestBodies/Token' }
       responses:
         '200': { description: 'success and entry including id, userId, zoneId, playerName, rewardId, rewardName, probability, deliveryStatus, providerStatus and deliveryNotice. Delivery status is selected, processing, delivered, failed or manual_review.' }

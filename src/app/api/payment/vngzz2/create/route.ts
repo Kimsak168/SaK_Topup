@@ -14,6 +14,13 @@ import {
 import { watchOrderPaymentUntilSettled } from "@/lib/services/serverPaymentWatcher";
 import { sendTelegramSystemErrorAlert } from "@/lib/services/telegramNotificationService";
 
+import { getVngzzProducts } from "@/lib/suppliers/vngzz2";
+
+async function robuxAvailable(productCode: string) {
+  const products = await getVngzzProducts("robux_send", true).catch(() => []);
+  return products.some(item => item.product_code === productCode && item.available);
+}
+
 const gameFields = "name requiresServer checkoutSupported";
 const packageFields = "name supplierProductCode isActive supplierAvailable sellingPrice buyingPrice";
 
@@ -45,7 +52,7 @@ function respondWithOrderQr(orderNumber: string, amount: number, qrResult: Gener
 }
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 240;
 
 export async function POST(req: NextRequest) {
   try {
@@ -139,6 +146,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (targetOrder.supplier === "vngzz2" && ["robux-send", "robux_send"].includes(targetOrder.gameSlug)) {
+        if (!targetOrder.robuxAutoDelivery || !(await robuxAvailable(pkg.supplierProductCode))) {
+          return NextResponse.json({ success: false, error: "This Robux checkout is unavailable. Start a new order." }, { status: 400 });
+        }
+      }
+
       // Persist the price and its new transaction together after QR generation.
       if (targetOrder.amount !== pkg.sellingPrice) {
         targetOrder.amount = pkg.sellingPrice;
@@ -226,6 +239,11 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const robuxAutoDelivery = cleanSupplier === "vngzz2" && ["robux-send", "robux_send"].includes(cleanGameSlug);
+      if (robuxAutoDelivery && (!/^roblox_send_[1-9]\d*$/.test(pkg.supplierProductCode) || !(await robuxAvailable(pkg.supplierProductCode)))) {
+        return NextResponse.json({ success: false, error: "This Robux amount is unavailable. Choose another package." }, { status: 400 });
+      }
+
       const generatedOrderNumber = `ASURA-${Date.now().toString().slice(-6)}-${crypto
         .randomBytes(2)
         .toString("hex")
@@ -251,6 +269,7 @@ export async function POST(req: NextRequest) {
         Order.create({
           orderNumber: generatedOrderNumber,
           gameSlug: cleanGameSlug,
+          robuxAutoDelivery,
           gameName: game?.name || "Game Top-Up",
           supplier: cleanSupplier,
           packageId: String(pkg._id),

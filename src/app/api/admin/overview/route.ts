@@ -1,3 +1,5 @@
+import { OVERVIEW_RANGES, type OverviewRange } from "@/lib/adminOverview";
+import { loadAdminOverview } from "@/lib/services/adminOverviewService";
 import { isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
@@ -25,6 +27,30 @@ const snapshots = new Map<number, {
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req);
   if (!auth.authorized) return auth.response;
+  const range = req.nextUrl.searchParams.get("range");
+  if (range !== null) {
+    if (!Object.hasOwn(OVERVIEW_RANGES, range)) {
+      return NextResponse.json({ success: false, error: "Invalid dashboard date range." }, { status: 400 });
+    }
+    try {
+      const data = await loadAdminOverview(
+        range as OverviewRange,
+        req.nextUrl.searchParams.get("format") === "csv",
+        req.nextUrl.searchParams.get("fresh") === "1",
+      );
+      if (typeof data === "string") {
+        return new NextResponse(data, { headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="riel-overview-${range}.csv"`,
+          "Cache-Control": "private, no-store",
+        } });
+      }
+      return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
+    } catch (error) {
+      console.error("Admin dashboard query failed:", error);
+      return NextResponse.json({ success: false, error: "Dashboard data is unavailable. Please retry." }, { status: 503 });
+    }
+  }
   const requestedDays = Number(req.nextUrl.searchParams.get("days") || 14);
   const days = [7, 14, 30, 90].includes(requestedDays) ? requestedDays : 14;
   const now = Date.now();

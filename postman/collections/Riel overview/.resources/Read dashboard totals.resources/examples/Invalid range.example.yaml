@@ -1,0 +1,22 @@
+$kind: http-example
+request:
+  url: '{{baseUrl}}/api/admin/overview?range=invalid'
+  method: GET
+  queryParams:
+    range: invalid
+  headers:
+    Accept: application/json
+    Authorization: Bearer {{adminToken}}
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": false,
+        "error": "Invalid dashboard date range."
+      }
+order: 2000

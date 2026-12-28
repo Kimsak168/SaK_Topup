@@ -50,6 +50,7 @@ before(async () => {
   service = load("src/lib/services/freeFireBoxService");
   ({ reconcileRecentBoxCheckoutsBatch } = load("src/lib/services/boxPaymentReconciler"));
   routes = {
+    webhook: load("src/app/api/webhooks/khqrpay/route").POST,
     create: load("src/app/api/free-fire-draw/checkout/route").POST,
     availability: load("src/app/api/free-fire-draw/checkout/route").GET,
     check: load("src/app/api/free-fire-draw/checkout/check/route").POST,
@@ -78,6 +79,32 @@ async function create(checkoutToken = token(), playerId = "12345678") {
   assert.ok([200, 201].includes(result.status), JSON.stringify(result));
   return { checkoutToken, ...result.data };
 }
+
+test("spin and free-spin share one paid-order claim and wallet credit", async () => {
+  const load = loadTestModules({
+    "@/lib/mongodb": { connectDB: async () => mongoose },
+    "@/lib/services/telegramNotificationService": { sendTelegramNotification: async () => {} },
+  });
+  const { Order } = load("src/models/Order");
+  const { RewardWallet } = load("src/models/RewardWallet");
+  await Promise.all([Order.init(), RewardWallet.init()]);
+  const orderNumber = "PAID-SPIN-FIXTURE";
+  await Order.collection.insertOne({ orderNumber, amount: 1, paymentStatus: "PENDING" });
+  const submit = async route => {
+    const { POST } = load("src/app/api/lucky-draw/" + route + "/route");
+    const response = await POST(new Request("http://localhost/", { method: "POST", body: JSON.stringify({ orderNumber }) }));
+    return response.json();
+  };
+  assert.equal((await submit("free-spin")).success, false);
+  await Order.collection.updateOne({ orderNumber }, { $set: { paymentStatus: "PAID" } });
+  const results = await Promise.all([submit("spin"), submit("free-spin")]);
+  assert.equal(results.filter(result => result.success).length, 1);
+  assert.equal(results.filter(result => result.alreadySpun).length, 1);
+  assert.deepEqual(results[0].prize, results[1].prize);
+  const wallet = await RewardWallet.findOne({ identifier: orderNumber }).orFail();
+  assert.equal(wallet.transactions.filter(tx => tx.type === "EARN_ORDER").length, 1);
+  assert.equal(wallet.vouchers.length, 1);
+});
 
 test("paid checkout is available with the free promotion disabled, including older campaign documents", async () => {
   await Campaign.collection.updateOne({}, { $unset: { paidBoxEnabled: "" } });
@@ -161,10 +188,10 @@ test("wrong amount, currency, reference, network and HTML responses never unlock
 test("five standard boxes share one payment and retain five distinct entries on retry", async () => {
   const checkoutToken = token();
   const body = { playerId: "12345678", checkoutToken, quantity: 5 };
-  for (const quantity of [0, 1.5, 6, "5"]) {
+  for (const quantity of [0, 1.5, 11, "5"]) {
     assert.equal((await call("create", { ...body, quantity })).status, 400);
   }
-  assert.equal((await call("create", { ...body, boxType: "vip" })).status, 400);
+  assert.equal((await call("create", { ...body, boxType: "vip", quantity: 11 })).status, 400);
   const created = await call("create", body);
   assert.equal(created.status, 201, JSON.stringify(created));
   assert.equal(created.data.payment.amount, 3.4);
@@ -183,6 +210,54 @@ test("five standard boxes share one payment and retain five distinct entries on 
     assert.deepEqual(resumed.data.entries.map(entry => entry.id), ids);
   }
   assert.equal(new Set(ids).size, 5);
+});
+
+test("an older two-box receipt keeps the first result and the unopened reservation", async () => {
+  const checkoutToken = token();
+  const orderNumber = "FFBOX-legacy-recovery";
+  const reward = { key: "weekly", label: "Weekly", supplierProductCode: "weekly", probability: 25 };
+  const { insertedId } = await Entry.collection.insertOne({
+    playerId: "12345678", providerReference: orderNumber, campaignId: "paid:" + orderNumber,
+    rewardKey: reward.key, rewardLabel: reward.label, deliveryStatus: "delivered",
+  });
+  const { createHash } = require("node:crypto");
+  await Checkout.collection.insertOne({
+    orderNumber, playerId: "12345678", tokenHash: createHash("sha256").update(checkoutToken).digest("hex"),
+    entryId: String(insertedId), reward, extraRewards: [{ ...reward, key: "monthly", label: "Monthly" }],
+    paymentStatus: "PAID", paidAt: new Date(), reserved: true, amount: 1.36, currency: "USD",
+  });
+  for (let retry = 0; retry < 2; retry++) {
+    const restored = await service.findFreeFireBox(checkoutToken);
+    assert.equal(restored.totalBoxes, 2);
+    assert.equal(restored.remainingBoxes, 1);
+    assert.equal(restored.boxRewards[0].entryId, String(insertedId));
+    assert.equal(restored.boxRewards[1].key, "monthly");
+    assert.equal(restored.openingRequests.length, 1);
+  }
+  await Checkout.deleteOne({ orderNumber });
+  await Entry.deleteOne({ _id: insertedId });
+});
+
+test("signed KHQR delivery confirms a box without the browser and credits it only once", async () => {
+  const { checkoutToken, orderNumber } = await create();
+  const checkout = await service.findFreeFireBox(checkoutToken);
+  const id = checkout.transactionId.replace(/^khqrpay-/, "");
+  const body = JSON.stringify({ event: "payment.update", id, status: "Paid" });
+  providerEnv.KHQRPAY_WEBHOOK_SECRET = "test-only";
+  const signature = require("node:crypto").createHmac("sha256", "test-only").update(body).digest("hex");
+  const notify = () => routes.webhook(new Request("http://localhost/api/webhooks/khqrpay", {
+    method: "POST", headers: { "x-webhook-signature": "sha256=" + signature }, body,
+  }));
+  try {
+    assert.equal((await notify()).status, 503);
+    await updatePayment(checkoutToken, { state: "PAID" });
+    assert.equal((await notify()).status, 200);
+    assert.equal((await notify()).status, 200);
+    assert.equal((await service.findFreeFireBox(checkoutToken)).paymentStatus, "PAID");
+    assert.equal(await Payment.countDocuments({ orderNumber, status: "PAID" }), 1);
+  } finally {
+    delete providerEnv.KHQRPAY_WEBHOOK_SECRET;
+  }
 });
 
 test("confirmed payment enables four rewards; repeated and concurrent redemption returns one delivered reward even after campaign closes", async () => {

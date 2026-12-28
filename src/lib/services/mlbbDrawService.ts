@@ -4,12 +4,17 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { MlbbDrawCampaign, type IMlbbDrawCampaign, type IMlbbDrawReward, type MlbbDrawRewardId } from "@/models/MlbbDrawCampaign";
 import { MlbbDrawEntry, type IMlbbDrawEntry, type MlbbDrawDeliveryStatus } from "@/models/MlbbDrawEntry";
-import { checkVngzzPlayer, checkVngzzOrder, createVngzzOrder, isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
+import { checkWebBuilderPlayer, createWebBuilderOrder, getWebBuilderOrder } from "@/lib/suppliers/webbuilder";
 import { getNormalizedPackages } from "@/lib/services/gameService";
 import { GamePackage } from "@/models/GamePackage";
 import { buildVerifyCacheKey, getCachedVerifyResult, setCachedVerifyResult } from "./playerVerifyCache";
 
 export const MLBB_CAMPAIGN_KEY = "mobile-legends" as const;
+const DEFAULT_MLBB_VERIFY_PRODUCT_ID = "web_product_bdd61202860568f9c8c564bc";
+
+function isWebBuilderConfigured() {
+  return Boolean(process.env.WEBBUILDER_API_KEY?.trim());
+}
 
 export const MLBB_REWARD_DEFINITIONS: ReadonlyArray<{
   rewardId: MlbbDrawRewardId;
@@ -17,10 +22,28 @@ export const MLBB_REWARD_DEFINITIONS: ReadonlyArray<{
   productSku: string;
   productImage: string;
 }> = [
-  { rewardId: "weekly-diamond-pass", rewardName: "Weekly Diamond Pass", productSku: "MLBB_Diamond_Pass", productImage: "/images/packages/mlbb-diamond-pass.webp" },
-  { rewardId: "55-diamonds", rewardName: "55 Diamonds", productSku: "MLBB_55", productImage: "/images/mlbb-diamond.webp" },
-  { rewardId: "343-diamonds", rewardName: "343 Diamonds", productSku: "MLBB_343", productImage: "/images/mlbb-diamond.webp" },
-  { rewardId: "2987-diamonds", rewardName: "2987 Diamonds", productSku: "MLBB_2987", productImage: "/images/mlbb-diamond.webp" },
+  { rewardId: "weekly-diamond-pass", rewardName: "Weekly Diamond Pass", productSku: "web_product_727dd4b94cf3fda38a31cc32", productImage: "/images/packages/mlbb-weekly.webp" },
+  { rewardId: "55-diamonds", rewardName: "55 Diamonds", productSku: "web_product_bdd61202860568f9c8c564bc", productImage: "/images/packages/mlbb-56.webp" },
+  { rewardId: "343-diamonds", rewardName: "343 Diamonds", productSku: "web_product_6982da5c80b0cf32fec23680", productImage: "/images/packages/mlbb-56.webp" },
+  { rewardId: "2987-diamonds", rewardName: "2987 Diamonds", productSku: "web_product_8d7ddad13e1dea68d9867fb9", productImage: "/images/packages/mlbb-56.webp" },
+  { rewardId: "12-diamonds", rewardName: "12 Diamonds", productSku: "MLBB_12", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "19-diamonds", rewardName: "19 Diamonds", productSku: "MLBB_19", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "28-diamonds", rewardName: "28 Diamonds", productSku: "MLBB_28", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "44-diamonds", rewardName: "44 Diamonds", productSku: "MLBB_44", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "59-diamonds", rewardName: "59 Diamonds", productSku: "MLBB_59", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "85-diamonds", rewardName: "85 Diamonds", productSku: "web_product_eabc63c714b3b204033f8c25", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "165-diamonds", rewardName: "165 Diamonds", productSku: "web_product_d79ecc4f21a7c0b8963f43e0", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "170-diamonds", rewardName: "170 Diamonds", productSku: "web_product_def73faaf9f4e19b881080cc", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "240-diamonds", rewardName: "240 Diamonds", productSku: "web_product_cb3303608a7cf5631adfea81", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "275-diamonds", rewardName: "275 Diamonds", productSku: "web_product_7daba4e04c283efc7e335b84", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "296-diamonds", rewardName: "296 Diamonds", productSku: "MLBB_296", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "408-diamonds", rewardName: "408 Diamonds", productSku: "web_product_126530792e534e75c9e00a2a", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "565-diamonds", rewardName: "565 Diamonds", productSku: "web_product_6cecb52a3b9a1fff5ddcdf7e", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "568-diamonds", rewardName: "568 Diamonds", productSku: "MLBB_568", productImage: "/images/app-store/mlbb.webp" },
+  { rewardId: "weekly-elite-pack", rewardName: "Weekly Elite Pack", productSku: "web_product_145dfdda3705001e7fdaf51e", productImage: "/images/packages/mlbb-weekly-elite-pack.webp" },
+  { rewardId: "mlbb-weekly", rewardName: "Weekly", productSku: "web_product_727dd4b94cf3fda38a31cc32", productImage: "/images/packages/mlbb-weekly.webp" },
+  { rewardId: "monthly-elite-pack", rewardName: "Monthly Elite Pack", productSku: "web_product_11129f0b47f539539b95fe09", productImage: "/images/packages/mlbb-monthly-elite-pack.webp" },
+  { rewardId: "twilight", rewardName: "Twilight", productSku: "web_product_08067ca64240181e56acf2e6", productImage: "/images/packages/mlbb-twilight-pass.webp" },
 ];
 
 let indexesPromise: Promise<void> | null = null;
@@ -42,28 +65,30 @@ async function ensureIndexes() {
 export async function getMlbbPackages() {
   const skus = Array.from(new Set(MLBB_REWARD_DEFINITIONS.map((reward) => reward.productSku)));
   const skuSet = new Set(skus);
-  const packages = await getNormalizedPackages("vngzz2", "mlbb").catch(() => []);
+  const packages = await getNormalizedPackages("webbuilder", "mlbb").catch(() => []);
   const filtered = packages.filter((product) => skuSet.has(product.supplierProductCode));
   if (filtered.length >= skus.length) return filtered;
 
   await connectDB();
   const dbPackages = await GamePackage.find({
-    supplier: "vngzz2",
+    supplier: "webbuilder",
     supplierProductCode: { $in: skus },
     $or: [{ gameCode: "mlbb" }, { gameSlug: "mlbb" }, { gameSlug: "mobile-legends" }],
   })
-    .select("supplierProductCode name sellingPrice isActive supplierAvailable supplierStock")
+    .select("supplierProductCode name sellingPrice isActive supplierAvailable supplierStock customImage")
     .lean();
 
-  return dbPackages.map((pkg) => ({
+  const normalizedSkus = new Set(filtered.map((product) => product.supplierProductCode));
+  return [...filtered, ...dbPackages.filter((pkg) => !normalizedSkus.has(pkg.supplierProductCode)).map((pkg) => ({
     supplierProductCode: pkg.supplierProductCode,
     name: pkg.name,
+    customImage: pkg.customImage,
     sellingPrice: pkg.sellingPrice,
     isAvailable: pkg.isActive !== false && pkg.supplierAvailable !== false && pkg.supplierStock !== 0,
     isActive: pkg.isActive,
     supplierAvailable: pkg.supplierAvailable,
     supplierStock: pkg.supplierStock,
-  }));
+  }))];
 }
 
 export async function ensureMlbbDrawCampaign(): Promise<IMlbbDrawCampaign> {
@@ -71,16 +96,31 @@ export async function ensureMlbbDrawCampaign(): Promise<IMlbbDrawCampaign> {
   await ensureIndexes();
   const existing = await MlbbDrawCampaign.findOne({ key: MLBB_CAMPAIGN_KEY });
   if (existing) {
+    let changed = false;
+    // Migrate legacy VNGZZ2 SKUs on stored campaign rewards to WebBuilder SKUs.
+    const definitionsById = new Map(MLBB_REWARD_DEFINITIONS.map((item) => [item.rewardId, item]));
+    for (const reward of existing.rewards) {
+      const def = definitionsById.get(reward.rewardId);
+      if (def && reward.productSku !== def.productSku && def.productSku.startsWith("web_product_")) {
+        reward.productSku = def.productSku;
+        changed = true;
+      }
+    }
     // Repair only the untouched zero-odds seed from the previous catalogue lookup.
     if (Number(existing.configurationVersion || 0) < 1 && !existing.isEnabled && existing.entriesIssued === 0 && existing.rewards.every((reward) => reward.probability === 0)) {
       for (const reward of existing.rewards) reward.isActive = true;
       existing.configurationVersion = 1;
+      changed = true;
+    }
+    if (changed) {
       await existing.save();
     }
     return existing;
   }
 
-  const rewards: IMlbbDrawReward[] = MLBB_REWARD_DEFINITIONS.map((definition) => ({
+  const rewards: IMlbbDrawReward[] = MLBB_REWARD_DEFINITIONS.filter((definition) =>
+    ["weekly-diamond-pass", "55-diamonds", "343-diamonds", "2987-diamonds"].includes(definition.rewardId)
+  ).map((definition) => ({
     ...definition,
     gameCategory: "mobile-legends",
     probability: 0,
@@ -132,7 +172,7 @@ export async function getMlbbDrawPublicState() {
     hasInventory(reward) && isUsableProduct(productsBySku.get(reward.productSku))
   );
   const entriesRemaining = Math.max(0, campaign.maxEntries - campaign.entriesIssued);
-  const providerConfigured = isVngzzGameConfigured();
+  const providerConfigured = isWebBuilderConfigured();
   const isOpen = campaign.isEnabled && oddsConfigured && poolReady && entriesRemaining > 0 && providerConfigured;
   const campaignStatus = !campaign.isEnabled
     ? "Disabled"
@@ -173,7 +213,8 @@ export async function getMlbbDrawPublicState() {
         gameCategory: "mobile-legends" as const,
         productSku: definition.productSku,
         rewardName: definition.rewardName,
-        productImage: definition.productImage,
+        productImage: product?.customImage || definition.productImage,
+        sellingPrice: product?.sellingPrice ?? null,
         probability: configured?.isActive ? configured.probability : null,
         inventoryRemaining: configured?.inventoryLimit ? Math.max(0, configured.inventoryLimit - configured.awardedCount) : null,
         isActive: Boolean(configured?.isActive),
@@ -206,32 +247,32 @@ export function chooseMlbbDrawReward(rewards: IMlbbDrawReward[]) {
 }
 
 async function verifyMlbbAccount(userId: string, zoneId: string) {
-  const wbCache = getCachedVerifyResult<{ success: true; playerName?: string }>(
-    buildVerifyCacheKey("webbuilder", "mlbb", userId, zoneId)
-  );
+  const wbCacheKey = buildVerifyCacheKey("webbuilder", "mlbb", userId, zoneId);
+  const wbCache = getCachedVerifyResult<{ success: true; playerName?: string }>(wbCacheKey);
   if (wbCache?.success && wbCache.playerName) {
     return { success: true as const, playerName: wbCache.playerName };
   }
-  const vngCache = getCachedVerifyResult<{ success: true; playerName?: string }>(
-    buildVerifyCacheKey("vngzz2", "mlbb", userId, zoneId)
-  );
-  if (vngCache?.success && vngCache.playerName) {
-    return { success: true as const, playerName: vngCache.playerName };
+
+  if (!isWebBuilderConfigured()) {
+    return { success: false as const, unavailable: true, message: "Mobile Legends account verification is unavailable." };
   }
 
   const [campaign, products] = await Promise.all([ensureMlbbDrawCampaign(), getMlbbPackages()]);
   const bySku = new Map(products.map((product) => [product.supplierProductCode, product]));
   const checkReward = campaign.rewards.find((reward) => reward.isActive && isUsableProduct(bySku.get(reward.productSku)));
-  if (!isVngzzGameConfigured() || !checkReward) {
-    return { success: false as const, unavailable: true, message: "Mobile Legends account verification is unavailable." };
-  }
-  const result = await checkVngzzPlayer("mlbb", userId, zoneId);
-  if (result.valid) {
+  const productId = checkReward?.productSku || products[0]?.supplierProductCode || DEFAULT_MLBB_VERIFY_PRODUCT_ID;
+
+  const result = await checkWebBuilderPlayer(productId, userId, zoneId);
+  if (result.success) {
     const playerName = result.username || "Verified Player";
-    setCachedVerifyResult(buildVerifyCacheKey("vngzz2", "mlbb", userId, zoneId), { success: true, playerName });
+    setCachedVerifyResult(wbCacheKey, { success: true, playerName });
     return { success: true as const, playerName };
   }
-  return { success: false as const, unavailable: false, message: result.message || "Could not verify this Mobile Legends User ID and Zone ID." };
+  return {
+    success: false as const,
+    unavailable: Boolean(result.isUnavailable),
+    message: result.message || "Could not verify this Mobile Legends User ID and Zone ID.",
+  };
 }
 
 export async function verifyMlbbDrawAccount(userId: string, zoneId: string) {
@@ -264,7 +305,7 @@ export async function createMlbbDrawEntry(userId: string, zoneId: string, player
         reward.isActive && hasInventory(reward) && isUsableProduct(productsBySku.get(reward.productSku))
       );
       const selected = chooseMlbbDrawReward(activeRewards);
-      if (!selected || !hasValidOdds(activeRewards) || !isVngzzGameConfigured()) {
+      if (!selected || !hasValidOdds(activeRewards) || !isWebBuilderConfigured()) {
         result = { entry: null, created: false, error: "The Mobile Legends draw is unavailable until its odds, products, and delivery are ready." };
         return;
       }
@@ -317,13 +358,23 @@ function statusFromProvider(status: string): MlbbDrawDeliveryStatus {
   return "processing";
 }
 
+// Orders sold before the WebBuilder migration must keep their original provider and reference.
+async function legacyMlbbOrder(entry: IMlbbDrawEntry, create: boolean) {
+  const { checkVngzzOrder, createVngzzOrder } = await import("@/lib/suppliers/vngzz2");
+  const order = create
+    ? await createVngzzOrder({ productCode: entry.productSku, playerId: entry.userId, serverId: entry.zoneId, reference: entry.providerReference })
+    : await checkVngzzOrder(entry.providerReference);
+  return { ...order, failure_reason: order.message };
+}
+
 export async function submitMlbbDrawDelivery(entryId: string, retryFailed = false) {
   await connectDB();
   let entry = await MlbbDrawEntry.findById(entryId);
   if (!entry) return { success: false, error: "Mobile Legends draw entry not found." };
   if (entry.deliveryStatus === "delivered") return { success: true, entry };
   if (entry.deliveryStatus === "manual_review") return { success: false, entry, error: "This delivery requires manual review." };
-  if (!isVngzzGameConfigured()) return { success: false, entry, error: "VNGZZ2 delivery is not configured." };
+  const legacy = entry.productSku.startsWith("MLBB_");
+  if (legacy ? !(await import("@/lib/suppliers/vngzz2")).isVngzzGameConfigured() : !isWebBuilderConfigured()) return { success: false, entry, error: "Delivery is not configured." };
 
   let createOrder = false;
 
@@ -336,7 +387,7 @@ export async function submitMlbbDrawDelivery(entryId: string, retryFailed = fals
         $set: { deliveryStatus: "processing", providerReference: nextReference, providerOrderId: undefined, providerStatus: "retry_submitting", deliveryError: undefined },
         $push: { deliveryAttempts: { reference: nextReference, providerStatus: "submitting", status: "processing", attemptedAt: now } },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
     entry = retried || await MlbbDrawEntry.findById(entry._id) || entry;
     createOrder = Boolean(retried);
@@ -350,7 +401,7 @@ export async function submitMlbbDrawDelivery(entryId: string, retryFailed = fals
         $set: { deliveryStatus: "processing", providerStatus: "submitting" },
         $push: { deliveryAttempts: { reference: entry.providerReference, providerStatus: "submitting", status: "processing", attemptedAt: now } },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
     entry = submitted || await MlbbDrawEntry.findById(entry._id) || entry;
     createOrder = Boolean(submitted);
@@ -359,30 +410,56 @@ export async function submitMlbbDrawDelivery(entryId: string, retryFailed = fals
   if (entry.deliveryStatus === "delivered") return { success: true, entry };
   if (entry.deliveryStatus !== "processing") return { success: false, entry, error: "Delivery is not in a retryable state." };
   const reference = entry.providerReference;
+  if (!createOrder && !entry.providerOrderId) {
+    // A concurrent opener may still be waiting for the supplier's response.
+    // Claim only an unconfirmed submission or one abandoned by a stopped worker.
+    const recovery = await MlbbDrawEntry.findOneAndUpdate(
+      {
+        _id: entry._id, providerReference: reference, deliveryStatus: "processing", providerOrderId: null,
+        $or: [
+          { providerStatus: { $nin: ["submitting", "retry_submitting"] } },
+          { updatedAt: { $lt: new Date(Date.now() - 120_000) } },
+        ],
+      },
+      { $set: { providerStatus: "submitting" } },
+      { returnDocument: "after" },
+    );
+    if (!recovery) {
+      const current = await MlbbDrawEntry.findById(entry._id) || entry;
+      return { success: !["failed", "manual_review"].includes(current.deliveryStatus), entry: current };
+    }
+  }
   try {
     // Only the request that atomically claimed a selected or confirmed-failed
-    // entry submits a new provider order. Recovery checks the same reference.
-    const providerOrder = createOrder
-      ? await createVngzzOrder({ productCode: entry.productSku, playerId: entry.userId, serverId: entry.zoneId, reference })
-      : await checkVngzzOrder(reference);
+    // entry submits a new provider order. Recovery checks the existing order or
+    // reuses the same WebBuilder Idempotency-Key when no order ID was captured yet.
+    const providerOrder = legacy ? await legacyMlbbOrder(entry, createOrder) : !createOrder && entry.providerOrderId
+      ? await getWebBuilderOrder(entry.providerOrderId)
+      : await createWebBuilderOrder({
+          localOrderId: reference,
+          productId: entry.productSku,
+          playerId: entry.userId,
+          zoneId: entry.zoneId,
+          reference,
+        });
     const deliveryStatus = statusFromProvider(providerOrder.status);
-    const errorText = providerOrder.message?.slice(0, 500);
+    const errorText = providerOrder.failure_reason?.slice(0, 500);
     const updated = await MlbbDrawEntry.findOneAndUpdate(
       { _id: entry._id, providerReference: reference, deliveryStatus: { $ne: "delivered" } },
       {
         $set: {
           providerOrderId: providerOrder.id,
-          providerStatus: providerOrder.supplierStatus,
+          providerStatus: providerOrder.status,
           deliveryStatus,
           deliveryError: deliveryStatus === "failed" || deliveryStatus === "manual_review" ? errorText || providerOrder.status : undefined,
           ...(deliveryStatus === "delivered" ? { deliveredAt: new Date() } : {}),
           "deliveryAttempts.$[attempt].providerOrderId": providerOrder.id,
-          "deliveryAttempts.$[attempt].providerStatus": providerOrder.supplierStatus,
+          "deliveryAttempts.$[attempt].providerStatus": providerOrder.status,
           "deliveryAttempts.$[attempt].status": deliveryStatus,
           "deliveryAttempts.$[attempt].error": errorText,
         },
       },
-      { new: true, arrayFilters: [{ "attempt.reference": reference }] },
+      { returnDocument: "after", arrayFilters: [{ "attempt.reference": reference }] },
     );
     const current = updated || await MlbbDrawEntry.findById(entry._id) || entry;
     return { success: current.deliveryStatus !== "failed" && current.deliveryStatus !== "manual_review", entry: current };
@@ -399,7 +476,7 @@ export async function submitMlbbDrawDelivery(entryId: string, retryFailed = fals
           "deliveryAttempts.$[attempt].error": pendingMessage,
         },
       },
-      { new: true, arrayFilters: [{ "attempt.reference": reference }] },
+      { returnDocument: "after", arrayFilters: [{ "attempt.reference": reference }] },
     );
     const current = updated || await MlbbDrawEntry.findById(entry._id) || entry;
     return { success: false, entry: current, error: current.deliveryError || pendingMessage };
@@ -407,13 +484,13 @@ export async function submitMlbbDrawDelivery(entryId: string, retryFailed = fals
 }
 
 export async function refreshMlbbDrawDelivery(entry: IMlbbDrawEntry) {
-  if (!entry.providerReference || entry.deliveryStatus === "delivered") return entry;
+  if (!entry.providerOrderId || entry.deliveryStatus === "delivered") return entry;
   try {
-    const providerOrder = await checkVngzzOrder(entry.providerReference);
+    const providerOrder = entry.productSku.startsWith("MLBB_") ? await legacyMlbbOrder(entry, false) : await getWebBuilderOrder(entry.providerOrderId);
     const deliveryStatus = statusFromProvider(providerOrder.status);
-    const failure = providerOrder.message?.slice(0, 500);
+    const failure = providerOrder.failure_reason?.slice(0, 500);
     entry.providerOrderId = providerOrder.id;
-    entry.providerStatus = providerOrder.supplierStatus;
+    entry.providerStatus = providerOrder.status;
     entry.deliveryStatus = deliveryStatus;
     entry.deliveryError = deliveryStatus === "failed" || deliveryStatus === "manual_review" ? failure || providerOrder.status : undefined;
     if (deliveryStatus === "delivered") entry.deliveredAt = new Date();

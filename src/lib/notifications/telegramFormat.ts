@@ -182,15 +182,11 @@ export function formatTelegramNotificationMessage(event: Pick<TelegramNotificati
     : 0;
   const profitStr = profitNum.toFixed(2);
 
-  // Clean title without emoji
-  let titleBadge = `${kind} ${status}`;
-  if (kind === "ORDER" && status === "PENDING") titleBadge = "ORDER PENDING";
-  else if (kind === "ORDER" && status === "SUCCESS") titleBadge = "ORDER SUCCESS";
-  else if (kind === "ORDER" && status === "FAILED") titleBadge = "ORDER FAILED";
-  else if (kind === "PAYMENT" && status === "PENDING") titleBadge = "PAYMENT PENDING";
-  else if (kind === "PAYMENT" && status === "SUCCESS") titleBadge = "PAYMENT SUCCESS";
-  else if (kind === "PAYMENT" && status === "FAILED") titleBadge = "PAYMENT FAILED";
-  else if (kind === "PAYMENT" && status === "EXPIRED") titleBadge = "PAYMENT EXPIRED";
+  const icons = {
+    PAYMENT: { SUCCESS: "💰", PENDING: "⏳", FAILED: "❌", EXPIRED: "⌛" },
+    ORDER: { SUCCESS: "✅", PENDING: "📦", FAILED: "❌", EXPIRED: "⌛" },
+  };
+  const titleBadge = icons[kind][status] + " <b>" + kind + " " + status + "</b>";
 
   // Status description
   let statusDetail = `${kind} ${status}`;

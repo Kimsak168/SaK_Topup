@@ -1,6 +1,6 @@
 $kind: http-request
 name: Create or resume one checkout using a private client-generated token
-description: Reuse the same random 64-character hexadecimal checkoutToken on retries. Price and reward are chosen by the server. A new token creates a new purchase. Unpaid reservations expire after ten minutes. Requires the paid box to be enabled and all four rewards configured and available; the free-promotion switch is independent.
+description: Reuse the same random 64-character hexadecimal checkoutToken on retries. Price and reward are chosen by the server. A new token creates a new purchase. Unpaid reservations expire after ten minutes. Requires the paid box to be enabled and 55 Diamonds available; the free-promotion switch is independent.
 url: "{{baseUrl}}/api/mlbb-draw/checkout"
 method: POST
 headers:

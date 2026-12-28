@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# UTC. Enable NETLIFY_CRON_ENABLED only after retiring the old scheduler.
+[functions."store-maintenance"]
+  schedule = "0 0 * * *"
+
+[functions."store-catalogue"]
+  schedule = "0 1 * * *"
+
+[functions."store-telegram"]
+  schedule = "0 12 * * *"

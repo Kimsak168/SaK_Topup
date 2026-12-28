@@ -69,6 +69,12 @@ export async function triggerAutomaticFulfillment(
     {
       orderNumber,
       paymentStatus: { $in: ["PAID", "paid"] },
+      // Never pick up pre-rollout Robux Send orders in a webhook or sweep.
+      $nor: [{
+        supplier: "vngzz2",
+        robuxAutoDelivery: { $ne: true },
+        $or: [{ gameSlug: { $in: ["robux-send", "robux_send"] } }, { supplierProductCode: /^roblox_send_/ }],
+      }],
       fulfillmentStatus: { $in: ["NOT_STARTED", "pending"] },
     },
     {
@@ -227,8 +233,8 @@ export async function triggerAutomaticFulfillment(
       // Persist the stable reference before submitting. A timeout is reconciled
       // through check_order; it must never trigger a second purchase.
       await Order.findByIdAndUpdate(order._id, { $set: { supplierOrderId: order.orderNumber } });
-      const vngzzGameCode = order.gameSlug === "robux-send" ? "robux_send" : order.gameSlug === "robux-code" ? "Roblox_GiftsCards" : undefined;
-      const result = await createVngzzOrder({ productCode: order.supplierProductCode, playerId: order.playerId || "GUEST", serverId: order.serverId, reference: order.orderNumber, gameCode: vngzzGameCode });
+      const vngzzGameCode = order.gameSlug === "robux-code" ? "Roblox_GiftsCards" : undefined;
+      const result = await createVngzzOrder({ productCode: order.supplierProductCode, playerId: order.playerId || "GUEST", serverId: order.robuxAutoDelivery ? undefined : order.serverId, reference: order.orderNumber, gameCode: vngzzGameCode });
       await Order.findByIdAndUpdate(order._id, { $set: {
         supplierOrderId: result.id,
         // A create_order response confirms acceptance only. Confirm delivery
@@ -493,6 +499,10 @@ export async function reconcileSupplierFulfillment(
   if (order.supplier === "vngzz2") {
     if (String(order.paymentStatus).toUpperCase() !== "PAID") return { success: false, orderNumber, fulfillmentStatus: order.fulfillmentStatus, message: "Payment is not verified." };
 
+    if (!order.robuxAutoDelivery && (["robux-send", "robux_send"].includes(order.gameSlug) || order.supplierProductCode?.startsWith("roblox_send_"))) {
+      return { success: false, orderNumber, fulfillmentStatus: order.fulfillmentStatus, message: "Existing Robux Send order requires manual review." };
+    }
+
     // Robux Send and Free Fire Likes are fulfilled manually by admin, never query VngZz2 API
     if (
       order.gameSlug === "roblox" ||
@@ -514,12 +524,12 @@ export async function reconcileSupplierFulfillment(
     // check_order for a rejected purchase only produces "order not found".
     const retryRejectedPurchase = order.lastSupplierStatus === "INSUFFICIENT_BALANCE" ||
       /insufficient balance/i.test(order.errorLog || "");
-    const vngzzGameCode = order.gameSlug === "robux-send" ? "robux_send" : order.gameSlug === "robux-code" ? "Roblox_GiftsCards" : undefined;
+    const vngzzGameCode = order.gameSlug === "robux-code" ? "Roblox_GiftsCards" : undefined;
     const result = retryRejectedPurchase
       ? await createVngzzOrder({
           productCode: order.supplierProductCode,
           playerId: order.playerId || "GUEST",
-          serverId: order.serverId,
+          serverId: order.robuxAutoDelivery ? undefined : order.serverId,
           reference: order.orderNumber,
           gameCode: vngzzGameCode,
         })

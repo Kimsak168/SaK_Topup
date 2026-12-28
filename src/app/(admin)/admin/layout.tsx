@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
-import { AdminDashboardShell } from "@/components/admin/AdminDashboardShell";
+import { AdminDashboardShell } from "@/components/admin/StoreAdminShell";
 import "./admin-dashboard.css";
+import "./admin-workspace.css";
 
 export const metadata = {
   title: "Admin HQ — Riel Topup",

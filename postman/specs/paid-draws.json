@@ -1,0 +1,519 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Riel paid draws",
+    "version": "2.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3132"
+    }
+  ],
+  "paths": {
+    "/api/free-fire-draw/checkout": {
+      "get": {
+        "summary": "free-fire Read availability and rewards",
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        },
+        "parameters": [
+          {
+            "name": "boxType",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "vip"
+              ],
+              "default": "standard"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "free-fire Create or resume a purchase",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "playerId",
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "playerId": {
+                    "type": "string"
+                  },
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  },
+                  "boxType": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "vip"
+                    ]
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing checkout resumed using its original private token"
+          },
+          "201": {
+            "description": "New checkout with server-calculated price and payment information"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/free-fire-draw/checkout/check": {
+      "post": {
+        "summary": "free-fire Read payment and opening history",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/free-fire-draw/checkout/draw": {
+      "post": {
+        "summary": "free-fire Open one paid box, reusing requestId on retries",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "description": "Generate one UUID for each opening. Reuse it if the response is lost."
+                  },
+                  "boxIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "description": "Older clients only. Omit when sending requestId."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/mlbb-draw/checkout": {
+      "get": {
+        "summary": "mlbb Read availability and rewards",
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      },
+      "post": {
+        "summary": "mlbb Create or resume a purchase",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId",
+                  "zoneId",
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "zoneId": {
+                    "type": "string"
+                  },
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing checkout resumed using its original private token"
+          },
+          "201": {
+            "description": "New checkout with server-calculated price and payment information"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/mlbb-draw/checkout/check": {
+      "post": {
+        "summary": "mlbb Read payment and opening history",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/mlbb-draw/checkout/draw": {
+      "post": {
+        "summary": "mlbb Open one paid box, reusing requestId on retries",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "description": "Generate one UUID for each opening. Reuse it if the response is lost."
+                  },
+                  "boxIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "description": "Older clients only. Omit when sending requestId."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/magic-chess-draw/checkout": {
+      "get": {
+        "summary": "magic-chess Read availability and rewards",
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      },
+      "post": {
+        "summary": "magic-chess Create or resume a purchase",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId",
+                  "zoneId",
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "zoneId": {
+                    "type": "string"
+                  },
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing checkout resumed using its original private token"
+          },
+          "201": {
+            "description": "New checkout with server-calculated price and payment information"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/magic-chess-draw/checkout/check": {
+      "post": {
+        "summary": "magic-chess Read payment and opening history",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "checkoutToken"
+                ],
+                "properties": {
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/magic-chess-draw/checkout/draw": {
+      "post": {
+        "summary": "magic-chess Open one paid box, reusing requestId on retries",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "checkoutToken",
+                  "requestId"
+                ],
+                "properties": {
+                  "checkoutToken": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Private client-generated token. Retain it in the original browser."
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "description": "Generate one UUID for each opening. Reuse it if the response is lost."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    },
+    "/api/admin/magic-chess-draw": {
+      "get": {
+        "summary": "magic-chess Read campaign settings",
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      },
+      "patch": {
+        "summary": "magic-chess Save campaign and odds",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "paidBoxEnabled",
+                  "maxEntries",
+                  "rewards"
+                ],
+                "properties": {
+                  "paidBoxEnabled": {
+                    "type": "boolean"
+                  },
+                  "maxEntries": {
+                    "type": "integer"
+                  },
+                  "rewards": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      },
+      "post": {
+        "summary": "magic-chess Refresh or retry delivery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "entryId"
+                ],
+                "properties": {
+                  "entryId": {
+                    "type": "string"
+                  },
+                  "retryFailed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation"
+          },
+          "default": {
+            "description": "Invalid request, denied access or unavailable service"
+          }
+        }
+      }
+    }
+  }
+}

@@ -61,17 +61,42 @@ test("Free Fire reward selection uses server crypto-weighted boundaries", () => 
   assert.equal(serviceWithRoll(500_000).chooseFreeFireDrawReward(rewards).key, "monthly");
   assert.equal(serviceWithRoll(900_000).chooseFreeFireDrawReward(rewards).key, "3-in-1");
   assert.equal(serviceWithRoll(0).chooseFreeFireDrawReward([]), null);
+
+  const liveOdds = [
+    { key: "diamonds-25", probability: 40 },
+    { key: "weekly-lite", probability: 50 },
+    { key: "weekly-lite-2", probability: 10 },
+    { key: "weekly-lite-3", probability: 0 },
+    { key: "diamonds-5600", probability: 0 },
+  ];
+  assert.equal(serviceWithRoll(0).chooseFreeFireDrawReward(liveOdds).key, "diamonds-25");
+  assert.equal(serviceWithRoll(399_999).chooseFreeFireDrawReward(liveOdds).key, "diamonds-25");
+  assert.equal(serviceWithRoll(400_000).chooseFreeFireDrawReward(liveOdds).key, "weekly-lite");
+  assert.equal(serviceWithRoll(899_999).chooseFreeFireDrawReward(liveOdds).key, "weekly-lite");
+  assert.equal(serviceWithRoll(900_000).chooseFreeFireDrawReward(liveOdds).key, "weekly-lite-2");
+  assert.equal(serviceWithRoll(999_999).chooseFreeFireDrawReward(liveOdds).key, "weekly-lite-2");
 });
 
-test("Free Fire reward mapping rejects quantity bundles and unrelated products", () => {
+test("Free Fire reward mapping maps all 15 standard packages and rejects unrelated products", () => {
   const service = serviceWithRoll(0);
-  assert.equal(service.rewardKeyForName("Weekly Membership"), "weekly");
+  assert.equal(service.rewardKeyForName("25"), "diamonds-25");
   assert.equal(service.rewardKeyForName("Weekly Lite"), "weekly-lite");
+  assert.equal(service.rewardKeyForName("Weekly Lite ×2"), "weekly-lite-2");
+  assert.equal(service.rewardKeyForName("Weekly Lite ×3"), "weekly-lite-3");
+  assert.equal(service.rewardKeyForName("100"), "diamonds-100");
+  assert.equal(service.rewardKeyForName("Weekly Lite ×5"), "weekly-lite-5");
+  assert.equal(service.rewardKeyForName("Weekly Membership"), "weekly");
+  assert.equal(service.rewardKeyForName("310"), "diamonds-310");
+  assert.equal(service.rewardKeyForName("Weekly ×2"), "weekly-2");
+  assert.equal(service.rewardKeyForName("520"), "diamonds-520");
+  assert.equal(service.rewardKeyForName("Weekly ×3"), "weekly-3");
   assert.equal(service.rewardKeyForName("Monthly Membership"), "monthly");
+  assert.equal(service.rewardKeyForName("Weekly ×5"), "weekly-5");
   assert.equal(service.rewardKeyForName("3in1"), "3-in-1");
-  assert.equal(service.rewardKeyForName("Weekly ×2"), null);
-  assert.equal(service.rewardKeyForName("Weekly Lite ×3"), null);
+  assert.equal(service.rewardKeyForName("5600"), "diamonds-5600");
+  assert.equal(service.rewardKeyForName("Level Up Package - Level 6"), null);
   assert.equal(service.rewardKeyForName("500 Diamonds"), null);
+  assert.equal(service.rewardKeyForName("Monthly ×2"), null);
 });
 
 test("Free Fire Player IDs must be numeric and within the expected length", () => {

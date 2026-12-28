@@ -1,0 +1,15 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/mlbb-draw/checkout/check"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "string"
+    }
+settings: {}
+examples: ./.resources/mlbb Read payment and opening history.resources/examples
+order: 3000

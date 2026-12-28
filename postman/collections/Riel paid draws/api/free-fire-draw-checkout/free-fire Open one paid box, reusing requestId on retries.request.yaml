@@ -1,0 +1,16 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/free-fire-draw/checkout/draw"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "checkoutToken": "string",
+      "requestId": "string"
+    }
+settings: {}
+examples: ./.resources/free-fire Open one paid box, reusing requestId on retries.resources/examples
+order: 4000

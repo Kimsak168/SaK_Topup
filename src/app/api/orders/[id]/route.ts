@@ -76,6 +76,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       gameName: order.gameName,
       gameSlug: order.gameSlug,
       packageName: order.packageName,
+      packageId: order.packageId || order.supplierProductCode,
       supplierProductCode: order.supplierProductCode,
       playerId: order.playerId,
       serverId: order.serverId || null,

@@ -403,6 +403,7 @@ test("WebBuilder webhook deduplicates replayed X-WebBuilder-Event and durably re
     "next/server": { NextResponse: Response },
     "@/lib/mongodb": { connectDB: async () => {} },
     "@/models/FreeFireDrawEntry": { FreeFireDrawEntry: { findOne: async () => null } },
+    "@/models/MagicChessDrawEntry": { MagicChessDrawEntry: { findOne: async () => null } },
     "@/models/Order": {
       Order: {
         findOne: async () => existingOrder,

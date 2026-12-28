@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { CheckCircle2, Download, RefreshCw, X } from "lucide-react";
+import { CheckCircle2, Download, X } from "lucide-react";
 import { usePaymentQrDownload } from './usePaymentQrDownload';
 import { toast } from "sonner";
+import { drawDeadline } from "./drawRequest";
 import QRCode from "qrcode";
 import { getKhqrMerchantName } from "@/lib/khqr";
 import styles from "./AbaPayWayV2Modal.module.css";
@@ -33,7 +34,7 @@ interface AbaPayWayV2ModalProps {
   isOpen: boolean;
   data: AbaPayWayV2ModalData | null;
   onClose: () => void;
-  onSuccess: (result: { orderNumber: string; transactionId: string }) => void;
+  onSuccess: (result: { orderNumber: string; transactionId: string; confirmation: Record<string, unknown> }) => void;
   onRetry?: () => void;
   paymentCheckUrl?: string;
   checkoutToken?: string;
@@ -74,8 +75,9 @@ function KhqrPaymentDialog({
   const paymentEnded = isExpired || isFailed || isSuccess;
   // Keep checking late transfers for 15 minutes after the visual countdown.
   const pollingFinished = isSuccess || isFailed;
+  const confirmation = useRef<Record<string, unknown>>({});
   const notifySuccess = useEffectEvent(() =>
-    onSuccess({ orderNumber: data.orderNumber, transactionId: data.transactionId })
+    onSuccess({ orderNumber: data.orderNumber, transactionId: data.transactionId, confirmation: confirmation.current })
   );
 
   const handleManualCheck = () => manualCheck.current?.();
@@ -131,8 +133,7 @@ function KhqrPaymentDialog({
     return () => clearInterval(timer);
   }, [deadline, paymentEnded]);
 
-  // Give a hosted image a short head start, then use the same provider payload
-  // locally if the image host is slow. Inline images need no second encoding.
+  // Encode immediately while the hosted image loads. Inline images are already ready.
   useEffect(() => {
     const payload = data.qrString;
     if (!payload || data.isLoading || (providerQr?.startsWith("data:") && !providerQrFailed)) return;
@@ -151,9 +152,8 @@ function KhqrPaymentDialog({
         if (!cancelled) setGenerationFailed(true);
       }
     };
-    const timer = providerQr && !providerQrFailed ? setTimeout(encode, 400) : undefined;
-    if (timer === undefined) void encode();
-    return () => { cancelled = true; clearTimeout(timer); };
+    void encode();
+    return () => { cancelled = true; };
   }, [data.qrString, data.isLoading, providerQr, providerQrFailed]);
 
   // Manual checks, returning from ABA and periodic polling share one request.
@@ -185,7 +185,7 @@ function KhqrPaymentDialog({
       refreshOnReturn = false;
       try {
         const response = await fetch(paymentCheckUrl, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body, signal,
+          method: "POST", headers: { "Content-Type": "application/json" }, body, signal: drawDeadline(12000, signal),
         });
         const result = response.ok ? await response.json() : null;
         if (signal.aborted) return;
@@ -193,6 +193,7 @@ function KhqrPaymentDialog({
           const status = result.isPaid === true ? "PAID" : String(result.paymentStatus || "PENDING").toUpperCase();
           setPaymentStatus(status);
           if (status === "PAID" && (!checkoutToken || result.isPaid === true)) {
+            confirmation.current = result;
             setIsSuccess(true);
             toast.success("Payment received", { description: successDescription });
             return;
@@ -218,7 +219,8 @@ function KhqrPaymentDialog({
     manualCheck.current = () => { void check(true); };
     const onReturn = () => {
       if (document.hidden) return;
-      if (inFlight && draw) refreshOnReturn = true;
+      // A request started before the bank transfer can still report pending.
+      if (inFlight) refreshOnReturn = true;
       else void check();
     };
     document.addEventListener("visibilitychange", onReturn);
@@ -369,15 +371,6 @@ function KhqrPaymentDialog({
                 disabled={!downloadReady || Boolean(data.isLoading)}
               >
                 <Download size={16} aria-hidden="true" /> Download QR
-              </button>
-              <button
-                type="button"
-                className={styles.abaV2Download}
-                onClick={handleManualCheck}
-                disabled={isCheckingPayment || !renderedQr || Boolean(data.isLoading)}
-                style={{ marginTop: "0.35rem" }}
-              >
-                <RefreshCw size={15} aria-hidden="true" /> {isCheckingPayment ? "Checking..." : "I Already Paid — Check"}
               </button>
               <p>Scan or upload the QR in a banking app that supports KHQR.</p>
             </footer>

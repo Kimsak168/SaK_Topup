@@ -104,65 +104,71 @@ export async function spinOrderLuckyDraw(orderNumber: string) {
     description: prize.description,
   };
 
-  // 3. Persist spin to order document
-  order.luckyDraw = {
-    eligible: true,
-    spun: true,
-    spunAt: new Date(),
-    prize: wonPrize,
-  };
-  await order.save();
+  // Commit the spin and wallet credit together. A concurrent retry loses the claim.
+  const credit = await Order.db.transaction(async session => {
+    const claimed = await Order.updateOne(
+      { _id: order._id, paymentStatus: order.paymentStatus, "luckyDraw.spun": { $ne: true } },
+      { $set: { luckyDraw: { eligible: true, spun: true, spunAt: new Date(), prize: wonPrize } } },
+      { session },
+    );
+    if (!claimed.modifiedCount) return null;
 
-  // 4. Update customer RewardWallet
-  const identifier = order.customerContact || order.playerId || order.orderNumber;
-  let wallet = await RewardWallet.findOne({ identifier });
-  if (!wallet) {
-    wallet = new RewardWallet({ identifier, points: 0, totalPointsEarned: 0 });
-  }
+    // 4. Update customer RewardWallet
+    const identifier = order.customerContact || order.playerId || order.orderNumber;
+    let wallet = await RewardWallet.findOne({ identifier }).session(session);
+    if (!wallet) {
+      wallet = new RewardWallet({ identifier, points: 0, totalPointsEarned: 0 });
+    }
 
-  // Calculate order bonus points (10 pts per $1 spent)
-  const orderEarnedPoints = Math.max(1, Math.floor((order.amount || 0) * 10));
-  const spinEarnedPoints = prize.type === "points" ? prize.value : 0;
-  const totalNewPoints = orderEarnedPoints + spinEarnedPoints;
+    // Calculate order bonus points (10 pts per $1 spent)
+    const orderEarnedPoints = Math.max(1, Math.floor((order.amount || 0) * 10));
+    const spinEarnedPoints = prize.type === "points" ? prize.value : 0;
+    const totalNewPoints = orderEarnedPoints + spinEarnedPoints;
 
-  wallet.points += totalNewPoints;
-  wallet.totalPointsEarned += totalNewPoints;
+    wallet.points += totalNewPoints;
+    wallet.totalPointsEarned += totalNewPoints;
 
-  wallet.transactions.push({
-    type: "EARN_ORDER",
-    points: orderEarnedPoints,
-    orderNumber: order.orderNumber,
-    description: `Order ${order.orderNumber} top-up reward ($${(order.amount || 0).toFixed(2)})`,
-    createdAt: new Date(),
-  });
-
-  if (spinEarnedPoints > 0) {
     wallet.transactions.push({
-      type: "EARN_LUCKY_DRAW",
-      points: spinEarnedPoints,
+      type: "EARN_ORDER",
+      points: orderEarnedPoints,
       orderNumber: order.orderNumber,
-      description: `Lucky Spin prize: ${prize.label}`,
+      description: `Order ${order.orderNumber} top-up reward ($${(order.amount || 0).toFixed(2)})`,
       createdAt: new Date(),
     });
-  }
 
-  if (code) {
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 30); // 30 days validity
-    wallet.vouchers.push({
-      code,
-      title: prize.label,
-      type: prize.type as "discount" | "diamonds" | "views" | "pass",
-      value: prize.value,
-      minSpend: prize.type === "discount" ? 0.50 : 0,
-      isUsed: false,
-      orderNumber: order.orderNumber,
-      expiresAt,
-      createdAt: new Date(),
-    });
-  }
+    if (spinEarnedPoints > 0) {
+      wallet.transactions.push({
+        type: "EARN_LUCKY_DRAW",
+        points: spinEarnedPoints,
+        orderNumber: order.orderNumber,
+        description: `Lucky Spin prize: ${prize.label}`,
+        createdAt: new Date(),
+      });
+    }
 
-  await wallet.save();
+    if (code) {
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 30); // 30 days validity
+      wallet.vouchers.push({
+        code,
+        title: prize.label,
+        type: prize.type as "discount" | "diamonds" | "views" | "pass",
+        value: prize.value,
+        minSpend: prize.type === "discount" ? 0.50 : 0,
+        isUsed: false,
+        orderNumber: order.orderNumber,
+        expiresAt,
+        createdAt: new Date(),
+      });
+    }
+
+    await wallet.save({ session });
+    return { points: wallet.points, orderEarnedPoints };
+  });
+  if (!credit) {
+    const saved = await Order.findById(order._id).select("luckyDraw");
+    return { success: false, error: "Order is no longer eligible.", alreadySpun: Boolean(saved?.luckyDraw?.spun), prize: saved?.luckyDraw?.prize };
+  }
 
   await sendTelegramNotification({
     kind: "ORDER",
@@ -187,8 +193,8 @@ export async function spinOrderLuckyDraw(orderNumber: string) {
     success: true,
     prize: wonPrize,
     sliceIndex: index,
-    customerPoints: wallet.points,
-    orderPointsEarned: orderEarnedPoints,
+    customerPoints: credit.points,
+    orderPointsEarned: credit.orderEarnedPoints,
     code,
   };
 }

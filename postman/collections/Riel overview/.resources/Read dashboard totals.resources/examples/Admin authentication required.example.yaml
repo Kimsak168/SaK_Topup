@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: '{{baseUrl}}/api/admin/overview?range=7d'
+  method: GET
+  queryParams:
+    range: 7d
+  headers:
+    Accept: application/json
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": false,
+        "error": "Unauthorized. Admin session required."
+      }
+order: 3000

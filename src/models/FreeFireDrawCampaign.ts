@@ -1,7 +1,8 @@
 import mongoose, { Document, Model, Schema } from "mongoose";
+import { ALL_FREE_FIRE_REWARD_KEYS, type FreeFireRewardKey } from "@/lib/freeFireBoxConfig";
 
 export interface IFreeFireDrawReward {
-  key: "weekly" | "weekly-lite" | "monthly" | "3-in-1" | "diamonds-11500";
+  key: FreeFireRewardKey;
   label: string;
   supplierProductCode: string;
   image?: string;
@@ -23,7 +24,7 @@ export interface IFreeFireDrawCampaign extends Document {
 }
 
 const FreeFireDrawRewardSchema = new Schema<IFreeFireDrawReward>({
-  key: { type: String, enum: ["weekly", "weekly-lite", "monthly", "3-in-1", "diamonds-11500"], required: true },
+  key: { type: String, enum: [...ALL_FREE_FIRE_REWARD_KEYS], required: true },
   label: { type: String, required: true, trim: true, maxlength: 80 },
   supplierProductCode: { type: String, required: true, trim: true, maxlength: 160 },
   image: { type: String, trim: true, maxlength: 500 },

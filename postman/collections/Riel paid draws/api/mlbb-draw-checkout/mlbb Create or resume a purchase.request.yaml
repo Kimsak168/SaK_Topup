@@ -1,0 +1,18 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/mlbb-draw/checkout"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "userId": "string",
+      "zoneId": "string",
+      "checkoutToken": "string",
+      "quantity": 2
+    }
+settings: {}
+examples: ./.resources/mlbb Create or resume a purchase.resources/examples
+order: 2000

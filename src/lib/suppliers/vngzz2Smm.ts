@@ -77,7 +77,7 @@ export interface VngzzSmmProfileResult {
  * Calls VNGZZ2 official POST /v1/smm/deposit endpoint.
  */
 export async function createVngzzSmmDeposit(params: VngzzSmmDepositRequest): Promise<VngzzSmmDepositResult> {
-  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig();
+  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig("smm");
 
   const rawAmount = typeof params.amount === "number" ? params.amount.toFixed(2) : String(params.amount || "").trim();
   const numericAmount = parseFloat(rawAmount);
@@ -139,7 +139,7 @@ export async function checkVngzzTransaction(transactionId: string): Promise<Vngz
     throw new VngzzGameError("Transaction ID is required.", 400, "MISSING_TRANSACTION_ID");
   }
 
-  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig();
+  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig("smm");
 
   let response: Response;
   try {
@@ -175,7 +175,7 @@ export async function checkVngzzTransaction(transactionId: string): Promise<Vngz
  * Calls GET /v1/smm/profile.
  */
 export async function getVngzzSmmProfile(): Promise<VngzzSmmProfileResult> {
-  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig();
+  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig("smm");
 
   let response: Response;
   try {

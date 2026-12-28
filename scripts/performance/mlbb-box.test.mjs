@@ -13,8 +13,8 @@ import { promisify } from "node:util";
 
 const require = createRequire(import.meta.url);
 const temporaryRoot = resolve(".local-backups/mlbb-box-tests");
+
 let mongo, fixture, base, Campaign, Checkout, Entry, Payment, Package, service, routes, dbPath;
-let forcedRoll = 34;
 before(async () => {
   if (process.env.BOX_SIMULATION_URL) {
     base = process.env.BOX_SIMULATION_URL;
@@ -29,13 +29,12 @@ before(async () => {
   dbPath = await mkdtemp(join(temporaryRoot, "mongo-"));
   mongo = await MongoMemoryReplSet.create({ binary: { downloadDir: resolve("node_modules/.cache/mongodb-memory-server") }, replSet: { count: 1 }, instanceOpts: [{ dbName: "mlbb_box_test", dbPath }] });
   await mongoose.connect(mongo.getUri(), { dbName: "mlbb_box_test" });
-  const env = { NODE_ENV: "test", VNGZZ2_PRIMARY_API_KEY: "fixture-only", KHQRPAY_API_KEY: "sk_checkout_fixture", KHQRPAY_BASE_URL: base, VNGZZ2_PAYMENT_BASE_URL: base, VNGZZ2_GAME_BASE_URL: base };
-  const crypto = require("node:crypto");
+  const env = { NODE_ENV: "test", KHQRPAY_API_KEY: "sk_checkout_fixture", KHQRPAY_BASE_URL: base, VNGZZ2_PRIMARY_API_KEY: "fixture-only", VNGZZ2_PAYMENT_BASE_URL: base, WEBBUILDER_API_KEY: "fixture-only", WEBBUILDER_BASE_URL: base };
   const load = loadTestModules({
-    crypto: { ...crypto, randomInt: (...args) => forcedRoll ?? crypto.randomInt(...args) },
+    "next/server": { ...require("next/server"), after() {} },
     "@/lib/mongodb": { connectDB: async () => mongoose },
     "@/lib/auth": { requireAdminAuth: async () => ({ authorized: true }) },
-    "@/lib/services/gameService": { getNormalizedPackages: async () => Package.find({ supplier: "vngzz2", gameCode: "mlbb" }).lean() },
+    "@/lib/services/gameService": { getNormalizedPackages: async () => Package.find({ supplier: "webbuilder", gameCode: "mlbb" }).lean() },
   }, { process: { env } });
   Campaign = load("src/models/MlbbDrawCampaign").MlbbDrawCampaign;
   Checkout = load("src/models/MlbbBoxCheckout").MlbbBoxCheckout;
@@ -43,9 +42,9 @@ before(async () => {
   Payment = load("src/models/Payment").Payment;
   Package = load("src/models/GamePackage").GamePackage;
   await Promise.all([Campaign.init(), Checkout.init(), Entry.init(), Payment.init(), Package.init()]);
-  const definitions = load("src/lib/services/mlbbDrawService").MLBB_REWARD_DEFINITIONS;
+  const definitions = load("src/lib/services/mlbbDrawService").MLBB_REWARD_DEFINITIONS.slice(0, 4);
   const odds = [0.34, 99, 0.33, 0.33];
-  await Package.create(definitions.map(item => ({ gameSlug: "mobile-legends", gameCode: "mlbb", supplier: "vngzz2", supplierProductCode: item.productSku, name: item.rewardName, sellingPrice: 2, isActive: true, supplierAvailable: true })));
+  await Package.create(definitions.map(item => ({ gameSlug: "mobile-legends", gameCode: "mlbb", supplier: "webbuilder", supplierProductCode: item.productSku, name: item.rewardName, sellingPrice: 2, isActive: true, supplierAvailable: true })));
   await Campaign.create({ key: "mobile-legends", campaignId: "fixture-mlbb-paid", isEnabled: false, paidBoxEnabled: true, configurationVersion: 1, maxEntries: 100, rewards: definitions.map((item, index) => ({ ...item, gameCategory: "mobile-legends", probability: odds[index], inventoryLimit: 100, awardedCount: 0, isActive: true })) });
   service = load("src/lib/services/mlbbBoxService");
   routes = {
@@ -54,6 +53,7 @@ before(async () => {
     check: load("src/app/api/mlbb-draw/checkout/check/route").POST,
     draw: load("src/app/api/mlbb-draw/checkout/draw/route").POST,
     admin: load("src/app/api/admin/mlbb-draw/route").PATCH,
+    settings: load("src/app/api/admin/mlbb-draw/route").GET,
   };
 });
 after(async () => {
@@ -68,7 +68,7 @@ async function call(route, body) {
   return { status: response.status, data: await response.json() };
 }
 async function create(checkoutToken = token()) {
-  const result = await call("create", { userId: "12345678", zoneId: "1234", checkoutToken, amount: 0.01, rewardId: "2987-diamonds" });
+  const result = await call("create", { userId: "12345678", zoneId: "1234", checkoutToken, amount: 0.99, rewardId: "2987-diamonds" });
   assert.ok([200, 201].includes(result.status), JSON.stringify(result));
   return { checkoutToken, ...result.data };
 }
@@ -77,28 +77,29 @@ async function pay(checkoutToken, change = { state: "PAID" }) {
   await fetch(`${base}/test/payment`, { method: "POST", body: JSON.stringify({ transactionId: checkout.transactionId, ...change }) });
 }
 
-test("paid availability preserves exact configured odds independently of free promotion", async () => {
+test("paid availability guarantees only 55 diamonds independently of free promotion odds", async () => {
   const response = await routes.availability();
   const state = await response.json();
   assert.equal(response.status, 200);
   assert.equal(state.isOpen, true);
   assert.equal(state.price, 1.29);
-  assert.deepEqual(state.rewards.map(item => item.probability), [0.34, 99, 0.33, 0.33]);
+  assert.deepEqual(state.rewards.map(item => [item.rewardId, item.probability]), [["55-diamonds", 100]]);
+  assert.equal("sellingPrice" in state.rewards[0], false);
   assert.equal(await Checkout.countDocuments(), 0);
   assert.equal((await Campaign.findOne()).isEnabled, false);
 });
 
-test("invalid IDs, paused box, incomplete odds and unavailable inventory cannot create payment", async () => {
+test("invalid IDs, paused box, insufficient and unavailable inventory cannot create payment", async () => {
   assert.equal((await call("create", { userId: "12345678", zoneId: "12", checkoutToken: token() })).status, 400);
   assert.equal((await call("create", { userId: "00000000", zoneId: "1234", checkoutToken: token() })).status, 400, "Supplier success envelope cannot override an explicitly invalid player");
   await Campaign.updateOne({}, { $set: { paidBoxEnabled: false } });
   assert.equal((await call("create", { userId: "12345678", zoneId: "1234", checkoutToken: token() })).status, 503);
-  await Campaign.updateOne({}, { $set: { paidBoxEnabled: true, "rewards.1.probability": 98 } });
+  await Campaign.updateOne({}, { $set: { paidBoxEnabled: true, "rewards.1.inventoryLimit": 1 } });
+  assert.equal((await call("create", { userId: "12345678", zoneId: "1234", checkoutToken: token(), quantity: 2 })).status, 409);
+  await Campaign.updateOne({}, { $set: { "rewards.1.inventoryLimit": 100 } });
+  await Package.updateOne({ supplierProductCode: "web_product_bdd61202860568f9c8c564bc" }, { $set: { supplierAvailable: false } });
   assert.equal((await call("create", { userId: "12345678", zoneId: "1234", checkoutToken: token() })).status, 503);
-  await Campaign.updateOne({}, { $set: { "rewards.1.probability": 99 } });
-  await Package.updateOne({ supplierProductCode: "MLBB_2987" }, { $set: { supplierAvailable: false } });
-  assert.equal((await call("create", { userId: "12345678", zoneId: "1234", checkoutToken: token() })).status, 503);
-  await Package.updateOne({ supplierProductCode: "MLBB_2987" }, { $set: { supplierAvailable: true } });
+  await Package.updateOne({ supplierProductCode: "web_product_bdd61202860568f9c8c564bc" }, { $set: { supplierAvailable: true } });
   const state = await (await fetch(`${base}/test/state`)).json();
   assert.equal(state.payments.length, 0);
 });
@@ -116,7 +117,7 @@ test("server controls USD 1.29 price and account binding; unpaid draws stay priv
 
 test("mismatched amount currency and reference plus HTTP/HTML errors never unlock a box", async () => {
   const { checkoutToken } = await create();
-  for (const change of [{ state: "PAID", amount: 1.28 }, { state: "PAID", amount: 1.29, currency: "KHR" }, { state: "PAID", currency: "USD", mismatch: true }, { mismatch: false, unavailable: true }, { unavailable: false, html: true }]) {
+  for (const change of [{ state: "PAID", amount: 0.02 }, { state: "PAID", amount: 1.29, currency: "KHR" }, { state: "PAID", currency: "USD", mismatch: true }, { mismatch: false, unavailable: true }, { unavailable: false, html: true }]) {
     await pay(checkoutToken, change);
     const response = await call("draw", { checkoutToken });
     assert.ok(response.status >= 400, JSON.stringify(response));
@@ -135,11 +136,11 @@ test("confirmed concurrent redemption delivers one saved reward to the bound use
   assert.equal(recovered.data.zoneId, "1234");
   assert.equal(new Set(results.map(item => item.data.entry.id)).size, 1);
   const state = await (await fetch(`${base}/test/state`)).json();
-  const submissions = state.requests.filter(item => item.path === "/v1/game/create_order" && item.body.reference === orderNumber);
+  const submissions = state.requests.filter(item => item.path === "/orders" && item.body.reference === `${orderNumber}-1`);
   assert.equal(submissions.length, 1);
-  assert.equal(submissions[0].body.product_code, "MLBB_55");
-  assert.equal(submissions[0].body.game_user_id, "12345678");
-  assert.equal(submissions[0].body.game_zone_id, "1234");
+  assert.equal(submissions[0].body.product_id, "web_product_bdd61202860568f9c8c564bc");
+  assert.equal(submissions[0].body.player_id, "12345678");
+  assert.equal(submissions[0].body.zone_id, "1234");
   assert.equal(await Payment.countDocuments({ orderNumber, status: "PAID" }), 1);
 });
 
@@ -159,31 +160,44 @@ test("expired reservations release once and late confirmed payment retains revie
   await Campaign.updateOne({}, { $set: { maxEntries: 100 } });
 });
 
-test("accepted supplier order with lost response recovers without another submission", async () => {
+test("accepted supplier order with lost response recovers without duplicate delivery", async () => {
   const { checkoutToken, orderNumber } = await create();
   await pay(checkoutToken);
-  await fetch(`${base}/test/delivery`, { method: "POST", body: JSON.stringify({ reference: orderNumber, status: "processing", html: true }) });
+  await fetch(`${base}/test/delivery`, { method: "POST", body: JSON.stringify({ reference: `${orderNumber}-1`, status: "processing", html: true }) });
   const first = await call("draw", { checkoutToken });
   assert.equal(first.data.entry.deliveryStatus, "processing");
-  await fetch(`${base}/test/delivery`, { method: "POST", body: JSON.stringify({ reference: orderNumber, status: "succeeded", html: false }) });
+  await fetch(`${base}/test/delivery`, { method: "POST", body: JSON.stringify({ reference: `${orderNumber}-1`, status: "succeeded", html: false }) });
   const saved = await call("check", { checkoutToken });
   assert.equal(saved.data.entry.id, first.data.entry.id);
   assert.equal(saved.data.entry.deliveryStatus, "delivered");
   const state = await (await fetch(`${base}/test/state`)).json();
-  assert.equal(state.requests.filter(item => item.path === "/v1/game/create_order" && item.body.reference === orderNumber).length, 1);
+  assert.equal(state.deliveries.filter(item => item.reference === `${orderNumber}-1`).length, 1);
 });
 
-test("every approved odds interval produces its configured reward without reroll on retry", async () => {
-  for (const [roll, expected] of [[0, "weekly-diamond-pass"], [34, "55-diamonds"], [9934, "343-diamonds"], [9967, "2987-diamonds"]]) {
-    forcedRoll = roll;
-    const { checkoutToken } = await create();
-    await pay(checkoutToken);
-    const result = await call("draw", { checkoutToken });
-    assert.equal(result.status, 200, JSON.stringify(result));
-    assert.equal(result.data.entry.rewardId, expected);
-    assert.equal((await call("draw", { checkoutToken })).data.entry.id, result.data.entry.id);
+test("each paid box reserves 55 diamonds even when its free promotion chance is zero", async () => {
+  const checkoutToken = token();
+  await Campaign.updateOne({}, { $set: { "rewards.1.probability": 0 } });
+  const purchase = await call("create", { userId: "12345678", zoneId: "1234", checkoutToken, quantity: 3 });
+  assert.equal(purchase.status, 201);
+  assert.equal(purchase.data.payment.amount, 3.87);
+  assert.deepEqual(purchase.data.rewards.map(item => item.rewardId), ["55-diamonds"]);
+  const checkout = await service.findMlbbBox(checkoutToken);
+  assert.deepEqual(Array.from(checkout.boxRewards, item => [item.key, item.probability]), Array(3).fill(["55-diamonds", 100]));
+  await pay(checkoutToken);
+  const ids = new Set();
+  for (const remaining of [2, 1, 0]) {
+    const requestId = "00000000-0000-4000-8000-00000000000" + remaining;
+    const result = await call("draw", { checkoutToken, requestId });
+    const retry = await call("draw", { checkoutToken, requestId });
+    assert.equal(retry.data.entry.id, result.data.entry.id);
+    assert.equal(retry.data.remainingBoxes, remaining);
+    assert.equal(result.data.entry.rewardId, "55-diamonds");
+    assert.equal(result.data.remainingBoxes, remaining);
+    ids.add(result.data.entry.id);
   }
-  forcedRoll = 34;
+  assert.equal(ids.size, 3);
+  assert.ok(ids.has((await call("draw", { checkoutToken })).data.entry.id));
+  await Campaign.updateOne({}, { $set: { "rewards.1.probability": 99 } });
 });
 
 test("concurrent checkout retries reserve once and a paid reward survives campaign closure", async () => {
@@ -204,7 +218,7 @@ test("concurrent checkout retries reserve once and a paid reward survives campai
 test("supplier delivery failure stays failed with one saved result and one submission", async () => {
   const { checkoutToken, orderNumber } = await create();
   await pay(checkoutToken);
-  await fetch(`${base}/test/delivery`, { method: "POST", body: JSON.stringify({ reference: orderNumber, status: "failed" }) });
+  await fetch(`${base}/test/delivery`, { method: "POST", body: JSON.stringify({ reference: `${orderNumber}-1`, status: "failed" }) });
   const first = await call("draw", { checkoutToken });
   assert.equal(first.status, 200);
   assert.equal(first.data.entry.deliveryStatus, "failed");
@@ -212,12 +226,22 @@ test("supplier delivery failure stays failed with one saved result and one submi
   assert.equal(repeated.data.entry.deliveryStatus, "failed");
   assert.equal(repeated.data.entry.id, first.data.entry.id);
   const state = await (await fetch(`${base}/test/state`)).json();
-  assert.equal(state.requests.filter(item => item.path === "/v1/game/create_order" && item.body.reference === orderNumber).length, 1);
+  assert.equal(state.requests.filter(item => item.path === "/orders" && item.body.reference === `${orderNumber}-1`).length, 1);
+});
+
+test("paid-only settings require 55 diamonds but no free promotion odds", async () => {
+  const current = await (await routes.settings(new Request("http://localhost/api/admin/mlbb-draw"))).json();
+  const settings = { isEnabled: false, paidBoxEnabled: true, maxEntries: 100, rewards: current.rewards.map(item => ({ ...item, probability: 0, inventoryLimit: 0, isActive: false })) };
+  assert.equal((await call("admin", settings)).status, 400);
+  settings.rewards.find(item => item.rewardId === "55-diamonds").isActive = true;
+  assert.equal((await call("admin", settings)).status, 200);
+  assert.equal((await (await routes.availability()).json()).isOpen, true);
+  assert.equal((await call("admin", { ...settings, isEnabled: true })).status, 400);
 });
 
 test("admin can pause paid checkout separately and old clients preserve the saved switch", async () => {
-  const current = await Campaign.findOne();
-  const settings = { isEnabled: false, maxEntries: 100, rewards: current.rewards.map(item => item.toObject ? item.toObject() : item) };
+  const current = await (await routes.settings(new Request("http://localhost/api/admin/mlbb-draw"))).json();
+  const settings = { isEnabled: false, maxEntries: 100, rewards: current.rewards };
   assert.equal((await call("admin", { ...settings, paidBoxEnabled: "true" })).status, 400);
   assert.equal((await call("admin", { ...settings, paidBoxEnabled: false })).status, 200);
   assert.equal((await call("admin", settings)).status, 200);
@@ -242,7 +266,7 @@ test("saved Postman collection exercises real MLBB routes and local database ove
   });
   await new Promise(resolve => app.listen(0, "127.0.0.1", resolve));
   try {
-    const { stdout, stderr } = await promisify(execFile)("postman", ["collection", "run", "postman/collections/Mobile Legends paid Lucky Box", "--env-var", `baseUrl=http://127.0.0.1:${app.address().port}`, "--no-report-events"], { windowsHide: true, timeout: 45_000 });
+    const { stdout, stderr } = await promisify(execFile)("postman", ["collection", "run", "postman/collections/Mobile Legends paid Lucky Box", "--env-var", `baseUrl=http://127.0.0.1:${app.address().port}`, "--env-var", `checkoutToken=${token()}`, "--no-report-events"], { windowsHide: true, timeout: 45_000 });
     console.log(stdout);
     assert.equal(stderr.includes("Error"), false, stderr);
   } finally { await new Promise(resolve => app.close(resolve)); }

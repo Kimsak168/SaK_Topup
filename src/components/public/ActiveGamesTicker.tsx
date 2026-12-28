@@ -12,33 +12,27 @@ function GameList({ games, ariaHidden }: { games: ClientGame[]; ariaHidden?: boo
   return (
     <div
       aria-hidden={ariaHidden}
-      className="inline-flex items-center shrink-0"
+      className="ticker-list"
     >
-      {games.map((game, idx) => (
-        <span
-          key={`${game.id || game.slug || game.code}-${idx}`}
-          className="inline-flex items-center shrink-0"
+      <strong>Riel Topup</strong>
+      <strong lang="km">សូមស្វាគមន៍មកកាន់ Riel Topup</strong>
+      <strong>Game Top-ups</strong>
+      <strong>Pay with ABA KHQR</strong>
+      {games.map((game) => (
+        <Link
+          key={game.id || game.slug || game.code || game.name}
+          href={game.path || `/games/${game.supplier}/${game.code || game.slug}`}
+          prefetch={false}
+          tabIndex={ariaHidden ? -1 : 0}
         >
-          <Link
-            href={game.path || `/games/${game.supplier}/${game.code || game.slug}`}
-            prefetch={false}
-            tabIndex={ariaHidden ? -1 : 0}
-            className="rounded-sm text-[11.5px] sm:text-[12px] font-medium text-[#fde047] hover:text-[#fef08a] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#fbbf24] focus-visible:outline-offset-2"
-          >
-            {game.name}
-          </Link>
-          <span
-            aria-hidden="true"
-            className="mx-3 size-[3px] shrink-0 rounded-full bg-[#fbbf24] select-none sm:mx-4"
-          />
-        </span>
+          {game.name}
+        </Link>
       ))}
     </div>
   );
 }
 
 export const ActiveGamesTicker = memo(function ActiveGamesTicker({ games }: ActiveGamesTickerProps) {
-  if (!games || games.length === 0) return null;
 
   // Filter only valid active games and deduplicate
   const uniqueGames = Array.from(
@@ -49,32 +43,19 @@ export const ActiveGamesTicker = memo(function ActiveGamesTicker({ games }: Acti
     ).values()
   );
 
-  if (uniqueGames.length === 0) return null;
-
-  // Ensure the single list has enough items so that half the track comfortably exceeds wide screens
-  const repeatMultiplier = Math.max(1, Math.ceil(8 / uniqueGames.length));
-  const fullGameList = Array.from({ length: repeatMultiplier }, () => uniqueGames).flat();
-
-  // Dynamically calculate animation duration so items scroll at a steady, comfortable reading speed
-  // ~2.5 seconds per game creates a relaxed, premium glide instead of a fast blur.
-  const durationSec = Math.max(50, Math.round(fullGameList.length * 2.5));
+  const durationSec = 20 + uniqueGames.length * 3;
 
   return (
     <div
       role="region"
-      aria-label="Active Games"
-      className="ticker-wrapper relative isolate flex h-9 w-full min-w-0 items-center overflow-hidden rounded-[10px] px-1 select-none sm:h-10"
+      aria-label="Announcements and games"
+      className="ticker-wrapper"
     >
-      {/* Moving track with duplicated GameList for seamless loop */}
-      <div
-        className="ticker-track"
-        style={{
-          ["--ticker-duration" as string]: `${durationSec}s`,
-          animationDuration: `${durationSec}s`,
-        }}
-      >
-        <GameList games={fullGameList} />
-        <GameList games={fullGameList} ariaHidden={true} />
+      <div className="ticker-window">
+        <div className="ticker-track" style={{ ["--ticker-duration" as string]: `${durationSec}s` }}>
+          <GameList games={uniqueGames} />
+          <GameList games={uniqueGames} ariaHidden={true} />
+        </div>
       </div>
     </div>
   );

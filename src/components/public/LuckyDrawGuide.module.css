@@ -28,17 +28,13 @@
 .support > svg { color: #e1c488; flex-shrink: 0; }
 .support p { flex: 1; margin: 0; font-size: .875rem; font-weight: 600; }
 .support p span { display: block; margin-top: 5px; color: #aeb8c8; font-size: .8125rem; font-weight: 400; line-height: 1.6; }
-.support a, .receiptTools a { color: #e7cc91; font-size: .875rem; text-underline-offset: 4px; }
+.support a { color: #e7cc91; font-size: .875rem; text-underline-offset: 4px; }
 .support a { display: inline-flex; min-height: 44px; align-items: center; }
-.receiptTools { margin-top: 14px; }
-.receiptTools > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; }
-.receiptTools button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: 1px solid #665335; border-radius: 9px; background: #201b12; color: #edcf8c; font: inherit; font-size: .875rem; cursor: pointer; }
-.receiptTools button:disabled { opacity: .6; cursor: wait; }
-.receiptTools p { min-height: 20px; margin: 8px 0 0; color: #c5c0b3; font-size: .8125rem; line-height: 1.5; }
-.categories a:focus-visible, .help summary:focus-visible, .help a:focus-visible, .receiptTools :is(button, a):focus-visible { outline: 2px solid #edcc87; outline-offset: 4px; }
+.categories a:focus-visible, .help summary:focus-visible, .help a:focus-visible { outline: 2px solid #edcc87; outline-offset: 4px; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 540px) {
   .intro { padding-top: 0; }
+  .categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .categories a { flex: 1 1 auto; padding-inline: 12px; }
   .progress { gap: 8px; }
   .progress li { flex-direction: column; align-items: flex-start; gap: 8px; font-size: .8125rem; line-height: 1.5; }

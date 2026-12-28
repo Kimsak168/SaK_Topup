@@ -163,15 +163,7 @@ const PackageCard = memo(function PackageCard({
             return /^\d[\d,\s]*$/.test(levelUp) && currencyName ? `${levelUp} ${currencyName}` : levelUp;
           })()}
           </div>
-          {isOutOfStock ? (
-            <span className="package-option-badge shrink-0 rounded-full px-2 py-0.5 text-[9px] min-[360px]:text-[10px] font-black uppercase leading-none bg-rose-500/20 text-rose-400 border border-rose-500/40">
-              Out of Stock
-            </span>
-          ) : isAvailable && showStockBadge ? (
-            <span className="package-option-stock-badge shrink-0 rounded-full px-2 py-1 text-[9px] min-[360px]:text-[10px] font-bold uppercase leading-none">
-              {typeof pkg.supplierStock === "number" ? `${pkg.supplierStock} in stock` : "In Stock"}
-            </span>
-          ) : pkg.badge ? (
+          {!isOutOfStock && pkg.badge ? (
             <span className="package-option-badge shrink-0 rounded-full px-2 py-1 font-black uppercase leading-none">
               {pkg.badge}
             </span>
@@ -203,9 +195,6 @@ const PackageCard = memo(function PackageCard({
           <div className="package-option-prices mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 leading-none">
             <span className="package-option-selling-price font-bold tracking-tight text-rose-400 line-through opacity-75">
               ${pkg.sellingPrice.toFixed(2)}
-            </span>
-            <span className="text-[10px] font-bold text-rose-400 uppercase tracking-wide">
-              Out of Stock
             </span>
           </div>
         ) : (

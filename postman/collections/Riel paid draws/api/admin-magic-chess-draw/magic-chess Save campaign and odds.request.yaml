@@ -1,0 +1,17 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/admin/magic-chess-draw"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "paidBoxEnabled": false,
+      "maxEntries": 3933,
+      "rewards": []
+    }
+settings: {}
+examples: ./.resources/magic-chess Save campaign and odds.resources/examples
+order: 2000

@@ -282,7 +282,7 @@ test("admin notifications endpoint authorizes, reports stats/history and execute
   assert.equal((await retryRes.json()).success, true);
 });
 
-test("Telegram forum topics route notifications by status and fall back gracefully", async () => {
+test("Telegram forum topics route notifications by status and keep failed sends out of General", async () => {
   const telegramService = load("src/lib/services/telegramNotificationService.ts");
   const topicEnv = {
     ...env,
@@ -316,4 +316,34 @@ test("Telegram forum topics route notifications by status and fall back graceful
   assert.equal(sentMsg.message_thread_id, 11, "Routes PENDING to topic thread 11");
   assert.ok(sentMsg.text.includes("ORDER PENDING"));
   assert.ok(sentMsg.text.includes("IGN:"));
+  for (const [kind, status, id, icon] of [
+    ["PAYMENT","SUCCESS",10,"\u{1f4b0}"], ["ORDER","SUCCESS",10,"\u2705"],
+    ["ORDER","PENDING",11,"\u{1f4e6}"],
+    ["PAYMENT","FAILED",12,"\u274c"], ["ORDER","FAILED",12,"\u274c"],
+  ]) {
+    const calls = [];
+    const result = await telegramService.sendTelegramNotification({ ...testEvent, kind, status }, async (_, options) => {
+      calls.push(JSON.parse(options.body));
+      return Response.json({ ok: false, description: "message thread not found" }, { status: 400 });
+    }, topicEnv);
+    assert.equal(result.ok, false);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].message_thread_id, id);
+    assert.ok(calls[0].text.startsWith(icon));
+  }
+});
+
+test("pending topic keeps unpaid checkouts silent", async () => {
+  env.TELEGRAM_TOPIC_PENDING = "11";
+  try {
+    const order = await createOrder("pending");
+    assert.equal((await history(order.orderNumber)).length, 0);
+    const service = load("src/lib/services/telegramNotificationService.ts");
+    let calls = 0;
+    const result = await service.sendTelegramNotification({kind:"PAYMENT", status:"PENDING", payload:{}}, async () => { calls++; }, env);
+    assert.equal(calls, 0);
+    assert.equal(result.retryable, false);
+  } finally {
+    delete env.TELEGRAM_TOPIC_PENDING;
+  }
 });

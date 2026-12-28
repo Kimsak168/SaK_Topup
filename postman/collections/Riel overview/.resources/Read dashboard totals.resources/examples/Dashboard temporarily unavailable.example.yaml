@@ -1,0 +1,22 @@
+$kind: http-example
+request:
+  url: '{{baseUrl}}/api/admin/overview?range=7d'
+  method: GET
+  queryParams:
+    range: 7d
+  headers:
+    Accept: application/json
+    Authorization: Bearer {{adminToken}}
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "success": false,
+        "error": "Dashboard data is unavailable. Please retry."
+      }
+order: 4000

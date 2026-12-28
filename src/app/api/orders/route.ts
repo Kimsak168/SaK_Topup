@@ -116,6 +116,7 @@ export async function POST(req: NextRequest) {
       packageId: String(pkg._id),
       packageName: pkg.name,
       supplierProductCode: pkg.supplierProductCode,
+      robuxAutoDelivery: cleanSupplier === "vngzz2" && /^roblox_send_[1-9]\d*$/.test(pkg.supplierProductCode) && ["robux-send", "robux_send"].includes(cleanGameSlug),
       playerId: cleanPlayerId,
       serverId: serverId ? String(serverId).trim() : undefined,
       playerName: playerName ? String(playerName).trim() : undefined,

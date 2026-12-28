@@ -5,7 +5,7 @@ import { GamePackage } from "@/models/GamePackage";
 import { checkG2BulkPlayer } from "@/lib/suppliers/g2bulk";
 import { checkWebBuilderPlayer, getWebBuilderProducts, isWebBuilderProductAvailable } from "@/lib/suppliers/webbuilder";
 import { WEBBUILDER_REGIONAL_GAMES } from "@/lib/suppliers/webbuilderRegions";
-import { checkVngzzPlayer } from "@/lib/suppliers/vngzz2";
+import { checkVngzzPlayer, isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +87,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const { code, slug, userId, serverId } = body;
-    const requestedGame = String(code || slug || "").trim().toLowerCase();
+    const suppliedCode = String(code || slug || "").trim();
+    const requestedGame = suppliedCode.toLowerCase();
     // Likes are delivered manually. Verify the underlying Free Fire account
     // without sending the store's ff-likes-* package to a supplier.
     const isFreeFireLikes = requestedGame === "free-fire-likes" || requestedGame === "freefire-likes";
@@ -97,7 +98,7 @@ export async function POST(req: NextRequest) {
     const cleanServerId = serverId ? String(serverId).trim() : undefined;
     if (["roblox", "robux", "robux_send", "robux-send"].includes(gameIdentifier)) {
       if (typeof userId !== "string" || !/^[a-z0-9_]{3,20}$/i.test(cleanUserId)) {
-        return respond({ success: false, isValid: false, message: "Enter a Roblox username with 3?20 letters, numbers or underscores." }, { status: 400 });
+        return respond({ success: false, isValid: false, message: "Enter a Roblox username with 3–20 letters, numbers or underscores." }, { status: 400 });
       }
 
       // Account existence does not establish supplier eligibility at checkout.
@@ -105,6 +106,30 @@ export async function POST(req: NextRequest) {
       const account = getCachedVerifyResult(cacheKey);
       if (account) return respond(account);
 
+      // Primary: VngZz2 robux_send check_id (reliable even when Roblox public API rate-limits cloud IPs).
+      if (isVngzzGameConfigured()) {
+        const vngzz = await timed("vngzz2_robux", () => checkVngzzPlayer("robux_send", cleanUserId, undefined, signal()));
+        if (vngzz.valid) {
+          return respond({
+            success: true,
+            isValid: true,
+            playerName: vngzz.username || cleanUserId,
+            message: "Roblox username confirmed",
+          });
+        }
+        const isTransient = Boolean(
+          vngzz.message && (/^Supplier returned HTTP (429|5\d\d|401|403)/.test(vngzz.message) || vngzz.message.startsWith("Verification check failed:"))
+        );
+        if (!isTransient) {
+          return respond({
+            success: false,
+            isValid: false,
+            message: "Roblox account not found. Enter your username, not your display name.",
+          }, { status: 400 });
+        }
+      }
+
+      // Fallback: Official Roblox Users API when VngZz2 is unconfigured or transiently unavailable.
       try {
         const users = await timed("roblox", async () => {
           const response = await fetch("https://users.roblox.com/v1/usernames/users", {
@@ -158,10 +183,12 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const [game, speculativeCheck] = await Promise.all([
-        timed("metadata", () => getVerificationGame("vngzz2", gameIdentifier)),
-        timed("vngzz2", () => checkVngzzPlayer(gameIdentifier, cleanUserId, cleanServerId, signal())),
-      ]);
+      // Supplier codes are case-sensitive. Only submit IDs for a resolved game.
+      const game = await timed("metadata", async () => {
+        const exact = await getVerificationGame("vngzz2", suppliedCode);
+        if (exact || suppliedCode === gameIdentifier) return exact;
+        return getVerificationGame("vngzz2", gameIdentifier);
+      });
       if (!game || game.supplier !== "vngzz2") return respond({ success: false, message: "Game unavailable." }, { status: 404 });
       if (game.requiresServer && !cleanServerId) return respond({ success: false, message: "Please enter your Server / Zone ID." }, { status: 400 });
 
@@ -182,10 +209,8 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const resolvedVngzzCode = game.supplierGameCode || gameIdentifier;
-      const check = resolvedVngzzCode === gameIdentifier
-        ? speculativeCheck
-        : await timed("vngzz2_retry", () => checkVngzzPlayer(resolvedVngzzCode, cleanUserId, cleanServerId, signal()));
+      const resolvedVngzzCode = game.supplierGameCode || suppliedCode;
+      const check = await timed("vngzz2", () => checkVngzzPlayer(resolvedVngzzCode, cleanUserId, cleanServerId, signal()));
 
       if (check.valid) {
         return respond({

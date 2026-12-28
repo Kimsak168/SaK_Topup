@@ -1,0 +1,7 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/mlbb-draw/checkout"
+method: GET
+settings: {}
+examples: ./.resources/mlbb Read availability and rewards.resources/examples
+order: 1000

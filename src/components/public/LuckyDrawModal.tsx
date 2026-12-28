@@ -1,25 +1,36 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { StorefrontText, useStorefrontLocale } from "./StorefrontLocale";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChristmasLogo } from "./ChristmasLogo";
-import { X } from "lucide-react";
-import { preloadDraw } from "./drawRequest";
-import { FreeFireDraw } from "./FreeFireDraw";
+import { Gift, X } from "lucide-react";
 import styles from "./LuckyDrawModal.module.css";
+import { preloadDraw } from "./drawRequest";
 
-type DrawCategory = "free-fire" | "mobile-legends" | "vip";
+const FreeFireDraw = dynamic(() => import("./FreeFireDraw").then(module => module.FreeFireDraw), {
+  loading: () => (
+    <p role="status" className="p-6 text-center">
+      <StorefrontText en="Loading Lucky Box…" km="កំពុងផ្ទុកប្រអប់សំណាង…" />
+    </p>
+  ),
+});
+
+type DrawCategory = "free-fire" | "mobile-legends" | "magic-chess" | "vip";
 interface OpenLuckyDrawDetail { category?: DrawCategory }
 
 function isDrawCategory(value: unknown): value is DrawCategory {
   return (
     value === "free-fire" ||
     value === "mobile-legends" ||
+    value === "magic-chess" ||
     value === "vip"
   );
 }
 
 export function LuckyDrawModal() {
+  const { t, locale } = useStorefrontLocale();
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [category, setCategory] = useState<DrawCategory>("free-fire");
@@ -42,6 +53,17 @@ export function LuckyDrawModal() {
   }, []);
 
   useEffect(() => {
+    // Warm the shared draw chunk after hydration without starting a checkout.
+    const warmDraw = () => { void import("./FreeFireDraw").catch(() => {}); };
+    const cancelWarmup = "requestIdleCallback" in window
+      ? (() => {
+          const id = window.requestIdleCallback(warmDraw, { timeout: 1500 });
+          return () => window.cancelIdleCallback(id);
+        })()
+      : (() => {
+          const id = setTimeout(warmDraw, 800);
+          return () => clearTimeout(id);
+        })();
     const handleOpen = (event: Event) => {
       const detail = (event as CustomEvent<OpenLuckyDrawDetail>).detail;
       if (!dialogRef.current) {
@@ -58,6 +80,7 @@ export function LuckyDrawModal() {
     };
     window.addEventListener("open-lucky-draw", handleOpen as EventListener);
     return () => {
+      cancelWarmup();
       window.removeEventListener("open-lucky-draw", handleOpen as EventListener);
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
     };
@@ -72,7 +95,7 @@ export function LuckyDrawModal() {
     closeRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (document.querySelector('[data-box-payment="true"]')) return;
+      if (document.querySelector('[data-box-payment="true"]') || dialogRef.current?.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         if (document.querySelector('[data-draw-result="true"]')) return;
         closeModal();
@@ -80,7 +103,7 @@ export function LuckyDrawModal() {
       }
       if (event.key !== "Tab" || !dialogRef.current) return;
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
+        'button:not(:disabled), input:not(:disabled), summary, a[href], [tabindex]:not([tabindex="-1"])',
       )).filter((element) => element.offsetParent !== null);
       if (!focusable.length) return;
       const first = focusable[0];
@@ -104,12 +127,12 @@ export function LuckyDrawModal() {
 
   if (!isOpen) return null;
 
-  const modalTitle =
-    category === "mobile-legends"
-      ? "កាតសំណាង"
-      : category === "vip"
-        ? "ប្រអប់សំណាង VIP"
-        : "ប្រអប់សំណាង";
+  const modalTitle = ({
+    "mobile-legends": "ប្រអប់សំណាង Mobile Legends",
+    "magic-chess": "ប្រអប់សំណាង Magic Chess",
+    "free-fire": "ប្រអប់សំណាង Free Fire",
+    vip: "ប្រអប់សំណាង VIP",
+  })[category];
 
   return createPortal((
     <div
@@ -125,11 +148,11 @@ export function LuckyDrawModal() {
         aria-labelledby="lucky-draw-modal-title"
       >
         <header className={styles.header}>
-          <span className={styles.headerIcon} aria-hidden="true"><ChristmasLogo /></span>
+          <span className={styles.headerIcon} aria-hidden="true"><Gift size={21} /></span>
           <div className={styles.headerCopy}>
-            <h1 id="lucky-draw-modal-title" lang="km">{modalTitle}</h1>
+            <h1 id="lucky-draw-modal-title" lang={locale}>{modalTitle}</h1>
           </div>
-          <button ref={closeRef} type="button" className={styles.close} aria-label="Close Lucky Draw" onClick={closeModal}>
+          <button ref={closeRef} type="button" className={styles.close} aria-label={t("Close Lucky Draw", "បិទប្រអប់សំណាង")} onClick={closeModal}>
             <X size={19} />
           </button>
         </header>
@@ -142,6 +165,7 @@ export function LuckyDrawModal() {
         >
           {category === "free-fire" ? <FreeFireDraw modalMode paidCheckout /> : null}
           {category === "mobile-legends" ? <FreeFireDraw key="mlbb" modalMode paidCheckout game="mobile-legends" /> : null}
+          {category === "magic-chess" ? <FreeFireDraw key="magic-chess" modalMode paidCheckout game="magic-chess" /> : null}
           {category === "vip" ? <FreeFireDraw key="vip" modalMode paidCheckout boxType="vip" /> : null}
         </div>
       </section>

@@ -523,23 +523,9 @@
   will-change: transform;
 }
 
-@media (max-width: 639px) {
-  .ticker-track {
-    animation-duration: var(--ticker-duration, 80s);
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ticker-wrapper:hover .ticker-track {
-    animation-play-state: paused;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ticker-track[data-reduced-motion="true"],
-  .ticker-track.motion-reduced {
-    animation: none;
-    transform: none;
+  .ticker-track {
+    animation-duration: calc(var(--ticker-duration, 80s) * 2);
   }
 }
 

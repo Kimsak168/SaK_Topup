@@ -1,0 +1,24 @@
+$kind: http-request
+description: Accepts allowlisted browser events. Purchase is rejected because only verified server-side payment confirmation may emit it.
+url: "{{baseUrl}}/api/analytics/tiktok"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "event": "Purchase",
+      "event_id": "postman-client-purchase-check",
+      "page_path": "/payment/success"
+    }
+settings: {}
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Clients cannot create Purchase events', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().success).to.eql(false);
+      });

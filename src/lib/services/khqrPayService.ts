@@ -139,12 +139,14 @@ export async function generateKhqrPayQr(
 
   if (config.webhookSecret && params.webhookUrl?.startsWith("https://")) {
     requestBody.webhook = params.webhookUrl;
+    requestBody.webhook_secret = config.webhookSecret;
   }
 
   try {
     const url = `${config.baseUrl}/api/v1/aba/create`;
     const response = await fetcher(url, {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         "Idempotency-Key": crypto.createHash("sha256").update(JSON.stringify([params.orderNumber, cleanAmount])).digest("hex"),

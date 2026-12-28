@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { ThemeToaster } from "@/components/ThemeToaster";
 import { StorefrontThemeProvider } from "@/components/StorefrontThemeProvider";
 import { TelegramMiniAppProvider } from "@/components/TelegramMiniAppProvider";
+import { TikTokPixel } from "@/components/TikTokPixel";
 
 const inter = localFont({
   src: "./fonts/inter-latin.woff2",
@@ -99,6 +100,7 @@ export default function RootLayout({
             <ThemeToaster />
           </TelegramMiniAppProvider>
         </StorefrontThemeProvider>
+        <TikTokPixel pixelId={process.env.TIKTOK_PIXEL_ID || "DCOJKN3C77U8UQDTCOV0"} />
       </body>
     </html>
   );

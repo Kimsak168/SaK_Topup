@@ -25,6 +25,7 @@ test("ABA uses the selected key and keeps provider identity across switches", as
   env.NEXT_PUBLIC_APP_URL = "https://store.example";
   await api.generateVngZz2Qr(order);
   assert.equal(JSON.parse(requests[1].body).webhook, "https://store.example/api/webhooks/khqrpay");
+  assert.equal(JSON.parse(requests[1].body).webhook_secret, "fixture");
   assert.ok(requests[0].headers["Idempotency-Key"]);
   assert.equal(requests[0].headers["Idempotency-Key"], requests[1].headers["Idempotency-Key"]);
   await api.checkVngZz2Transaction("old123");
@@ -44,6 +45,37 @@ test("ABA uses the selected key and keeps provider identity across switches", as
   delete env.KHQRPAY_API_KEY;
   assert.equal(api.isVngZz2Configured(), false);
   await assert.rejects(api.generateVngZz2Qr(order));
+});
+
+test("signed box updates reconcile by provider ID and retry until verified", async () => {
+  const env = { KHQRPAY_WEBHOOK_SECRET: "test-only" };
+  let result = null;
+  let checks = 0;
+  const { POST } = loadTestModules({
+    "@/lib/mongodb": { connectDB: async () => {} },
+    "@/models/Order": { Order: { findOne: async () => null } },
+    "@/lib/services/paymentReconciliationService": {},
+    "@/lib/services/telegramNotificationService": {},
+    "@/lib/services/boxPaymentReconciler": { reconcileAnyBoxByRef: async ref => {
+      assert.equal(ref.transactionId, "khqrpay-847291036184");
+      checks++;
+      return result;
+    } },
+  }, { process: { env } })("src/app/api/webhooks/khqrpay/route");
+  const body = JSON.stringify({ event: "payment.update", id: 847291036184, status: "Paid" });
+  const signature = "sha256=" + createHmac("sha256", env.KHQRPAY_WEBHOOK_SECRET).update(body).digest("hex");
+  const send = (value = signature) => POST(new Request("https://store.example/api/webhooks/khqrpay", {
+    method: "POST", headers: { "x-webhook-signature": value }, body,
+  }));
+  assert.equal((await send("wrong")).status, 401);
+  assert.equal(checks, 0);
+  assert.equal((await send()).status, 503);
+  result = { isPaid: false, paymentStatus: "PENDING" };
+  assert.equal((await send()).status, 503);
+  result = { isPaid: true, paymentStatus: "PAID", orderNumber: "fixture" };
+  assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 200);
+  assert.equal(checks, 4);
 });
 
 test("KHQRPay webhooks require the configured secret and original body", () => {

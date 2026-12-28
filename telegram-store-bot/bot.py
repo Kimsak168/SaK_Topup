@@ -10,7 +10,10 @@ import os
 import re
 import threading
 import time
+from contextlib import nullcontext
 from datetime import datetime, timezone
+from decimal import ROUND_UP, Decimal
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -18,12 +21,17 @@ from urllib.parse import urlparse
 import requests
 import telebot
 from cryptography.fernet import Fernet, InvalidToken
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pymongo import ASCENDING, MongoClient, ReplaceOne
 from pymongo.errors import DuplicateKeyError
 from telebot import types
 
 
+root_environment = dotenv_values(Path(__file__).resolve().parent.parent / ".env.local")
+configured_store_token = root_environment.get("TELEGRAM_STORE_BOT_TOKEN", "")
+if configured_store_token:
+    os.environ.setdefault("TELEGRAM_STORE_BOT_TOKEN", configured_store_token)
 load_dotenv(Path(__file__).with_name(".env"), override=False)
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -40,6 +48,8 @@ def required_env(name: str) -> str:
 
 
 BOT_TOKEN = required_env("TELEGRAM_STORE_BOT_TOKEN")
+admin_bot_token = (os.getenv("TELEGRAM_BOT_TOKEN") or root_environment.get("TELEGRAM_BOT_TOKEN") or "").strip()
+CATALOGUE_ONLY = BOT_TOKEN == admin_bot_token
 ENCRYPTION_KEY = required_env("BOT_ENCRYPTION_KEY").encode("ascii")
 try:
     cipher = Fernet(ENCRYPTION_KEY)
@@ -78,8 +88,25 @@ bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML", threaded=True)
 purchase_locks: dict[tuple[int, str], threading.Lock] = {}
 purchase_locks_guard = threading.Lock()
 SHOP_BUTTON = "Shop"
+TOPUP_BUTTON = "Game Top-Up"
+TOPUP_URL = "https://www.rieltopup.store/games"
 BALANCE_BUTTON = "Supplier balance"
 HELP_BUTTON = "Help"
+PRODUCT_MARGIN = Decimal("0.30")
+PRODUCTS_PER_PAGE = 8
+PRODUCT_IMAGES = Path(__file__).resolve().parent.parent / "public" / "images"
+BRAND_IMAGES = {path.stem: path for path in (PRODUCT_IMAGES / "products" / "brands").glob("*.webp")}
+BRAND_ALIASES = {
+    "claude": "anthropic",
+    "chatgpt": "openai",
+    "codex": "openai",
+    "gemini": "googlegemini",
+    "grok": "xai",
+    "hama vpn": "hidemyass",
+    "kimi & deepseek": "kimideepseek",
+    "hotmail": "microsoftoutlook",
+    "outlook": "microsoftoutlook",
+}
 
 
 class ProviderError(Exception):
@@ -212,6 +239,31 @@ def product_image_url(product: dict[str, Any]) -> str:
     return ""
 
 
+def product_brand_image(product: dict[str, Any]) -> Path:
+    title = product_title(product).lower()
+    for name, key in BRAND_ALIASES.items():
+        if key in BRAND_IMAGES and re.search(rf"\b{name}\b", title):
+            return BRAND_IMAGES[key]
+    compact = re.sub(r"[^a-z0-9]", "", title)
+    brand = next((key for key in sorted(BRAND_IMAGES, key=len, reverse=True) if key in compact), None)
+    return BRAND_IMAGES[brand] if brand else PRODUCT_IMAGES / "riel-emblem-logo.webp"
+
+
+def telegram_photo(source: Path) -> BytesIO:
+    photo = BytesIO()
+    with Image.open(source) as artwork:
+        artwork.save(photo, format="PNG")
+    photo.seek(0)
+    photo.name = f"{source.stem}.png"
+    return photo
+
+
+def product_retail_price(product: dict[str, Any]) -> str:
+    cost = Decimal(str(product["your_price"]))
+    price = (cost / (1 - PRODUCT_MARGIN)).quantize(Decimal("0.01"), rounding=ROUND_UP)
+    return f"${price:,.2f}"
+
+
 def extract_codes(data: dict[str, Any]) -> list[str]:
     """Read delivery codes from the provider's top-level or nested order response."""
     nested = data.get("order") if isinstance(data.get("order"), dict) else {}
@@ -290,7 +342,8 @@ def is_admin(user_id: int) -> bool:
 
 def main_keyboard(user_id: int) -> types.ReplyKeyboardMarkup:
     keyboard = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    keyboard.row(types.KeyboardButton(SHOP_BUTTON), types.KeyboardButton(HELP_BUTTON))
+    keyboard.row(types.KeyboardButton(SHOP_BUTTON), types.KeyboardButton(TOPUP_BUTTON))
+    keyboard.row(types.KeyboardButton(HELP_BUTTON))
     if is_admin(user_id):
         keyboard.row(types.KeyboardButton(BALANCE_BUTTON))
     return keyboard
@@ -386,54 +439,85 @@ def show_product(chat_id: int, product_id: str, page: int = 0,
         image_override = product_image_overrides.find_one({"_id": product_id}, {"imageUrl": 1}) or {}
         image_url = product_image_url({"image_url": image_override.get("imageUrl", "")})
     image_url = image_url or product.get("image_url", "")
+    brand_image = product_brand_image(product)
     description = product_description(product, prefer_arabic)
-    if image_url and len(description) > 600:
+    if len(description) > 600:
         description = description[:597].rsplit(" ", 1)[0].rstrip() + "..."
     text = (
         f"<b>{escaped(title)}</b>{secondary_name}\n\n"
         f"{escaped(description)}\n\n"
-        f"<b>Price:</b> {format_price(product['your_price'])}\n"
+        f"<b>Price:</b> {product_retail_price(product)}\n"
         f"<b>Availability:</b> {escaped(read_stock(product))}\n"
         f"<b>Delivery:</b> {delivery}"
     )
     keyboard = types.InlineKeyboardMarkup()
-    if is_in_stock(product):
+    if is_in_stock(product) and not CATALOGUE_ONLY:
         keyboard.add(types.InlineKeyboardButton("Review order", callback_data=f"confirm:{product_id}:{page}"[:64]))
-    else:
+    elif not is_in_stock(product):
         text += "\n\n<b>Currently out of stock.</b>"
     keyboard.add(types.InlineKeyboardButton("‹ Back to products", callback_data=f"products:{page}"))
-    if image_url:
+    for source in dict.fromkeys((image_url, brand_image, PRODUCT_IMAGES / "riel-emblem-logo.webp")):
+        if not source:
+            continue
         try:
-            photo_caption = text
-            bot.send_photo(chat_id, image_url, caption=photo_caption, reply_markup=keyboard)
+            with (telegram_photo(source) if isinstance(source, Path) else nullcontext(source)) as photo:
+                bot.send_photo(chat_id, photo, caption=text, reply_markup=keyboard)
             if message_id is not None:
                 try:
                     bot.delete_message(chat_id, message_id)
                 except telebot.apihelper.ApiTelegramException:
                     log.info("Could not remove previous product message after photo update")
             return True
-        except telebot.apihelper.ApiTelegramException as exc:
-            log.info("Supplier product image could not be sent (%s); showing text details", type(exc).__name__)
+        except (OSError, telebot.apihelper.ApiTelegramException) as exc:
+            log.info("Product image could not be sent (%s)", type(exc).__name__)
     edit_or_send(chat_id, message_id, text, keyboard)
     return True
 
 
 def product_keyboard(items: list[dict[str, Any]], page: int = 0) -> types.InlineKeyboardMarkup:
     keyboard = types.InlineKeyboardMarkup(row_width=1)
-    page_size = 8
-    start = page * page_size
-    for item in items[start:start + page_size]:
+    start = page * PRODUCTS_PER_PAGE
+    for number, item in enumerate(items[start:start + PRODUCTS_PER_PAGE], start=1):
         delivery = "Manual" if item.get("is_manual") else "Instant"
-        label = f"{product_title(item)} | {delivery} | {item['your_price']}"
-        keyboard.add(types.InlineKeyboardButton(label[:64], callback_data=f"product:{item['product_id']}:{page}"[:64]))
+        suffix = f" | {delivery} | {product_retail_price(item)}"
+        prefix = f"{number}. "
+        label = prefix + product_title(item)[:64 - len(prefix) - len(suffix)] + suffix
+        keyboard.add(types.InlineKeyboardButton(label, callback_data=f"product:{item['product_id']}:{page}"[:64]))
     nav: list[types.InlineKeyboardButton] = []
     if page > 0:
         nav.append(types.InlineKeyboardButton("Previous", callback_data=f"products:{page - 1}"))
-    if start + page_size < len(items):
+    if start + PRODUCTS_PER_PAGE < len(items):
         nav.append(types.InlineKeyboardButton("Next", callback_data=f"products:{page + 1}"))
     if nav:
         keyboard.row(*nav)
     return keyboard
+
+
+def product_logo_panel(items: list[dict[str, Any]]) -> BytesIO:
+    columns, tile, gap, padding = 4, 136, 12, 14
+    rows = math.ceil(len(items) / columns)
+    panel = Image.new("RGB", (
+        columns * tile + (columns - 1) * gap + 2 * padding,
+        rows * tile + (rows - 1) * gap + 2 * padding,
+    ), "#15111e")
+    draw = ImageDraw.Draw(panel)
+    number_font = ImageFont.load_default(size=18)
+    for index, item in enumerate(items):
+        y, x = divmod(index, columns)
+        left = padding + x * (tile + gap)
+        top = padding + y * (tile + gap)
+        draw.rounded_rectangle((left, top, left + tile, top + tile), radius=17, fill="#fffaf1")
+        with Image.open(product_brand_image(item)) as logo:
+            artwork = ImageOps.contain(logo.convert("RGBA"), (92, 78), Image.Resampling.LANCZOS)
+        panel.paste(artwork, (left + (tile - artwork.width) // 2, top + 12 + (78 - artwork.height) // 2), artwork)
+        center = left + tile // 2
+        draw.ellipse((center - 15, top + 96, center + 15, top + 126), fill="#322743")
+        draw.text((center, top + 111), str(index + 1), font=number_font, fill="white", anchor="mm")
+    photo = BytesIO()
+    panel.save(photo, format="PNG")
+    photo.seek(0)
+    photo.name = "larastock-products.png"
+    return photo
 
 
 def show_products(chat_id: int, page: int = 0, message_id: int | None = None,
@@ -462,8 +546,22 @@ def show_products(chat_id: int, page: int = 0, message_id: int | None = None,
         else:
             bot.send_message(chat_id, text)
         return
-    markup = product_keyboard(items, max(page, 0))
-    text = "<b>Available products</b>\nChoose a product to see its price, stock, and delivery method."
+    page = min(max(page, 0), (len(items) - 1) // PRODUCTS_PER_PAGE)
+    markup = product_keyboard(items, page)
+    start = page * PRODUCTS_PER_PAGE
+    text = "<b>Available products</b>\nChoose a numbered product below to see its price, stock, and delivery method."
+    try:
+        with product_logo_panel(items[start:start + PRODUCTS_PER_PAGE]) as photo:
+            bot.send_photo(chat_id, photo, caption=text, reply_markup=markup)
+    except (OSError, telebot.apihelper.ApiTelegramException) as exc:
+        log.info("Could not show Telegram catalogue logos (%s)", type(exc).__name__)
+    else:
+        if message_id is not None:
+            try:
+                bot.delete_message(chat_id, message_id)
+            except telebot.apihelper.ApiTelegramException:
+                log.info("Could not remove previous Telegram catalogue message")
+        return
     if message_id and not photo_message:
         edit_or_send(chat_id, message_id, text, markup)
     elif photo_message and message_id:
@@ -474,9 +572,14 @@ def show_products(chat_id: int, page: int = 0, message_id: int | None = None,
 
 @bot.message_handler(commands=["start"])
 def start(message: types.Message) -> None:
+    welcome = (
+        "<b>Riel Topup</b>\nTap Shop for LaraStock products or Game Top-Up to recharge a game."
+        if CATALOGUE_ONLY else
+        "<b>Welcome to SakSuuu Store</b>\nBrowse products, review the price, and confirm before placing an order. Delivery codes are sent here when ready."
+    )
     bot.send_message(
         message.chat.id,
-        "<b>Welcome to SakSuuu Store</b>\nBrowse products, review the price, and confirm before placing an order. Delivery codes are sent here when ready.",
+        welcome,
         reply_markup=main_keyboard(message.from_user.id),
     )
     # Product pages link to Telegram with a URL-safe base64 product ID payload.
@@ -499,6 +602,9 @@ def start(message: types.Message) -> None:
 
 @bot.message_handler(commands=["help"])
 def help_command(message: types.Message) -> None:
+    if CATALOGUE_ONLY:
+        bot.send_message(message.chat.id, "Tap Shop to see LaraStock products or Game Top-Up to choose a game and pay on Riel Topup.", reply_markup=main_keyboard(message.from_user.id))
+        return
     bot.send_message(
         message.chat.id,
         "<b>How ordering works</b>\n1. Open Shop and choose a product.\n2. Review the price and confirm the order.\n3. Delivery codes are sent here when the supplier provides them.\n\nThis bot does not collect customer payments. Confirm an order only when you are ready to place it with the supplier.",
@@ -509,6 +615,23 @@ def help_command(message: types.Message) -> None:
 @bot.message_handler(func=lambda message: message.text == SHOP_BUTTON)
 def products_button(message: types.Message) -> None:
     show_products(message.chat.id)
+
+
+@bot.message_handler(commands=["topup"])
+@bot.message_handler(func=lambda message: message.text == TOPUP_BUTTON)
+def topup(message: types.Message) -> None:
+    keyboard = types.InlineKeyboardMarkup()
+    button = (
+        types.InlineKeyboardButton("Choose a game", web_app=types.WebAppInfo(TOPUP_URL))
+        if message.chat.type == "private" else
+        types.InlineKeyboardButton("Choose a game", url=TOPUP_URL)
+    )
+    keyboard.add(button)
+    bot.send_message(
+        message.chat.id,
+        "<b>Game Top-Up</b>\nChoose your game and package, then pay through Riel Topup.",
+        reply_markup=keyboard,
+    )
 
 
 @bot.message_handler(commands=["shop", "products", "product"])
@@ -575,6 +698,9 @@ def select_product(call: types.CallbackQuery) -> None:
 
 @bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("confirm:"))
 def confirm_purchase(call: types.CallbackQuery) -> None:
+    if CATALOGUE_ONLY:
+        bot.answer_callback_query(call.id, "This bot is set up for product browsing.", show_alert=True)
+        return
     parts = call.data.split(":", 2)
     product_id = parts[1]
     page = max(0, int(parts[2])) if len(parts) > 2 else 0
@@ -586,7 +712,7 @@ def confirm_purchase(call: types.CallbackQuery) -> None:
     text = (
         "<b>Review your order</b>\n"
         f"Product: {escaped(product_title(product))}\n"
-        f"Price: <b>{format_price(product['your_price'])}</b>\n"
+        f"Price: <b>{product_retail_price(product)}</b>\n"
         f"Delivery: {delivery}\n\n"
         "Confirm to place this order with the supplier. This bot does not collect customer payment."
     )
@@ -623,6 +749,9 @@ def notify_admins(text: str) -> None:
 
 @bot.callback_query_handler(func=lambda call: call.data and call.data.startswith("checkout:"))
 def buy_product(call: types.CallbackQuery) -> None:
+    if CATALOGUE_ONLY:
+        bot.answer_callback_query(call.id, "This bot is set up for product browsing.", show_alert=True)
+        return
     product_id = call.data.split(":", 1)[1]
     key = (call.from_user.id, product_id)
     with purchase_locks_guard:

@@ -44,18 +44,19 @@ function serviceWithRoll(roll) {
     "@/models/MlbbDrawCampaign": { MlbbDrawCampaign: {} },
     "@/models/MlbbDrawEntry": { MlbbDrawEntry: {} },
     "@/lib/services/gameService": { getNormalizedPackages: async () => [] },
-    "@/lib/suppliers/vngzz2": {},
+    "@/lib/suppliers/webbuilder": {},
   })("src/lib/services/mlbbDrawService.ts");
 }
 
-test("MLBB draw pool uses exact catalog SKUs and only MLBB artwork", () => {
+test("MLBB draw pool uses exact WebBuilder catalog SKUs and only MLBB artwork", () => {
   const service = serviceWithRoll(0);
-  assert.deepEqual(Array.from(service.MLBB_REWARD_DEFINITIONS, ({ rewardId, rewardName, productSku, productImage }) => ({ rewardId, rewardName, productSku, productImage })), [
-    { rewardId: "weekly-diamond-pass", rewardName: "Weekly Diamond Pass", productSku: "MLBB_Diamond_Pass", productImage: "/images/packages/mlbb-diamond-pass.webp" },
-    { rewardId: "55-diamonds", rewardName: "55 Diamonds", productSku: "MLBB_55", productImage: "/images/mlbb-diamond.webp" },
-    { rewardId: "343-diamonds", rewardName: "343 Diamonds", productSku: "MLBB_343", productImage: "/images/mlbb-diamond.webp" },
-    { rewardId: "2987-diamonds", rewardName: "2987 Diamonds", productSku: "MLBB_2987", productImage: "/images/mlbb-diamond.webp" },
+  assert.deepEqual(Array.from(service.MLBB_REWARD_DEFINITIONS.slice(0, 4), ({ rewardId, rewardName, productSku, productImage }) => ({ rewardId, rewardName, productSku, productImage })), [
+    { rewardId: "weekly-diamond-pass", rewardName: "Weekly Diamond Pass", productSku: "web_product_727dd4b94cf3fda38a31cc32", productImage: "/images/packages/mlbb-weekly.webp" },
+    { rewardId: "55-diamonds", rewardName: "55 Diamonds", productSku: "web_product_bdd61202860568f9c8c564bc", productImage: "/images/packages/mlbb-56.webp" },
+    { rewardId: "343-diamonds", rewardName: "343 Diamonds", productSku: "web_product_6982da5c80b0cf32fec23680", productImage: "/images/packages/mlbb-56.webp" },
+    { rewardId: "2987-diamonds", rewardName: "2987 Diamonds", productSku: "web_product_8d7ddad13e1dea68d9867fb9", productImage: "/images/packages/mlbb-56.webp" },
   ]);
+  for (const reward of service.MLBB_REWARD_DEFINITIONS) assert.ok(readFileSync("public" + reward.productImage).length > 0);
 });
 
 test("MLBB selection uses secure weighted boundaries and requires configured 100% odds", () => {
@@ -107,13 +108,13 @@ test("MLBB entry API fails closed and does not verify or deliver when campaign i
   assert.deepEqual(effects, { verified: 0, created: 0, delivered: 0, isOpen: false });
 });
 
-test("MLBB sandbox delivery forwards the selected SKU, verified account, and zone with stable idempotency", async () => {
+test("MLBB sandbox delivery forwards the selected WebBuilder SKU, verified account, and zone with stable idempotency", async () => {
   const sandbox = {
     calls: [],
     entry: {
       _id: "0123456789abcdef01234567",
       deliveryStatus: "selected",
-      productSku: "MLBB_55",
+      productSku: "web_product_bdd61202860568f9c8c564bc",
       userId: "12345678",
       zoneId: "1234",
       providerReference: "MLBBDRAW-SANDBOX-1",
@@ -121,13 +122,12 @@ test("MLBB sandbox delivery forwards the selected SKU, verified account, and zon
     },
   };
   const provider = {
-    createVngzzOrder: async (input) => {
+    createWebBuilderOrder: async (input) => {
       sandbox.calls.push(input);
-      return { id: "sandbox-provider-order-1", status: "processing", supplierStatus: "processing", message: "sandbox pending" };
+      return { id: "sandbox-provider-order-1", status: "pending", product_id: input.productId, player_id: input.playerId, zone_id: input.zoneId, reference: input.reference };
     },
-    checkVngzzOrder: async () => ({ id: "sandbox-provider-order-1", status: "processing", supplierStatus: "processing", message: "sandbox pending" }),
-    checkVngzzPlayer: async () => ({ valid: true, username: "Sandbox Player" }),
-    isVngzzGameConfigured: () => true,
+    getWebBuilderOrder: async (orderId) => ({ id: orderId, status: "pending", product_id: sandbox.entry.productSku, player_id: "12345678", zone_id: "1234" }),
+    checkWebBuilderPlayer: async () => ({ success: true, username: "Sandbox Player" }),
   };
   const model = {
     findById: async () => sandbox.entry,
@@ -146,20 +146,20 @@ test("MLBB sandbox delivery forwards the selected SKU, verified account, and zon
     "@/models/MlbbDrawCampaign": { MlbbDrawCampaign: {} },
     "@/models/MlbbDrawEntry": { MlbbDrawEntry: model },
     "@/lib/services/gameService": { getNormalizedPackages: async () => [] },
-    "@/lib/suppliers/vngzz2": provider,
+    "@/lib/suppliers/webbuilder": provider,
   })("src/lib/services/mlbbDrawService.ts");
 
-  process.env.VNGZZ2_GAME_API_KEY = "sandbox-only-test-key";
+  process.env.WEBBUILDER_API_KEY = "sandbox-only-test-key";
   try {
     const result = await service.submitMlbbDrawDelivery(sandbox.entry._id);
     assert.equal(result.entry.deliveryStatus, "processing");
     assert.equal(result.entry.providerOrderId, "sandbox-provider-order-1");
     assert.equal(sandbox.calls.length, 1);
     assert.deepEqual(
-      { productCode: sandbox.calls[0].productCode, playerId: sandbox.calls[0].playerId, serverId: sandbox.calls[0].serverId, reference: sandbox.calls[0].reference },
-      { productCode: "MLBB_55", playerId: "12345678", serverId: "1234", reference: "MLBBDRAW-SANDBOX-1" },
+      { productId: sandbox.calls[0].productId, playerId: sandbox.calls[0].playerId, zoneId: sandbox.calls[0].zoneId, reference: sandbox.calls[0].reference },
+      { productId: "web_product_bdd61202860568f9c8c564bc", playerId: "12345678", zoneId: "1234", reference: "MLBBDRAW-SANDBOX-1" },
     );
   } finally {
-    delete process.env.VNGZZ2_GAME_API_KEY;
+    delete process.env.WEBBUILDER_API_KEY;
   }
 });

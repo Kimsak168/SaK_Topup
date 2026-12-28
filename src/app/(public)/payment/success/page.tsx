@@ -15,12 +15,15 @@ import {
   Check,
 } from "lucide-react";
 import { toast } from "sonner";
+import { trackTikTokEvent } from "@/lib/tiktokPixel";
 
 interface OrderData {
   orderNumber: string;
   transactionId?: string;
   gameName: string;
   packageName: string;
+  packageId?: string;
+  supplierProductCode?: string;
   playerId: string;
   serverId?: string | null;
   playerName?: string | null;
@@ -75,6 +78,30 @@ function SuccessContent() {
     setPollCount(0);
     fetchStatus();
   }, [fetchStatus]);
+
+  useEffect(() => {
+    if (order?.paymentStatus !== "PAID" || !order.orderNumber) return;
+    const storageKey = `tiktok-purchase-${order.orderNumber}`;
+    try {
+      if (sessionStorage.getItem(storageKey)) return;
+      sessionStorage.setItem(storageKey, "1");
+    } catch {
+      // The stable order number remains the deduplication key in TikTok.
+    }
+    trackTikTokEvent("Purchase", {
+      content_type: "product",
+      currency: String(order.currency || "USD").toUpperCase(),
+      value: order.amount,
+      order_id: order.orderNumber,
+      num_items: 1,
+      contents: [{
+        content_id: order.packageId || order.supplierProductCode || order.orderNumber,
+        content_name: order.packageName,
+        price: order.amount,
+        quantity: 1,
+      }],
+    }, order.orderNumber);
+  }, [order?.paymentStatus, order?.orderNumber, order?.currency, order?.amount, order?.packageName, order?.packageId, order?.supplierProductCode]);
 
   // Auto-polling when payment is still pending verification
   // Recommended documentation standard: Poll every ~3 seconds for up to 3 minutes (60 iterations)

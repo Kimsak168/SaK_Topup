@@ -1,23 +1,34 @@
 "use client";
 
+import { FREE_FIRE_BOX_CONFIG } from "@/lib/freeFireBoxConfig";
 import Link from "next/link";
 import { useState } from "react";
-import { Check, ChevronDown, Copy, Gift, Headphones, ShieldCheck, Trophy } from "lucide-react";
+import { Copy, Check, ChevronDown, Gift, Headphones, ShieldCheck, Trophy } from "lucide-react";
 import type { LuckyDrawCategory } from "./LuckyDrawPoster";
+import { useStorefrontLocale } from "./StorefrontLocale";
 import styles from "./LuckyDrawGuide.module.css";
 
 const categories = [
   { id: "free-fire", label: "Free Fire" },
-  { id: "mobile-legends", label: "Mobile Legends" },
   { id: "vip", label: "VIP", note: "$1.99" },
+  { id: "mobile-legends", label: "Mobile Legends" },
+  { id: "magic-chess", label: "Magic Chess" },
 ] as const;
 
 export function LuckyDrawIntro({ category }: { category: LuckyDrawCategory }) {
+  const { locale } = useStorefrontLocale();
+  const headline = category === "mobile-legends"
+    ? <>ប្រអប់សំណាង<br /><span>Mobile Legends</span></>
+    : category === "magic-chess"
+      ? <>ប្រអប់សំណាង<br /><span>Magic Chess</span></>
+      : category === "vip"
+        ? <>ប្រអប់សំណាង<br /><span>VIP</span></>
+        : <>ប្រអប់សំណាង<br /><span>Free Fire</span></>;
   return (
     <header className={styles.intro}>
       <div className={styles.introCopy}>
         <span className={styles.eyebrow}><Gift size={16} aria-hidden="true" /> RIEL TOPUP REWARDS</span>
-        <p className={styles.headline}>A little luck.<br /><span>A new reward.</span></p>
+        <p className={styles.headline} lang={locale}>{headline}</p>
         <p>Choose your game, check the rewards, and verify your account before entering.</p>
       </div>
       <nav className={styles.categories} aria-label="Lucky draw categories">
@@ -54,14 +65,18 @@ export function LuckyDrawProgress({ verified, completed, paidCheckout = false, i
   );
 }
 
-export function LuckyDrawHelp({ game, paidCheckout = false, price = 0.68 }: { game: "free-fire" | "mobile-legends" | "robux"; paidCheckout?: boolean; price?: number }) {
-  const account = game === "robux" ? "Roblox Username" : game === "free-fire" ? "Player ID" : "User ID and Zone ID";
+export function LuckyDrawHelp({ game, paidCheckout = false, price = FREE_FIRE_BOX_CONFIG.standard.price }: { game: "free-fire" | "mobile-legends" | "magic-chess"; paidCheckout?: boolean; price?: number }) {
+  const account = game === "free-fire" ? "Player ID" : "User ID and Zone ID";
+  const accountAnswer = game === "free-fire"
+    ? "Open Free Fire and tap your profile in the top left. Copy the numeric Player ID below your nickname. Verify that the returned player name is yours before continuing."
+    : game === "magic-chess"
+      ? "Open Magic Chess: Go Go and tap your profile. Your User ID appears beneath your name; the number in parentheses is your Zone ID. Enter both and check the verified nickname."
+      : "Open Mobile Legends and tap your profile. Your User ID appears beneath your name; the number in parentheses is your Zone ID. Enter both and check the verified nickname.";
   const questions = [
-    { question: `Where do I find my ${account}?`, answer: game === "robux" ? "Open Roblox and view your profile. Enter your exact Roblox Username (3–20 letters, numbers, or underscores) and check the verified display name before paying." : game === "free-fire" ? "Open Free Fire and tap your profile in the top left. Copy the numeric Player ID below your nickname. Verify that the returned player name is yours before continuing." : "Open Mobile Legends and tap your profile. Your User ID appears beneath your name; the number in parentheses is your Zone ID. Enter both and check the verified nickname." },
+    { question: `Where do I find my ${account}?`, answer: accountAnswer },
     { question: "Does it cost anything to enter?", answer: paidCheckout ? `Each box costs $${price.toFixed(2)}. Verify your account, complete ABA KHQR payment, then open your box. If confirmation is delayed, resume the same payment before starting another box.` : "This promotional draw is free. No purchase or payment is required. Paid Lucky Boxes are available separately on the homepage and Lucky Draw page." },
-    { question: "How is my reward chosen?", answer: "For live draws, the server selects your reward using the configured winning chances shown on the reward cards. The reveal animation displays that saved result. Unavailable rewards cannot be entered in a live draw." },
-    { question: "What if my reward is still processing?", answer: "Your result stays recorded while delivery is processing. Keep your full entry reference and use Check delivery in your result receipt. If delivery fails or needs review, contact support with your account ID and entry reference." },
-    { question: "Can I enter again?", answer: paidCheckout ? "Each paid box unlocks one reward. You can buy again after revealing your rewards. Check a pending payment before creating a new purchase." : "Entry limits and reward availability depend on the active campaign. Refreshing the page does not create another entry or change a saved reward." },
+    { question: "What if my reward is still processing?", answer: "Your result stays recorded while delivery is processing. Delivery status updates automatically while the receipt is open. Keep your entry reference. If delivery fails or needs review, contact support with your account ID and entry reference." },
+    { question: "Can I enter again?", answer: paidCheckout ? "You can buy up to 10 boxes at once. Each box gives one reward. Resume an unfinished purchase in the same browser. Check a pending payment before creating a new purchase." : "Entry limits and reward availability depend on the active campaign. Refreshing the page does not create another entry or change a saved reward." },
   ];
   return (
     <section className={styles.help} aria-label="Lucky draw help">

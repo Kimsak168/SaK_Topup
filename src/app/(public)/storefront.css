@@ -3,8 +3,7 @@
   --storefront-surface: var(--card);
   --storefront-soft: var(--secondary);
   --storefront-line: var(--border-soft, #F6DDE9);
-  background-color: var(--storefront-page, #2D0D21);
-  background-image: none;
+  background: var(--background, #130D20);
 }
 
 .public-theme .public-ambient {
@@ -868,44 +867,6 @@
   transform: scale(.985);
 }
 
-.public-theme .ticker-wrapper {
-  border: 1px solid var(--storefront-border);
-  background: var(--storefront-card);
-}
-
-.public-theme .ticker-wrapper:focus-within .ticker-track {
-  animation-play-state: paused;
-}
-
-.public-theme .ticker-wrapper a {
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  background-image: linear-gradient(90deg, #B54779 0%, #8C72A5 55%, #D98EB3 100%);
-  animation: none;
-  background-size: 250% 100%;
-  background-position: 0% 50%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  animation: ticker-color-cycle 4s linear infinite alternate;
-}
-
-@keyframes ticker-color-cycle {
-  from {
-    background-position: 0% 50%;
-  }
-
-  to {
-    background-position: 100% 50%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .public-theme .ticker-wrapper a {
-    animation: none;
-    background-position: 50% 50%;
-  }
-}
-
 .topup-game-header {
   display: flex;
   align-items: center;
@@ -1255,8 +1216,8 @@
 }
 
 .storefront-footer {
-  border-top: 1px solid var(--storefront-line);
-  background: var(--storefront-card);
+  border-top: 1px solid rgba(228, 202, 64, 0.2);
+  background: var(--background, #130D20);
 }
 
 .storefront-footer-grid {
@@ -1534,20 +1495,20 @@
   }
 }
 
-/* Obsidian Dark storefront palette: sleek black surfaces with luminous pink-violet accents. */
+/* Midnight purple storefront with pink accents. */
 .public-theme {
-  --storefront-page: #07090F;
-  --storefront-card: #12151E;
-  --storefront-soft: #181C26;
-  --storefront-raised: #202532;
-  --storefront-foreground: #F8FAFC;
-  --storefront-muted: #94A3B8;
-  --storefront-primary: #EC4899;
-  --storefront-primary-hover: #FF6EC4;
+  --storefront-page: #130D20;
+  --storefront-card: #21182F;
+  --storefront-soft: #281D37;
+  --storefront-raised: #30213F;
+  --storefront-foreground: #F8F5FF;
+  --storefront-muted: #B9ABC9;
+  --storefront-primary: #E9439C;
+  --storefront-primary-hover: #CE2F7F;
   --storefront-accent: #C084FC;
-  --storefront-border: #282E3D;
-  --storefront-border-soft: #1F2430;
-  --storefront-nav-background: rgba(12, 14, 20, 0.88);
+  --storefront-border: #39294A;
+  --storefront-border-soft: #30213F;
+  --storefront-nav-background: rgba(19, 13, 32, 0.88);
   --storefront-nav-foreground: #F1F5F9;
   --storefront-nav-active: #FF6EC4;
   --storefront-surface: var(--storefront-card);
@@ -1570,7 +1531,7 @@
   --accent-foreground: var(--storefront-primary-hover);
   --border: var(--storefront-border);
   --border-soft: var(--storefront-border-soft);
-  --input: #2E3648;
+  --input: #513C65;
   --ring: var(--storefront-primary);
   color: var(--storefront-foreground);
   background-color: var(--storefront-page);
@@ -1578,18 +1539,18 @@
 }
 
 :root[data-storefront-theme="dark"] .public-theme {
-  --storefront-page: #07090F;
-  --storefront-card: #12151E;
-  --storefront-soft: #181C26;
-  --storefront-raised: #202532;
-  --storefront-foreground: #F8FAFC;
-  --storefront-muted: #94A3B8;
-  --storefront-primary: #EC4899;
-  --storefront-primary-hover: #FF6EC4;
+  --storefront-page: #130D20;
+  --storefront-card: #21182F;
+  --storefront-soft: #281D37;
+  --storefront-raised: #30213F;
+  --storefront-foreground: #F8F5FF;
+  --storefront-muted: #B9ABC9;
+  --storefront-primary: #E9439C;
+  --storefront-primary-hover: #CE2F7F;
   --storefront-accent: #C084FC;
-  --storefront-border: #282E3D;
-  --storefront-border-soft: #1F2430;
-  --storefront-nav-background: rgba(12, 14, 20, 0.88);
+  --storefront-border: #39294A;
+  --storefront-border-soft: #30213F;
+  --storefront-nav-background: rgba(19, 13, 32, 0.88);
   --storefront-nav-foreground: #F1F5F9;
   --storefront-nav-active: #FF6EC4;
   --accent: var(--storefront-raised);
@@ -1623,7 +1584,7 @@
 }
 
 .public-theme main [class*="from-[#140D26]"] {
-  background-image: linear-gradient(135deg, #141824 0%, #1A1E2E 52%, #12151E 100%);
+  background-image: linear-gradient(135deg, #241A33 0%, #30213F 52%, #21182F 100%);
 }
 
 .public-theme main [class~="bg-[#180E2B]"] {
@@ -1795,20 +1756,62 @@ body:has(.public-theme) {
 }
 
 .public-theme .game-card-title:not(.game-card-overlay-title) h3 {
-  color: #F8FAFC !important;
+  color: #e4ca40 !important;
 }
 
 .public-theme .ticker-wrapper {
-  border-color: rgba(251, 191, 36, 0.22);
-  background: rgba(15, 18, 28, 0.78);
-  backdrop-filter: blur(10px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  display: flex;
+  align-items: center;
+  padding-inline: clamp(14px, 2vw, 26px);
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(105deg, #382052, #271a42 60%, #39204a);
+  box-shadow: none;
 }
 
-.public-theme .ticker-wrapper a {
-  background-image: linear-gradient(90deg, #fde047 0%, #fbbf24 55%, #fef08a 100%);
-  background-size: 100% 100%;
-  animation: none;
+.ticker-window {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-block: 9px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
+}
+
+.ticker-window::-webkit-scrollbar { display: none; }
+
+.ticker-list {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: min(100vw, 1280px);
+  justify-content: space-around;
+  padding-left: 14px;
+  font: 800 clamp(14px, 1.35vw, 18px)/1.7 var(--font-inter), var(--font-khmer), sans-serif;
+  text-transform: uppercase;
+}
+
+.ticker-list > * { --ink: #ffe29a; }
+.ticker-list > :nth-child(4n+2) { --ink: #ffafd7; }
+.ticker-list > :nth-child(4n+3) { --ink: #9cdeff; }
+.ticker-list > :nth-child(4n) { --ink: #a0f3da; }
+
+:root .public-theme .ticker-list > :is(a, strong) {
+  color: var(--ink);
+  font-weight: 800;
+  text-shadow: none;
+}
+
+.ticker-list > *::after {
+  content: "\2605" / "";
+  margin-inline: clamp(22px, 3vw, 52px);
+  color: #ffcb60;
+  font-size: .8em;
+  text-shadow: none;
+}
+
+.public-theme .ticker-window:has(a:focus-visible) .ticker-track {
+  animation-play-state: paused;
 }
 
 .public-theme .storefront-game-count {
@@ -1982,8 +1985,8 @@ body:has(.public-theme) {
 }
 
 .public-theme .storefront-footer {
-  border-color: var(--storefront-border);
-  background: color-mix(in srgb, var(--storefront-card) 86%, var(--storefront-page));
+  border-color: rgba(228, 202, 64, 0.2);
+  background: var(--background, #130D20);
 }
 
 .public-theme .storefront-footer-brand :is([class~="text-[#172033]"]) {

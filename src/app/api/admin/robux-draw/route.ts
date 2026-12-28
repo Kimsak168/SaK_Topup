@@ -139,7 +139,7 @@ export async function PATCH(req: NextRequest) {
       const image = typeof input.image === "string" ? input.image.trim() : "";
       const imageIsSafe =
         !image ||
-        (image.startsWith("/images/") && !image.includes("..")) ||
+        ((image.startsWith("/images/") || image.startsWith("/api/packages/")) && !image.includes("..")) ||
         (() => {
           try {
             return new URL(image).protocol === "https:";

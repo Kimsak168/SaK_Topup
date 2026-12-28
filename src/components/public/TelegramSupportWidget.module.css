@@ -29,7 +29,7 @@
   border-radius: 999px;
   background: #e53946;
   box-shadow: 0 3px 10px rgb(15 23 42 / 22%);
-  color: #fff;
+  color: #fff !important;
   font-size: 12px;
   font-weight: 750;
   line-height: 1.2;
@@ -105,29 +105,29 @@
   height: 100%;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgb(34 158 217 / 17%);
+  border: 2px solid rgb(255 255 255 / 22%);
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 5px 18px rgb(15 23 42 / 20%);
-  color: #229ed9;
+  background: linear-gradient(135deg, #29b6f6 0%, #229ed9 100%);
+  box-shadow: 0 6px 20px rgb(34 158 217 / 42%);
+  color: #ffffff !important;
   text-decoration: none;
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 
 .telegramButton:focus-visible {
-  outline: 3px solid #229ed9;
+  outline: 3px solid #29b6f6;
   outline-offset: 4px;
 }
 
 .telegramButton:hover {
-  box-shadow: 0 8px 22px rgb(15 23 42 / 25%);
+  box-shadow: 0 8px 26px rgb(34 158 217 / 58%);
   transform: scale(1.05);
 }
 
 .telegramIcon {
-  width: 31px;
-  height: 31px;
-  fill: currentColor;
+  width: 30px;
+  height: 30px;
+  fill: #ffffff !important;
 }
 
 /* Lucky Draw Button */

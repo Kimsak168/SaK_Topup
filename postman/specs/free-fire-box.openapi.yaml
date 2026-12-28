@@ -9,6 +9,7 @@ paths:
   /api/free-fire-draw/checkout:
     get:
       operationId: getFreeFireBoxAvailability
+      x-implementation-notes: Package lookup can overlap reservation cleanup. Campaign inventory is read after cleanup and rechecked inside the purchase transaction.
       parameters:
         - in: query
           name: boxType

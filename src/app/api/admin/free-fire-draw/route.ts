@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import { requireAdminAuth } from "@/lib/auth";
 import { FreeFireDrawCampaign } from "@/models/FreeFireDrawCampaign";
 import { FreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
+import { FreeFireBoxCheckout } from "@/models/FreeFireBoxCheckout";
 import { GamePackage } from "@/models/GamePackage";
 import { ensureFreeFireDrawCampaign, rewardKeyForName, submitFreeFireDrawDelivery } from "@/lib/services/freeFireDrawService";
 import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, isFreeFireBoxType, type FreeFireBoxType } from "@/lib/freeFireBoxConfig";
@@ -35,10 +36,14 @@ export async function GET(req: NextRequest) {
   try {
     await connectDB();
     const campaign = await ensureFreeFireDrawCampaign(boxType);
-    const [products, entries] = await Promise.all([
+    const [products, entries, boxOrders] = await Promise.all([
       getCatalogProducts(boxType),
       FreeFireDrawEntry.find({}).sort({ createdAt: -1 }).limit(100).lean(),
+      FreeFireBoxCheckout.find({ boxType }).sort({ createdAt: -1 }).limit(200).select("orderNumber playerId playerName amount currency paymentStatus totalBoxes openedBoxes remainingBoxes accountId boxRewards reward entryId transactionId createdAt paidAt").lean(),
     ]);
+    const openingRefs = boxOrders.flatMap((order) => [order.orderNumber, ...(order.boxRewards || []).map((box) => `${order.orderNumber}-${box.boxId}`)]);
+    const openingEntries = openingRefs.length ? await FreeFireDrawEntry.find({ providerReference: { $in: openingRefs } }).select("providerReference _id createdAt deliveryStatus").lean() : [];
+    const openingByReference = new Map(openingEntries.map((entry) => [entry.providerReference, entry]));
     return NextResponse.json({
       success: true,
       campaign: {
@@ -73,6 +78,13 @@ export async function GET(req: NextRequest) {
         deliveryError: entry.deliveryError || null,
         createdAt: entry.createdAt,
       })),
+      boxOrders: boxOrders.map((order) => {
+        const reservations = order.boxRewards?.length ? order.boxRewards : [{ boxId: `legacy-${order.orderNumber}`, ...(order.reward || {}), entryId: order.entryId }];
+        return { orderNumber: order.orderNumber, playerId: order.playerId, playerName: order.playerName, amount: order.amount, currency: order.currency, paymentProvider: "aba_payway_v2", transactionId: order.transactionId || null, paymentStatus: order.paymentStatus, totalBoxes: order.totalBoxes || 1, openedBoxes: order.openedBoxes || (order.entryId ? 1 : 0), remainingBoxes: order.remainingBoxes ?? ((order.totalBoxes || 1) - (order.openedBoxes || (order.entryId ? 1 : 0))), customerType: order.accountId ? "account" : "guest", accountId: order.accountId || null, boxes: reservations.map((box) => {
+          const opening = openingByReference.get(`${order.orderNumber}-${box.boxId}`) || openingByReference.get(order.orderNumber);
+          return { ...box, entryId: box.entryId || (opening ? String(opening._id) : undefined), openedAt: opening?.createdAt || null, openingStatus: opening?.deliveryStatus || null };
+        }), createdAt: order.createdAt, paidAt: order.paidAt || null };
+      }),
     });
   } catch {
     return NextResponse.json({ success: false, error: "Unable to load Free Fire Draw administration." }, { status: 503 });
@@ -87,8 +99,8 @@ export async function PATCH(req: NextRequest) {
   if (!isFreeFireBoxType(boxType)) return NextResponse.json({ success: false, error: "Invalid box type." }, { status: 400 });
   const config = FREE_FIRE_BOX_CONFIG[boxType];
   const rewardKeys: readonly string[] = config.rewardKeys;
-  if (!body || typeof body !== "object" || typeof body.isEnabled !== "boolean" || (body.paidBoxEnabled !== undefined && typeof body.paidBoxEnabled !== "boolean") || !Array.isArray(body.rewards) || body.rewards.length !== 4) {
-    return NextResponse.json({ success: false, error: "Provide all four rewards and a campaign status." }, { status: 400 });
+  if (!body || typeof body !== "object" || typeof body.isEnabled !== "boolean" || (body.paidBoxEnabled !== undefined && typeof body.paidBoxEnabled !== "boolean") || !Array.isArray(body.rewards) || body.rewards.length < 2 || body.rewards.length > rewardKeys.length) {
+    return NextResponse.json({ success: false, error: "Provide valid rewards and a campaign status." }, { status: 400 });
   }
 
   const campaignId = typeof body.campaignId === "string" ? body.campaignId.trim().toLowerCase() : "";
@@ -109,38 +121,42 @@ export async function PATCH(req: NextRequest) {
       if (rewardByKey.has(reward.key)) return NextResponse.json({ success: false, error: "Reward categories must be unique." }, { status: 400 });
       rewardByKey.set(reward.key, reward);
     }
-    if (rewardKeys.some((key) => !rewardByKey.has(key))) {
-      return NextResponse.json({ success: false, error: "All four reward categories are required." }, { status: 400 });
+    const coreVipKeys = ["weekly", "diamonds-11500", "monthly", "3-in-1"] as const;
+    if (boxType === "vip" && coreVipKeys.some((key) => !rewardByKey.has(key))) {
+      return NextResponse.json({ success: false, error: "All four core VIP reward categories are required." }, { status: 400 });
     }
 
-    const mappedRewards = config.rewardKeys.map((key) => {
-      const input = rewardByKey.get(key)!;
+    const mappedRewards = config.rewardKeys.flatMap((key) => {
+      const input = rewardByKey.get(key);
+      if (!input) return [];
       const product = products.find((candidate) => candidate.key === key && candidate.productCode === input.productCode);
       const probability = Number(input.probability);
       const inventoryLimit = Number(input.inventoryLimit);
       const image = typeof input.image === "string" ? input.image.trim() : "";
-      const imageIsSafe = !image || (image.startsWith("/images/") && !image.includes("..")) || (() => {
+      const imageIsSafe = !image || ((image.startsWith("/images/") || image.startsWith("/api/packages/")) && !image.includes("..")) || (() => {
         try { return new URL(image).protocol === "https:"; } catch { return false; }
       })();
-      if (!product || !Number.isFinite(probability) || probability < 0 || probability > 100 || !Number.isInteger(inventoryLimit) || inventoryLimit < 0 || inventoryLimit > 1000000 || typeof input.isEnabled !== "boolean" || !imageIsSafe || image.length > 500) {
-        return null;
+      if (input.isEnabled && !product) return [null];
+      if (!Number.isFinite(probability) || probability < 0 || probability > 100 || !Number.isInteger(inventoryLimit) || inventoryLimit < 0 || inventoryLimit > 1000000 || typeof input.isEnabled !== "boolean" || !imageIsSafe || image.length > 500) {
+        return [null];
       }
-      return {
+      if (!input.isEnabled) return [];
+      return [{
         key,
         label: FREE_FIRE_BOX_REWARD_LABELS[key],
-        supplierProductCode: product.productCode,
-        image: image || product.image || undefined,
+        supplierProductCode: product!.productCode,
+        image: image || product!.image || undefined,
         probability,
         inventoryLimit,
         awardedCount: campaignId === current.campaignId ? current.rewards.find((item) => item.key === key)?.awardedCount || 0 : 0,
         isEnabled: input.isEnabled,
-      };
+      }];
     });
     if (mappedRewards.some((reward) => !reward)) return NextResponse.json({ success: false, error: "Select a configured Free Fire product for each reward." }, { status: 400 });
     const enabledRewards = mappedRewards.filter((reward) => reward!.isEnabled);
     const probabilityTotal = enabledRewards.reduce((sum, reward) => sum + (reward?.probability || 0), 0);
-    if (enabledRewards.length < 2 || Math.abs(probabilityTotal - 100) > 0.001 || enabledRewards.some((reward) => (reward?.probability || 0) <= 0)) {
-      return NextResponse.json({ success: false, error: "Enabled reward probabilities must be greater than zero and total exactly 100%." }, { status: 400 });
+    if (enabledRewards.length < 2 || Math.abs(probabilityTotal - 100) > 0.001 || !enabledRewards.some((reward) => (reward?.probability || 0) > 0) || enabledRewards.some((reward) => (reward?.probability || 0) < 0)) {
+      return NextResponse.json({ success: false, error: "Enabled reward probabilities must be non-negative, include at least one positive reward, and total exactly 100%." }, { status: 400 });
     }
     if (body.isEnabled && (!process.env.WEBBUILDER_API_KEY?.trim() || enabledRewards.some((reward) => !products.find((product) => product.productCode === reward?.supplierProductCode)?.isActive))) {
       return NextResponse.json({ success: false, error: "The draw cannot be enabled until the provider is configured and each enabled reward is available." }, { status: 409 });
@@ -161,7 +177,7 @@ export async function PATCH(req: NextRequest) {
         rewards: mappedRewards,
         updatedAt: new Date(),
       } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     return NextResponse.json({ success: true, campaign: { campaignId: campaign?.campaignId, isEnabled: campaign?.isEnabled, paidBoxEnabled: campaign?.paidBoxEnabled !== false, maxEntries: campaign?.maxEntries, entriesIssued: campaign?.entriesIssued } });
   } catch {

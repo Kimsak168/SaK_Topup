@@ -1,0 +1,613 @@
+.wrapper[data-playback] { display: contents; }
+.wrapper {
+  width: 100%;
+  min-width: 0;
+  min-height: 240px;
+  display: grid;
+  gap: 6px;
+}
+
+/* ====================================================== */
+/* CLEAN TRANSPARENT STAGE — ZERO BLACK BOX IN IDLE       */
+/* ====================================================== */
+.stage {
+  --tile: 140px;
+  --pitch-gap: 8px;
+  position: relative;
+  width: 100%;
+  height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transition: background 240ms ease;
+}
+
+/* During Step 5 (Spinning) & Reveal: sleek dark spotlight-lens backdrop only for the roulette */
+.stage[data-phase="spinning"],
+.stage[data-phase="landed"],
+.stage[data-phase="revealed"] {
+  background: radial-gradient(circle at 50% 50%, #242936 0%, #10131b 66%, #080a0f 100%);
+  box-shadow: inset 0 0 42px rgba(0, 0, 0, 0.72);
+}
+
+.soundFloatingBtn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(15, 20, 32, 0.72);
+  color: #f8fafc;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.soundFloatingBtn:hover {
+  border-color: #fde047;
+  color: #fde047;
+}
+
+/* Floating transparent Lucky Box cutout (no black box behind it!) */
+.crateBackdrop {
+  position: relative;
+  width: 232px;
+  height: 232px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  transition: transform 280ms ease, opacity 240ms ease;
+}
+
+.crateImg {
+  object-fit: contain;
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.28));
+}
+
+.stage[data-phase="idle"] .crateBackdrop {
+  animation: crateFloat 3s ease-in-out infinite;
+}
+
+.stage[data-phase="unlocking"] .crateBackdrop {
+  animation: crateShake 0.8s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+}
+
+.stage[data-phase="spinning"] .crateBackdrop,
+.stage[data-phase="landed"] .crateBackdrop,
+.stage[data-phase="revealed"] .crateBackdrop {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.8);
+}
+
+.unlockFlash {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 244, 196, 0.9), rgba(245, 180, 40, 0.28) 48%, transparent 72%);
+}
+
+.stage[data-phase="unlocking"] .unlockFlash {
+  animation: flashBurst 0.8s ease forwards;
+}
+
+/* ====================================================== */
+/* STEP 5: SPOTLIGHT-LENS ROULETTE ONLY (NO BG CRATE!)    */
+/* ====================================================== */
+.rouletteLayer {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 152px;
+  z-index: 10;
+  overflow: hidden;
+  animation: reelFadeIn 220ms ease both;
+}
+
+/* Curved circular spotlight lens mask — center 2.5 tiles bright, left & right dim smoothly */
+.spotlightMask {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 38% 145% at 50% 50%,
+    transparent 60%,
+    rgba(10, 12, 18, 0.62) 78%,
+    rgba(8, 10, 15, 0.94) 98%
+  );
+}
+
+/* Razor-sharp thin yellow vertical center line */
+.centerLine {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  z-index: 18;
+  pointer-events: none;
+  background: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.9);
+}
+
+.track {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: calc(50% - var(--tile) / 2);
+  width: calc(var(--tile) + var(--pitch-gap));
+  transform: translate3d(-400%, 0, 0);
+  display: flex;
+  align-items: stretch;
+  gap: var(--pitch-gap);
+  will-change: transform;
+}
+
+/* Clean CS:GO slate tiles + 6px glowing bottom rarity bar */
+.card {
+  position: relative;
+  flex: 0 0 var(--tile);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 12px;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, #4b5262 0%, #2f3543 68%, #202530 100%);
+  user-select: none;
+}
+
+.card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: #4b69ff;
+}
+
+.card[data-rarity="blue"]::after { background: #4b69ff; box-shadow: 0 -4px 14px rgba(75, 105, 255, 0.65); }
+.card[data-rarity="purple"]::after { background: #8847ff; box-shadow: 0 -4px 14px rgba(136, 71, 255, 0.65); }
+.card[data-rarity="pink"]::after { background: #d32ce6; box-shadow: 0 -4px 14px rgba(211, 44, 230, 0.65); }
+.card[data-rarity="red"]::after { background: #f43f5e; box-shadow: 0 -4px 14px rgba(244, 63, 94, 0.72); }
+
+.card[data-rarity="gold"] {
+  background: radial-gradient(circle at 50% 44%, #facc15 0%, #b45309 52%, #3a2306 100%);
+  border-color: rgba(254, 240, 138, 0.72);
+}
+.card[data-rarity="gold"]::after {
+  background: #ffd700;
+  box-shadow: 0 -6px 18px rgba(255, 215, 0, 0.9);
+}
+
+.card[data-winner="true"] {
+  border-color: rgba(254, 240, 138, 0.9);
+  box-shadow: inset 0 0 22px rgba(254, 240, 138, 0.32);
+}
+
+.cardArt {
+  position: relative;
+  width: 84px;
+  height: 82px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+}
+
+.cardArt :global(div) {
+  padding-bottom: 0 !important;
+  bottom: 0 !important;
+}
+
+.cardArt img {
+  padding: 2px !important;
+  object-fit: contain !important;
+}
+
+.cardArt strong { display: none; }
+
+.cardLabel {
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.card[data-rarity="gold"] .cardLabel {
+  color: #fef08a;
+}
+
+/* ====================================================== */
+/* FULL-STAGE PRIZE REVEAL                                */
+/* ====================================================== */
+.revealStage {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  animation: revealPop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.revealStage[data-rarity="blue"] { background: radial-gradient(circle at 50% 48%, rgba(75, 105, 255, 0.38), rgba(12, 15, 22, 0.97) 72%); }
+.revealStage[data-rarity="purple"] { background: radial-gradient(circle at 50% 48%, rgba(136, 71, 255, 0.42), rgba(14, 12, 24, 0.97) 72%); }
+.revealStage[data-rarity="pink"] { background: radial-gradient(circle at 50% 48%, rgba(211, 44, 230, 0.42), rgba(20, 10, 22, 0.97) 72%); }
+.revealStage[data-rarity="gold"] { background: radial-gradient(circle at 50% 48%, rgba(255, 215, 0, 0.45), rgba(24, 18, 6, 0.97) 72%); }
+
+.revealHeader {
+  padding: 5px 18px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffffff;
+  border-bottom: 3px solid #4b69ff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 4px;
+}
+
+.revealStage[data-rarity="blue"] .revealHeader { border-bottom-color: #4b69ff; }
+.revealStage[data-rarity="purple"] .revealHeader { border-bottom-color: #8847ff; }
+.revealStage[data-rarity="pink"] .revealHeader { border-bottom-color: #d32ce6; }
+.revealStage[data-rarity="gold"] .revealHeader { border-bottom-color: #ffd700; color: #fef08a; }
+
+.revealArt {
+  position: relative;
+  width: 118px;
+  height: 112px;
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.78));
+  animation: prizeFloat 2.4s ease-in-out infinite;
+}
+
+.revealArt strong { display: none; }
+
+@keyframes crateFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-5px) scale(1.02); }
+}
+
+@keyframes crateShake {
+  0% { transform: scale(1) rotate(0deg); opacity: 1; }
+  20% { transform: scale(1.05) rotate(-5deg); }
+  40% { transform: scale(1.09) rotate(5deg); }
+  60% { transform: scale(1.13) rotate(-5deg); opacity: 1; }
+  82% { transform: scale(1.18) rotate(3deg); filter: brightness(1.6); opacity: 0.85; }
+  100% { transform: scale(1.24) rotate(0deg); filter: brightness(2); opacity: 0; }
+}
+
+@keyframes flashBurst {
+  0%, 45% { opacity: 0; transform: scale(0.5); }
+  75% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+
+@keyframes reelFadeIn {
+  from { opacity: 0; transform: translateY(-50%) scale(0.97); }
+  to { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+
+@keyframes revealPop {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes prizeFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@media (max-width: 520px) {
+  .wrapper { min-height: 188px; }
+  .stage { --tile: 116px; height: 188px; }
+  .crateBackdrop { width: 210px; height: 210px; }
+  .rouletteLayer { height: 138px; }
+  .card { padding: 6px 6px 10px; }
+  .cardArt { width: 66px; height: 66px; }
+  .cardLabel { font-size: 11px; }
+}
+/* Keep the same visual center in the page and in the storefront popup. */
+.opening {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: white;
+  overscroll-behavior: contain;
+}
+
+.opening::backdrop {
+  background: rgb(5 9 17 / 87%);
+  backdrop-filter: blur(14px);
+}
+
+.opening .stage {
+  --tile: clamp(116px, min(34vw, 43dvh), 212px);
+  --pitch-gap: clamp(6px, 1vw, 12px);
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  background: radial-gradient(ellipse at center, #48607b55, transparent 70%);
+}
+
+.heading {
+  position: absolute;
+  top: max(env(safe-area-inset-top), calc(50% - min(35dvh, 265px)));
+  z-index: 23;
+  text-align: center;
+  font-size: clamp(23px, 4vw, 34px);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+
+.wrapper[data-playback="demo"] .heading span {
+  letter-spacing: .06em;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.heading span {
+  display: block;
+  margin-bottom: 6px;
+  color: #f7d68d;
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.heading:lang(km) {
+  font-family: var(--font-khmer), sans-serif;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+.heading span:lang(km) {
+  font-family: var(--font-khmer), sans-serif;
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.opening .cardLabel[data-catalog] { white-space: normal; line-height: 1.2; }
+
+
+.opening .soundFloatingBtn {
+  top: max(env(safe-area-inset-top), 16px);
+  right: max(env(safe-area-inset-right), 16px);
+  width: 40px;
+  height: 40px;
+}
+
+.skip {
+  position: absolute;
+  z-index: 24;
+  bottom: max(env(safe-area-inset-bottom), min(16dvh, 100px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #ffffff38;
+  border-radius: 24px;
+  background: #090e1877;
+  color: #f2f5fa;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.skip:lang(km) {
+  font-family: var(--font-khmer), sans-serif;
+}
+
+.skip:hover, .opening button:focus-visible {
+  outline: 2px solid #f5d483;
+  outline-offset: 2px;
+}
+
+.opening .crateBackdrop {
+  width: min(80vw, 44dvh, 340px);
+  height: min(80vw, 44dvh, 340px);
+  transition: opacity .42s, transform .55s;
+}
+
+.opening [data-phase="unlocking"] .crateBackdrop {
+  animation: unlock 1.8s ease-out both;
+}
+
+.lock {
+  position: absolute;
+  z-index: 5;
+  width: clamp(32px, 7dvh, 58px);
+  color: #ffe59a;
+  filter: drop-shadow(0 2px 6px #462000);
+  animation: release 1.65s ease-in both;
+}
+
+.lock path:first-child {
+  transform-origin: 11px 22px;
+  animation: unhook .34s .75s ease-out forwards;
+}
+
+.opening .stage[data-phase="unlocking"] .unlockFlash {
+  animation: flashBurst .75s 1.05s ease both;
+}
+
+.opening [data-phase="spinning"] .crateBackdrop,
+.opening [data-phase="landed"] .crateBackdrop {
+  opacity: .28;
+  filter: blur(12px);
+  transform: scale(1.4);
+}
+
+.opening .rouletteLayer {
+  height: min(calc(var(--tile) + 36px), 52dvh);
+  mask-image: linear-gradient(to right, transparent, black 9% 91%, transparent);
+}
+
+.opening .spotlightMask {
+  background: linear-gradient(90deg, #060912ba, transparent 40% 60%, #060912ba);
+}
+
+.opening .centerLine {
+  top: 0;
+  bottom: 0;
+  background: #ffdd67;
+  box-shadow: 0 0 6px #ffc628, 0 0 18px #ffb200a3;
+  transition: opacity .2s;
+}
+
+.opening .centerLine::before, .opening .centerLine::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top: 11px solid #ffe18b;
+}
+
+.opening .centerLine::after {
+  bottom: 0;
+  transform: translateX(-50%) rotate(180deg);
+}
+
+.opening .track { top: 18px; bottom: 18px; }
+.opening .card {
+  padding: 4px 4px 14px;
+  border-radius: 7px;
+  transition: opacity .25s, transform .32s;
+}
+
+.opening .cardArt { width: 92%; flex: 1; min-height: 0; filter: none; }
+.opening .cardLabel { font-size: clamp(11px, 1.3vw, 15px); }
+.opening [data-phase="landed"] .centerLine { opacity: 0; }
+.opening [data-phase="landed"] .card:not([data-winner]) { opacity: .25; }
+.opening .card[data-winner] { transform: scale(1.08); box-shadow: 0 0 28px #ffcc6050; }
+
+.opening .revealStage {
+  flex-direction: column-reverse;
+  gap: 0;
+  animation: revealPop .46s cubic-bezier(.22,1,.36,1) both;
+}
+
+.opening .revealArt {
+  width: min(72vw, 38dvh, 300px);
+  height: min(72vw, 38dvh, 300px);
+}
+
+.opening .revealArt img { padding: 0; }
+.opening .revealHeader {
+  position: relative;
+  z-index: 1;
+  font-size: clamp(22px, 5vw, 36px);
+  background: transparent;
+  padding: 0 10px 8px;
+  line-height: 1.2;
+}
+
+.wrapper[data-full-opening] .revealStage::before,
+.opening .revealStage[data-rarity="gold"]::before {
+  content: "";
+  position: absolute;
+  width: 120vmax;
+  aspect-ratio: 1;
+  background: repeating-conic-gradient(#ffe89840 0deg, transparent 6deg 16deg);
+  mask-image: radial-gradient(closest-side, black, transparent 78%);
+  animation: rays 24s linear infinite;
+}
+
+@keyframes unlock {
+  0% { opacity: 0; transform: translateY(16px) scale(.82); }
+  36%, 65% { opacity: 1; transform: scale(1); }
+  75% { transform: scale(.97); }
+  100% { transform: scale(1.07); }
+}
+@keyframes unhook { to { transform: rotate(-32deg) translateY(-4px); } }
+@keyframes release {
+  0%, 62% { transform: translateY(55%); }
+  74% { transform: translateY(28%) rotate(8deg); opacity: 1; }
+  100% { transform: translateY(195%) rotate(27deg); opacity: 0; }
+}
+@keyframes rays { to { transform: rotate(1turn); } }
+
+@media (max-height: 580px) {
+  .heading { top: 4dvh; font-size: 20px; }
+  .heading span { margin-bottom: 2px; font-size: 10px; }
+  .skip { bottom: 4dvh; }
+  .opening .revealArt { height: 32dvh; }
+  .opening .revealHeader { font-size: 21px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapper:not([data-full-opening]) .stage * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Match the public package gallery during the spin and landing. */
+.opening .card[data-rarity] {
+  background: radial-gradient(ellipse at 50% 10%, #205b9e, #10234c 95%);
+  border-color: #58baff;
+  border-radius: 12px;
+}
+.opening .card:is([data-rarity="red"], [data-rarity="pink"]) {
+  background: radial-gradient(ellipse at 50% 10%, #ab3047, #500e27 95%);
+  border-color: #ff7881;
+}
+.opening .card[data-rarity="gold"] {
+  background: radial-gradient(ellipse at 50% 10%, #a46a14, #492603 95%);
+  border-color: #ffcf58;
+}
+.opening .card[data-guaranteed] {
+  background: linear-gradient(#ffedab, #ffcb48);
+  border-color: #f6b925;
+}
+.opening .card[data-guaranteed] .cardLabel {
+  color: #301b07;
+  text-shadow: none;
+}
+.opening .card[data-winner] { border-color: #ffe389; }
+.opening .card::after { display: none; }
+
+.opening .card:is([data-package-key="weekly"], [data-package-key="weekly-lite"]) {
+  background: linear-gradient(#f0444e, #b40f26);
+  border-color: #ff8790;
+  color: #fff;
+}
+.opening .card:is([data-package-key="weekly"], [data-package-key="weekly-lite"]) .cardLabel { color: #fff; }

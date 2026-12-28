@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/admin/magic-chess-draw"
+  method: PATCH
+  body:
+    type: json
+    content: |-
+      {
+        "paidBoxEnabled": true,
+        "maxEntries": 302,
+        "rewards": []
+      }
+response:
+  statusCode: 500
+  statusText: Internal Server Error
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 2000

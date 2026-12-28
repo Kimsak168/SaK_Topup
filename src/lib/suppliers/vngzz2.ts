@@ -28,10 +28,11 @@ export class VngzzGameError extends Error {
   }
 }
 
-export function getVngzzGameConfig() {
+export function getVngzzGameConfig(scope: "game" | "smm" = "game") {
   const baseUrl = (process.env.VNGZZ2_GAME_BASE_URL || process.env.VNGZZ2_PAYMENT_BASE_URL || "https://www.vngzz2game.site/api")
     .trim().replace(/\/+$/, "").replace(/\/v1$/, "");
-  const apiKey = process.env.VNGZZ2_GAME_API_KEY?.trim() || process.env.VNGZZ2_PRIMARY_API_KEY?.trim() || process.env.VNGZZ2_PAYMENT_API_KEY?.trim();
+  const gameOnlyKey = scope === "game" ? process.env.VNGZZ2_GAME_ONLY_API_KEY?.trim() : undefined;
+  const apiKey = gameOnlyKey || process.env.VNGZZ2_GAME_API_KEY?.trim() || process.env.VNGZZ2_PRIMARY_API_KEY?.trim() || process.env.VNGZZ2_PAYMENT_API_KEY?.trim();
   if (!apiKey) throw new VngzzGameError("VNGZZ2 game API key is not configured.", 503, "NOT_CONFIGURED");
   const configuredTimeout = Number(process.env.VNGZZ2_GAME_TIMEOUT_MS);
   const timeoutMs = Number.isInteger(configuredTimeout) && configuredTimeout >= 100 && configuredTimeout <= 30000 ? configuredTimeout : 15000;
@@ -39,7 +40,7 @@ export function getVngzzGameConfig() {
 }
 
 export function isVngzzGameConfigured() {
-  return Boolean(process.env.VNGZZ2_GAME_API_KEY?.trim() || process.env.VNGZZ2_PRIMARY_API_KEY?.trim() || process.env.VNGZZ2_PAYMENT_API_KEY?.trim());
+  return Boolean(process.env.VNGZZ2_GAME_ONLY_API_KEY?.trim() || process.env.VNGZZ2_GAME_API_KEY?.trim() || process.env.VNGZZ2_PRIMARY_API_KEY?.trim() || process.env.VNGZZ2_PAYMENT_API_KEY?.trim());
 }
 
 type JsonObject = Record<string, unknown>;
@@ -49,12 +50,12 @@ function object(value: unknown): JsonObject {
   return value as JsonObject;
 }
 
-async function request(path: string, body?: JsonObject, polling = false): Promise<JsonObject> {
+async function request(path: string, body?: JsonObject, singleAttempt = false): Promise<JsonObject> {
   const config = getVngzzGameConfig();
   const { baseUrl, apiKey } = config;
-  const timeoutMs = polling ? Math.min(5000, config.timeoutMs) : config.timeoutMs;
+  const timeoutMs = singleAttempt ? Math.min(5000, config.timeoutMs) : config.timeoutMs;
   // Never replay a purchase automatically, even after a timeout or 5xx.
-  const attempts = body || polling ? 1 : 3;
+  const attempts = body || singleAttempt ? 1 : 3;
   for (let attempt = 0; attempt < attempts; attempt++) {
     let response: Response;
     try {
@@ -82,8 +83,9 @@ async function request(path: string, body?: JsonObject, polling = false): Promis
       continue;
     }
     const data = object(await response.json().catch(() => null));
-    if (!response.ok || data.success === false || data.status === "error") {
-      const message = typeof data.message === "string" ? data.message.split(apiKey).join("[redacted]").slice(0, 300) : "Game API request failed.";
+    if (!response.ok || data.success === false || String(data.status).toLowerCase() === "error") {
+      const detail = [data.message, data.error, data.error_text].find((value): value is string => typeof value === "string" && Boolean(value.trim()));
+      const message = detail ? detail.split(apiKey).join("[redacted]").slice(0, 300) : `Game API request failed (HTTP ${response.status}).`;
       throw new VngzzGameError(`VNGZZ2: ${message}`, response.ok ? 502 : response.status, typeof data.code === "string" ? data.code : "UPSTREAM_ERROR");
     }
     return data;
@@ -91,7 +93,7 @@ async function request(path: string, body?: JsonObject, polling = false): Promis
   throw new VngzzGameError("VNGZZ2 game API request failed.");
 }
 
-export function normalizeVngzzGames(payload: unknown): VngzzGame[] {
+export function normalizeVngzzGames(payload: unknown, allowFilteredTotal = false): VngzzGame[] {
   const data = object(payload);
   if (!Array.isArray(data.categories)) throw new VngzzGameError("VNGZZ2 categories are missing.", 502, "INVALID_RESPONSE");
   const codes = new Set<string>();
@@ -103,7 +105,7 @@ export function normalizeVngzzGames(payload: unknown): VngzzGame[] {
     codes.add(game.game_code);
     return { ...game, game_fields: Array.isArray(game.game_fields) ? game.game_fields.filter((field): field is string => typeof field === "string") : [] } as unknown as VngzzGame;
   });
-  if (typeof data.total === "number" && data.total !== games.length) throw new VngzzGameError("VNGZZ2 returned an incomplete catalogue.", 502, "INCOMPLETE_CATALOGUE");
+  if (typeof data.total === "number" && data.total !== games.length && (!allowFilteredTotal || !games.length || data.total < games.length)) throw new VngzzGameError("VNGZZ2 returned an incomplete catalogue.", 502, "INCOMPLETE_CATALOGUE");
   return games;
 }
 
@@ -111,7 +113,7 @@ export function normalizeVngzzProducts(payload: unknown): VngzzProduct[] {
   const data = object(payload);
   if (!Array.isArray(data.products)) throw new VngzzGameError("VNGZZ2 products are missing.", 502, "INVALID_RESPONSE");
   const codes = new Set<string>();
-  if (typeof data.total === "number" && data.total !== data.products.length) throw new VngzzGameError("VNGZZ2 returned incomplete products.", 502, "INCOMPLETE_CATALOGUE");
+  if (typeof data.total === "number" && data.total > 0 && data.products.length === 0) throw new VngzzGameError("VNGZZ2 returned incomplete products.", 502, "INCOMPLETE_CATALOGUE");
   return data.products.map(value => {
     const product = object(value);
     const code = product.product_code;
@@ -148,11 +150,12 @@ export function normalizeVngzzProducts(payload: unknown): VngzzProduct[] {
 }
 
 export async function getVngzzGames() {
-  return normalizeVngzzGames(await request("/categories"));
+  // Live totals include categories hidden from this account. Stored snapshots must be complete.
+  return normalizeVngzzGames(await request("/categories"), true);
 }
 
-export async function getVngzzProducts(gameCode: string) {
-  const result = await request(`/products?${new URLSearchParams({ game_code: gameCode })}`);
+export async function getVngzzProducts(gameCode: string, singleAttempt = false) {
+  const result = await request(`/products?${new URLSearchParams({ game_code: gameCode })}`, undefined, singleAttempt);
   const game = object(result.game);
   if (game.game_code !== gameCode) throw new VngzzGameError("VNGZZ2 returned products for a different game.", 502, "GAME_MISMATCH");
   return normalizeVngzzProducts(result);
@@ -293,13 +296,15 @@ export async function checkVngzzPlayer(
       signal: signal || AbortSignal.timeout(8000),
     });
 
-    if (!res.ok) {
-      return { valid: false, message: `Supplier returned HTTP ${res.status}` };
+    const data = await res.json().catch(() => null);
+    if (res.status === 400 && data?.valid === false && /not found|invalid/i.test(data.message)) {
+      return { valid: false, message: "Player not found. Check the Player ID, server and game region." };
     }
-
-    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) return { valid: false, message: `Supplier returned HTTP ${res.status}` };
+    if (!data || typeof data !== "object") return { valid: false, message: "Verification check failed: invalid supplier response" };
     const payload = (data.data || data) as Record<string, unknown>;
-    const isValid = data.success !== false && payload.valid !== false && Boolean(payload.valid || payload.status === "APPROVED" || data.success === true);
+    const isValid = data.success !== false && data.valid !== false && payload.valid !== false &&
+      (payload.valid === true || payload.status === "APPROVED" || (payload.valid == null && data.success === true && Boolean(payload.username || payload.name || payload.nickname)));
     const username = String(payload.username || payload.name || payload.nickname || "").trim();
 
     return {
@@ -401,7 +406,7 @@ export async function getVngzzSmmServiceSnapshot(forceRefresh = false): Promise<
     return cachedSmmSnapshot.data;
   }
 
-  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig();
+  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig("smm");
   try {
     const res = await fetch(`${baseUrl}/v1/smm/services`, {
       method: "GET",
@@ -528,7 +533,7 @@ export async function createVngzzSmmOrder(params: {
   quantity: number;
   reference?: string;
 }): Promise<VngzzSmmOrderResult> {
-  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig();
+  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig("smm");
   const cleanServiceId = String(params.serviceId).trim();
   const parsedServiceId = /^\d+$/.test(cleanServiceId) ? Number(cleanServiceId) : cleanServiceId;
   const payload = {
@@ -588,7 +593,7 @@ export async function createVngzzSmmOrder(params: {
 }
 
 export async function checkVngzzSmmOrder(orderId: string | number, reference?: string) {
-  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig();
+  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig("smm");
   const cleanOrderId = String(orderId ?? "").trim();
   const cleanReference = String(reference ?? "").trim();
 
@@ -674,7 +679,7 @@ export async function checkVngzzSmmOrder(orderId: string | number, reference?: s
 }
 
 export async function getVngzzSmmOrders() {
-  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig();
+  const { baseUrl, apiKey, timeoutMs } = getVngzzGameConfig("smm");
   const res = await fetch(`${baseUrl}/v1/smm/orders`, {
     headers: {
       Accept: "application/json",

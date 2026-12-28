@@ -5,13 +5,40 @@
 .blackGoldDialog .header { border-color: var(--box-line); }
 .blackGoldDialog .headerIcon { border: 0; background: transparent; color: var(--box-gold); }
 .blackGoldDialog .headerCopy h1 { color: var(--box-gold); }
-.blackGoldDialog:has([data-paid-reveal="true"]) { width: min(100%, 540px); min-height: min(760px, calc(100dvh - 32px)); }
+.blackGoldDialog:has([data-paid-reveal="true"]) { width: min(100%, 540px); min-height: 0; }
 .blackGoldDialog .close { background: #17130b; color: var(--box-gold); }
 .blackGoldDialog .close:hover { background: #2a210d; color: #ffe7ac; }
 .blackGoldDialog .close:focus-visible { outline-color: var(--box-gold); }
 .blackGoldDialog .content { background: #000; }
 .blackGoldDialog .emptyPool h2 { color: var(--box-gold); }
 .blackGoldDialog .emptyPool p { color: var(--box-muted); }
+.blackGoldDialog [data-lucky-draw-modal] {
+  --neon: #d4a22c;
+  --neon-bright: #fde047;
+  background: transparent;
+  color: #f8f5ec;
+}
+.blackGoldDialog [data-lucky-draw-modal] :is(h1, h2, h3, label, strong, .title, .revealHeader) { color: #f4d58b; }
+.blackGoldDialog [data-lucky-draw-modal] :is(p, small, .eyebrow, .step, .verifyStatus, .inventory, .probability) { color: #baa677; }
+.blackGoldDialog [data-lucky-draw-modal] :is(.stage, .entrySection, .rewardSection, .resultBar, .rouletteLayer) {
+  border-color: #3a2e17;
+  background: #0d0b07;
+  color: #f4d58b;
+  box-shadow: none;
+}
+.blackGoldDialog [data-lucky-draw-modal] :is(input, .verifyButton, .secondaryButton, .enterButton, .demoButton, .soundButton, .paymentNotice) {
+  border-color: #4a3b1f;
+  background: #141008;
+  color: #f4d58b;
+}
+.blackGoldDialog [data-lucky-draw-modal] input::placeholder { color: #8c7a52; }
+.blackGoldDialog [data-lucky-draw-modal] :is(.rewardCard, .card, .resultRows) {
+  border-color: #3a2e17;
+  background: #0d0b07;
+  color: #f4d58b;
+}
+.blackGoldDialog [data-lucky-draw-modal] :is(.cardTitle, .cardLabel, .resultNote, .paymentNotice span) { color: #baa677; }
+.blackGoldDialog [data-lucky-draw-modal] .centerLine { background: #fde047; }
 .header { display: flex; flex: 0 0 auto; align-items: center; gap: 14px; padding: 20px 26px; border-bottom: 1px solid #eaf0f5; }
 .headerIcon { display: grid; width: 44px; height: 44px; flex-shrink: 0; place-items: center; border: 1px solid #dceaf9; border-radius: 14px; background: #eff6fe; color: #2478cf; }
 .headerCopy { min-width: 0; flex: 1; }
@@ -40,6 +67,7 @@
   .headerIcon { width: 34px; height: 34px; border-radius: 10px; }
   .eyebrow { font-size: 7px; }
   .headerCopy h1 { font-size: 21px; line-height: 1.4; }
+  .dialog:has([data-gallery], [data-fire-gallery]) .headerCopy h1 { font-size: clamp(14px, 4.45vw, 21px); }
   .headerCopy p { font-size: 11px; }
   .modeBadge { padding: 4px 7px; font-size: 9px; }
   .content { padding: 12px; }
@@ -68,3 +96,37 @@
   .backdrop, .dialog, .backdropClosing, .dialogClosing { animation: none; }
   .close { transition: none; }
 }
+
+.blackGoldDialog:has([data-paid-reveal] :is([data-fire-gallery], [data-gallery])) { min-height: 0; }
+
+/* Only the animation and the saved reward use the reel palette. */
+.dialog.blackGoldDialog:has([data-fire-opening]) {
+  --box-gold: #ffe1a0;
+  --box-line: #59492f;
+  width: min(100%, 900px);
+  min-height: 0;
+  border-color: var(--box-line);
+  background: #0b101b;
+  color: #f5f6fa;
+}
+.dialog:has([data-fire-opening]) .content {
+  padding-block: 8px 18px;
+  background: radial-gradient(ellipse at 50% 0, #242033, transparent 80%), #090d15;
+}
+.dialog:has([data-fire-opening]) .header { padding-block: 10px; }
+.dialog:has([data-fire-opening]) :is(.headerIcon, .close) {
+  border-color: var(--box-line);
+  color: var(--box-gold);
+  background: #211e1b;
+}
+.dialog:has([data-fire-opening]) .close:hover { background: #413421; }
+.dialog:has([data-fire-opening]) .headerCopy h1 { font-size: clamp(16px, 4.5vw, 21px); }
+
+.dialog.blackGoldDialog:has([data-saved-fire-result]) {
+  width: min(100%, 420px);
+  border-radius: 20px;
+}
+.dialog:has([data-saved-fire-result]) .header { padding: 12px 16px; gap: 10px; }
+.dialog:has([data-saved-fire-result]) .headerIcon { width: 36px; height: 36px; border-radius: 10px; }
+.dialog:has([data-saved-fire-result]) .headerCopy h1 { font-size: clamp(14px, 4.3vw, 18px); }
+.dialog:has([data-saved-fire-result]) .content { padding: 0 16px 16px; }

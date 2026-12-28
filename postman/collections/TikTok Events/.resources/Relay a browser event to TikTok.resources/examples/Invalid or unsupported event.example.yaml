@@ -1,0 +1,28 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/analytics/tiktok"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+        "event": "InitiateCheckout",
+        "event_id": "stringstring",
+        "page_path": "/",
+        "content_id": "string",
+        "content_name": "string",
+        "content_type": "product",
+        "search_string": "string",
+        "value": 9195.095016621053,
+        "currency": "JCV",
+        "quantity": 792
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 2000

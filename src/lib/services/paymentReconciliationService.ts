@@ -3,6 +3,7 @@ import { Order, type IOrder } from "@/models/Order";
 import { Payment } from "@/models/Payment";
 import { checkVngZz2Transaction } from "@/lib/services/vngzzPayWayService";
 import { triggerAutomaticFulfillment } from "@/lib/services/fulfillmentService";
+import { sendVerifiedTikTokPurchase } from "@/lib/tiktokEvents";
 
 // A provider that contradicts the order is a permanent conflict an operator must
 // inspect; a provider that cannot answer yet is transient and safe to retry.
@@ -100,6 +101,9 @@ export async function reconcileOrderPayment(orderOrOrderNumber: string | IOrder,
     );
   } else {
     await Payment.updateOne({ orderNumber, transactionId: order.transactionId }, { $set: { status: "PAID", paidAt: order.paidAt } });
+  }
+  if (String(order.paymentStatus).toUpperCase() === "PAID") {
+    await sendVerifiedTikTokPurchase(order);
   }
   if (fulfill && String(order.paymentStatus).toUpperCase() === "PAID") {
     await triggerAutomaticFulfillment(orderNumber);

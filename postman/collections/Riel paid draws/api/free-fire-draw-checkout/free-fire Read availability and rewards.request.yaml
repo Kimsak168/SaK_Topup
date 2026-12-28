@@ -1,0 +1,7 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/free-fire-draw/checkout"
+method: GET
+settings: {}
+examples: ./.resources/free-fire Read availability and rewards.resources/examples
+order: 1000

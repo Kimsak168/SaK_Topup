@@ -18,6 +18,6 @@ scripts:
       pm.test('Paid draw succeeds', () => pm.response.to.have.status(200));
       const entry = pm.response.json().entry;
       pm.test('Reward is delivered', () => pm.expect(entry.deliveryStatus).to.eql('delivered'));
-      pm.test('Only configured rewards can win', () => pm.expect(['weekly-diamond-pass','55-diamonds','343-diamonds','2987-diamonds']).to.include(entry.rewardId));
+      pm.test('Only configured rewards can win', () => pm.expect(['55-diamonds']).to.include(entry.rewardId));
       pm.collectionVariables.set('entryId', entry.id);
     language: text/javascript

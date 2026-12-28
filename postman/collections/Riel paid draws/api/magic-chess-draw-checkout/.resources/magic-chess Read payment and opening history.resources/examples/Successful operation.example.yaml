@@ -1,0 +1,19 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/magic-chess-draw/checkout/check"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+        "checkoutToken": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

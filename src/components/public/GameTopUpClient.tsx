@@ -19,6 +19,7 @@ import {
   Send,
 } from "lucide-react";
 import { ClientGame, ClientPackage } from "@/types/game";
+import { trackTikTokEvent } from "@/lib/tiktokPixel";
 import { PackageOptions } from "./PackageOptions";
 import { DullBobcatCheckbox } from "./DullBobcatCheckbox";
 import { BitterDonkeyInput } from "./BitterDonkeyInput";
@@ -93,6 +94,16 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
     if (deselected) {
       toast("Package deselected", { id: "package-selection", description: pkg.name, duration: 3000 });
     } else {
+      trackTikTokEvent("ViewContent", {
+        content_type: "product",
+        currency: "USD",
+        value: pkg.sellingPrice ?? undefined,
+        contents: [{
+          content_id: pkg.id,
+          content_name: pkg.name,
+          ...(pkg.sellingPrice !== null ? { price: pkg.sellingPrice, quantity: 1 } : {}),
+        }],
+      });
       const price = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(pkg.sellingPrice ?? 0);
       toast.success("Package selected", { id: "package-selection", description: `${pkg.name} • ${price}`, duration: 3000 });
     }
@@ -219,6 +230,13 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
         setVerifyError(message);
         setVerifyStatusType("invalid");
         toast.error(message, { id: "player-verification" });
+      } else if (game.supplier === "vngzz2" && !res.ok) {
+        const message = res.status === 400 && data.message && !/^(Supplier returned HTTP|Verification check failed)/.test(data.message)
+          ? data.message
+          : "Player verification is temporarily unavailable. Please try again.";
+        setVerifyError(message);
+        setVerifyStatusType("invalid");
+        toast.error(message, { id: "player-verification" });
       } else if (data.isInvalidId) {
         const isLikes = game.slug === "free-fire-likes" || game.slug === "freefire-likes";
         const regionHint = "Check your Free Fire ID. Verification supports Cambodia, Singapore and Malaysia.";
@@ -300,6 +318,16 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
     if (!validateCheckout() || !selectedPackage) return;
 
     const packageToPurchase = selectedPackage;
+    trackTikTokEvent("InitiateCheckout", {
+      content_type: "product",
+      currency: "USD",
+      value: packageToPurchase.sellingPrice ?? undefined,
+      contents: [{
+        content_id: packageToPurchase.id,
+        content_name: packageToPurchase.name,
+        ...(packageToPurchase.sellingPrice !== null ? { price: packageToPurchase.sellingPrice, quantity: 1 } : {}),
+      }],
+    });
     checkoutPendingRef.current = true;
     setIsCheckingOut(true);
 
@@ -446,6 +474,18 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
       <Suspense fallback={null}>
         <PackageSelectionFromUrl packages={initialPackages} onSelect={applyPackageSelection} />
       </Suspense>
+      {/* Back Home button above Game Header Card */}
+      <div>
+        <Link
+          href="/"
+          aria-label="Back to home"
+          className="topup-back-home group inline-flex items-center gap-1.5 shrink-0 rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-bold text-[#172033] hover:text-[#16A34A] hover:border-[#16A34A] transition-colors shadow-xs"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5 text-[#16A34A]" />
+          <span>Back Home</span>
+        </Link>
+      </div>
+
       {/* Simplified Game Header Card */}
       <div className="topup-game-card rounded-[14px] border border-[#DCFCE7] bg-white px-3 py-3 sm:px-5 sm:py-4">
         <div className="topup-game-header flex items-center justify-between gap-3">
@@ -478,16 +518,6 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
               <p className="mt-1 text-[11px] sm:text-xs text-[#64748B]">Direct top-up &middot; {game.currencyName}</p>
             </div>
           </div>
-
-          {/* Right: Back Home button */}
-          <Link
-            href="/"
-            aria-label="Back to home"
-            className="topup-back-home group inline-flex items-center gap-1.5 shrink-0 rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-bold text-[#172033] hover:text-[#16A34A] hover:border-[#16A34A] transition-colors shadow-xs"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5 text-[#16A34A]" />
-            <span>Back Home</span>
-          </Link>
         </div>
       </div>
 
@@ -557,6 +587,8 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                 <BitterDonkeyInput
                   id="player-id"
                   name="playerId"
+                  autoCapitalize={isRobloxUsername ? "none" : undefined}
+                  autoCorrect={isRobloxUsername ? "off" : undefined}
                   type="text"
                   autoComplete="off"
                   spellCheck={false}
@@ -564,14 +596,14 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                   onChange={(e) => {
                     verificationRequestRef.current += 1;
                     toast.dismiss("player-verification");
-                    setUserId(e.target.value);
+                    setUserId(isRobloxUsername ? e.target.value.replace(/^\s*@/, "") : e.target.value);
                     setFieldErrors((current) => ({ ...current, userId: undefined }));
                     setVerifying(false);
                     setVerifiedName(null);
                     setVerifyError(null);
                     setVerifyStatusType(null);
                   }}
-                  placeholder={isTelegramGame ? "Enter your Roblox Username (e.g. Player123)" : `Enter ${game.userIdLabel}`}
+                  placeholder={isRobloxUsername ? "Roblox username (e.g. Player123)" : `Enter ${game.userIdLabel}`}
                   invalid={Boolean(fieldErrors.userId || (verifyError && verifyStatusType === "invalid"))}
                   aria-describedby={fieldErrors.userId || (verifyError && verifyStatusType === "invalid") ? "player-id-error" : undefined}
                   className="font-mono"
@@ -723,11 +755,7 @@ export function GameTopUpClient({ game, initialPackages }: GameTopUpClientProps)
                       <Image src="/images/aba-logo.webp" alt="ABA" fill sizes="44px" quality={80} loading="lazy" className="object-cover" />
                     </span>
                     <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 flex-wrap">
-                        <Image src="/payments/bakong-round.svg" alt="Bakong" width={20} height={20} unoptimized className="inline-block size-5 shrink-0" />
-                        <span className="payment-method-title text-sm font-bold text-foreground">KHQR</span>
-                      </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                      <span className="block text-sm font-bold text-foreground">
                         ABA Mobile &amp; All Cambodian Banks (KHQR)
                       </span>
                     </span>

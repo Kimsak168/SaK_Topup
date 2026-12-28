@@ -1,102 +1,102 @@
 import Image from "next/image";
+import { MLBB_ARTWORK } from "@/lib/mlbbBoxConfig";
+import { magicChessUnits } from "@/lib/magicChessOdds";
+import { MAGIC_CHESS_ARTWORK } from "@/lib/magicChessBoxConfig";
 import styles from "./FreeFireDraw.module.css";
 
-const DIAMOND_AMOUNTS: Record<string, string> = {
-  "55-diamonds": "55",
-  "343-diamonds": "343",
-  "2987-diamonds": "2,987",
-  "diamonds-11500": "11,500",
+const MCGG_PACKAGE_ICONS: Record<string, string> = {
+  "mcgg-weekly": "/images/packages/mcgg-weekly-pass.webp",
 };
 
-const ROBUX_AMOUNTS: Record<string, string> = {
-  "robux-25": "25",
-  "robux-50": "50",
-  "robux-100": "100",
-  "robux-500": "500",
-  "robux-1000": "1,000",
-  "robux-2000": "2,000",
-  "robux-10000": "10,000",
-};
-
-function RobuxGoldCoinSvg({ vipGlow = false }: { vipGlow?: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 120 120"
-      aria-hidden="true"
-      style={{ width: "100%", height: "100%", padding: "6px 12px 26px", overflow: "visible" }}
-    >
-      <defs>
-        <radialGradient id="rbxGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={vipGlow ? "#fde047" : "#fbbf24"} stopOpacity={vipGlow ? "0.42" : "0.28"} />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id="rbxOuter" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#fef08a" />
-          <stop offset="45%" stopColor="#f59e0b" />
-          <stop offset="100%" stopColor="#b45309" />
-        </linearGradient>
-        <linearGradient id="rbxInner" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#92400e" />
-          <stop offset="55%" stopColor="#fbbf24" />
-          <stop offset="100%" stopColor="#fef9c3" />
-        </linearGradient>
-      </defs>
-      <circle cx="60" cy="58" r="52" fill="url(#rbxGlow)" />
-      {/* Outer rounded hexagon */}
-      <polygon
-        points="60,12 99,34 99,82 60,104 21,82 21,34"
-        fill="url(#rbxOuter)"
-        stroke="#fef08a"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      {/* Inner recessed hexagon ring */}
-      <polygon
-        points="60,23 89,40 89,76 60,93 31,76 31,40"
-        fill="#1c1406"
-        stroke="url(#rbxInner)"
-        strokeWidth="3.5"
-        strokeLinejoin="round"
-      />
-      {/* Center Robux rounded square emblem */}
-      <rect
-        x="45"
-        y="43"
-        width="30"
-        height="30"
-        rx="5"
-        fill="url(#rbxOuter)"
-        stroke="#fef9c3"
-        strokeWidth="2"
-      />
-      <rect x="54" y="52" width="12" height="12" rx="2" fill="#1c1406" />
-    </svg>
-  );
-}
-
-export function FreeFireRewardArtwork({ rewardKey, image, eager = false }: { rewardKey: string; image?: string | null; eager?: boolean }) {
-  const loading = eager ? "eager" : "lazy";
-  if (rewardKey in ROBUX_AMOUNTS) {
-    const isHighTier = rewardKey === "robux-2000" || rewardKey === "robux-10000";
+export function MlbbPosterIcon({ icon, reel = false }: { icon: string; reel?: boolean }) {
+  if (icon in MCGG_PACKAGE_ICONS) {
     return (
-      <div className={styles.diamondPrizeArtwork}>
-        <RobuxGoldCoinSvg vipGlow={isHighTier} />
-        <strong>{ROBUX_AMOUNTS[rewardKey]}</strong>
+      <div className={styles.membershipArtwork}>
+        <Image src={MCGG_PACKAGE_ICONS[icon]} alt="" fill sizes={reel ? "180px" : "120px"} loading="eager" />
       </div>
     );
   }
-  if (rewardKey in DIAMOND_AMOUNTS) {
+  return (
+    <div className={styles.packageArt} data-icon={icon} data-reel-icon={reel || undefined}>
+      <Image src="/images/packages/mlbb-poster-icons.webp" width={1280} height={1280} sizes={reel ? "380px" : "(max-width: 600px) 160px, 240px"} alt="" loading="eager" />
+    </div>
+  );
+}
+
+const DIAMOND_IMAGE_MAP: Record<string, string> = {
+  "2987-diamonds": "/images/packages/mlbb-2398.webp",
+  "diamonds-25": "/images/mlbb-diamond.webp",
+  "diamonds-100": "/images/mlbb-diamond.webp",
+  "diamonds-310": "/images/packages/ff-310.webp",
+  "diamonds-520": "/images/packages/ff-520.webp",
+  "diamonds-5600": "/images/packages/ff-5600.webp",
+  "diamonds-11500": "/images/packages/ff-11500.webp",
+};
+
+const DIAMOND_AMOUNTS: Record<string, string> = {
+  "2987-diamonds": "2,987",
+  "diamonds-25": "25",
+  "diamonds-100": "100",
+  "diamonds-310": "310",
+  "diamonds-520": "520",
+  "diamonds-5600": "5,600",
+  "diamonds-11500": "11,500",
+};
+
+const PASS_MULTIPLIER_BADGE: Record<string, { base: "weekly" | "weekly-lite"; tag: string }> = {
+  "weekly-lite-2": { base: "weekly-lite", tag: "LITE ×2" },
+  "weekly-lite-3": { base: "weekly-lite", tag: "LITE ×3" },
+  "weekly-lite-5": { base: "weekly-lite", tag: "LITE ×5" },
+  "weekly-2": { base: "weekly", tag: "×2" },
+  "weekly-3": { base: "weekly", tag: "×3" },
+  "weekly-5": { base: "weekly", tag: "×5" },
+};
+
+export function FreeFireRewardArtwork({ rewardKey, image, eager = false }: { rewardKey: string; image?: string | null; eager?: boolean }) {
+  const loading = eager ? "eager" : "lazy";
+  const mlbbImage = MLBB_ARTWORK[rewardKey];
+  const mcggImage = MAGIC_CHESS_ARTWORK[rewardKey];
+  const amount =
+    DIAMOND_AMOUNTS[rewardKey] ||
+    (mlbbImage && /^(\d+)-diamonds$/.exec(rewardKey)?.[1]) ||
+    (mcggImage && /^mcgg-(\d+)-diamonds$/.exec(rewardKey)?.[1]);
+  if (amount) {
     return (
       <div className={styles.diamondPrizeArtwork}>
-        <Image src="/images/mlbb-diamond.webp" alt="" fill sizes="220px" loading={loading} />
-        <strong>{DIAMOND_AMOUNTS[rewardKey]}</strong>
+        <Image src={mcggImage || image || mlbbImage || DIAMOND_IMAGE_MAP[rewardKey]} alt="" fill sizes="220px" loading={loading} />
+        <strong>{amount}</strong>
+      </div>
+    );
+  }
+  if (mcggImage) {
+    const units = magicChessUnits(rewardKey);
+    return (
+      <div className={styles.membershipArtwork}>
+        <Image src={mcggImage} alt="" fill sizes="220px" loading={loading} />
+        {units > 1 && <span className={styles.liteTag}>&times;{units}</span>}
       </div>
     );
   }
   if (rewardKey === "weekly-diamond-pass") {
     return (
       <div className={styles.membershipArtwork}>
-        <Image src="/images/packages/mlbb-weekly-transparent.webp" alt="Mobile Legends Weekly Diamond Pass" fill sizes="220px" loading={loading} />
+        <Image src="/images/packages/mlbb-weekly.webp" alt="Mobile Legends Weekly Diamond Pass" fill sizes="220px" loading={loading} />
+      </div>
+    );
+  }
+  if (rewardKey in PASS_MULTIPLIER_BADGE) {
+    const meta = PASS_MULTIPLIER_BADGE[rewardKey];
+    const isLite = meta.base === "weekly-lite";
+    return (
+      <div className={styles.membershipArtwork}>
+        <Image
+          src={isLite ? "/images/packages/ff-weeklylite.webp" : "/images/packages/ff-weekly.webp"}
+          alt=""
+          fill
+          sizes="220px"
+          loading={loading}
+        />
+        <span className={styles.liteTag}>{meta.tag}</span>
       </div>
     );
   }
@@ -104,19 +104,19 @@ export function FreeFireRewardArtwork({ rewardKey, image, eager = false }: { rew
     return <div className={styles.membershipArtwork}><Image src="/images/packages/ff-weekly.webp" alt="" fill sizes="220px" loading={loading} /></div>;
   }
   if (rewardKey === "weekly-lite") {
-    return <div className={styles.membershipArtwork}><Image src="/images/packages/freefire-weekly-transparent.webp" alt="" fill sizes="220px" loading={loading} className={styles.liteArtwork} /><span className={styles.liteTag}>LITE</span></div>;
+    return <div className={styles.membershipArtwork}><Image src={image || "/images/packages/ff-weeklylite.webp"} alt="" fill sizes="220px" loading={loading} /></div>;
   }
   if (rewardKey === "monthly") {
-    return <div className={styles.membershipArtwork}><Image src="/images/packages/freefire-monthly-transparent.webp" alt="" fill sizes="220px" loading={loading} /></div>;
+    return <div className={styles.membershipArtwork}><Image src={image || "/images/packages/freefire-monthly-transparent.webp"} alt="" fill sizes="220px" loading={loading} /></div>;
   }
   if (rewardKey === "3-in-1") {
     return (
       <div className={`${styles.membershipArtwork} ${styles.membershipBundle}`}>
-        <Image src="/images/packages/freefire-monthly-transparent.webp" alt="" fill sizes="220px" loading={loading} className={styles.bundleMonthly} />
-        <Image src="/images/packages/freefire-weekly-transparent.webp" alt="" fill sizes="180px" loading={loading} className={styles.bundleLite} />
-        <Image src="/images/packages/freefire-weekly-transparent.webp" alt="" fill sizes="180px" loading={loading} className={styles.bundleWeekly} />
+        <Image src="/images/packages/ff-monthly-membership.webp" alt="" fill sizes="220px" loading={loading} className={styles.bundleMonthly} />
+        <Image src="/images/packages/ff-weeklylite.webp" alt="" fill sizes="180px" loading={loading} className={styles.bundleLite} />
+        <Image src="/images/packages/ff-weekly.webp" alt="" fill sizes="180px" loading={loading} className={styles.bundleWeekly} />
       </div>
     );
   }
-  return <Image src={image || "/images/packages/freefire-weekly-transparent.webp"} alt="" fill sizes="220px" loading={loading} />;
+  return <Image src={image || "/images/packages/ff-weekly.webp"} alt="" fill sizes="220px" loading={loading} />;
 }

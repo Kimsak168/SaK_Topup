@@ -65,7 +65,7 @@ const server = http.createServer(async (req, res) => {
     if (payment.html) { res.writeHead(502, { "Content-Type": "text/html" }); return res.end("<html>Provider unavailable</html>"); }
     return reply(200, { success: true, data: { transaction_id: payment.mismatch ? "wrong-transaction" : payment.transactionId, state: payment.state, is_paid: payment.state === "PAID", amount: payment.amount, currency: payment.currency } });
   }
-  if (path === "/players/check") return reply(200, { success: true, data: { found: true, username: "Fixture Player", valid: true } });
+  if (path === "/players/check") return reply(200, { success: true, data: { found: body.player_id !== "00000000", username: "Fixture Player", valid: body.player_id !== "00000000" } });
   if (path === "/v1/game/check_id") return reply(200, { success: true, data: { valid: url.searchParams.get("userid") !== "00000000", username: "Fixture MLBB Player" } });
   if (path === "/v1/game/create_order") {
     const rule = deliveryRules.get(body.reference);

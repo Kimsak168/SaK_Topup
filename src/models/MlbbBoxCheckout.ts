@@ -2,6 +2,7 @@ import mongoose, { Document, Model, Schema } from "mongoose";
 import type { GenerateQrResult } from "@/lib/services/vngzzPayWayService";
 
 export interface IMlbbBoxCheckout extends Document {
+  accountId?: string;
   tokenHash: string;
   orderNumber: string;
   campaignId: string;
@@ -11,6 +12,10 @@ export interface IMlbbBoxCheckout extends Document {
   amount: number;
   currency: string;
   reward: { key: string; label: string; supplierProductCode: string; probability: number };
+  boxRewards: { key: string; label: string; supplierProductCode: string; probability: number; entryId?: string; requestId?: string }[];
+  totalBoxes: number;
+  openedBoxes: number;
+  remainingBoxes: number;
   rewards: { key: string; label: string; image: string | null; probability: number; available: boolean; inventoryRemaining: number | null }[];
   reserved: boolean;
   expiresAt: Date;
@@ -20,11 +25,15 @@ export interface IMlbbBoxCheckout extends Document {
   qr?: GenerateQrResult;
   paidAt?: Date;
   lastBackgroundPaymentCheckAt?: Date;
+  khqrPollAfter?: Date;
+  khqrWebhookDeliveries?: string[];
+  paymentErrorReason?: string;
   entryId?: string;
   createdAt: Date;
 }
 
 const schema = new Schema<IMlbbBoxCheckout>({
+  accountId: { type: String, immutable: true, index: true, sparse: true },
   tokenHash: { type: String, required: true, unique: true },
   orderNumber: { type: String, required: true, unique: true },
   campaignId: { type: String, required: true, index: true },
@@ -39,6 +48,17 @@ const schema = new Schema<IMlbbBoxCheckout>({
     supplierProductCode: { type: String, required: true },
     probability: { type: Number, required: true },
   },
+  boxRewards: { type: [new Schema({
+    key: { type: String, required: true },
+    label: { type: String, required: true },
+    supplierProductCode: { type: String, required: true },
+    probability: { type: Number, required: true },
+    entryId: { type: String },
+    requestId: { type: String },
+  }, { _id: false })], default: [] },
+  totalBoxes: { type: Number, default: 1 },
+  openedBoxes: { type: Number, default: 0 },
+  remainingBoxes: { type: Number, default: 1 },
   reserved: { type: Boolean, required: true },
   rewards: { type: [new Schema({
     key: { type: String, required: true },
@@ -55,6 +75,9 @@ const schema = new Schema<IMlbbBoxCheckout>({
   qr: { type: Schema.Types.Mixed },
   paidAt: { type: Date },
   lastBackgroundPaymentCheckAt: { type: Date },
+  khqrPollAfter: Date,
+  khqrWebhookDeliveries: { type: [String], default: undefined },
+  paymentErrorReason: String,
   entryId: { type: String },
 }, { timestamps: true });
 

@@ -1,0 +1,1 @@
+export type BoxCredential = string | { accountId: string; orderNumber: string } | { accountId: string; token: string };

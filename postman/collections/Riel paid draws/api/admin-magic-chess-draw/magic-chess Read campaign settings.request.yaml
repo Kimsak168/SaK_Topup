@@ -1,0 +1,7 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/admin/magic-chess-draw"
+method: GET
+settings: {}
+examples: ./.resources/magic-chess Read campaign settings.resources/examples
+order: 1000

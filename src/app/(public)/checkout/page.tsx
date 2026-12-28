@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import AbaPayWayV2Modal, { AbaPayWayV2ModalData } from "@/components/public/AbaPayWayV2Modal";
 import { DullBobcatCheckbox } from "@/components/public/DullBobcatCheckbox";
+import { trackTikTokEvent } from "@/lib/tiktokPixel";
 
 interface CompletedOrder {
   orderNumber: string;
@@ -51,10 +52,25 @@ function CheckoutContent() {
 
   useEffect(() => () => { toast.dismiss("checkout"); }, []);
 
+  useEffect(() => {
+    trackTikTokEvent("ViewContent", {
+      content_type: "product",
+      currency: "USD",
+      value: Number.isFinite(price) && price >= 0 ? price : undefined,
+      contents: [{ content_id: packageName, content_name: packageName, ...(Number.isFinite(price) && price >= 0 ? { price, quantity: 1 } : {}) }],
+    });
+  }, [packageName, price]);
+
   const priceKHR = Math.round(price * 4100);
 
   const handleCreateOrder = async () => {
     try {
+      trackTikTokEvent("InitiateCheckout", {
+        content_type: "product",
+        currency: "USD",
+        value: Number.isFinite(price) && price >= 0 ? price : undefined,
+        contents: [{ content_id: packageName, content_name: packageName, ...(Number.isFinite(price) && price >= 0 ? { price, quantity: 1 } : {}) }],
+      });
       setIsProcessing(true);
       // Instant modal display for zero perceived wait time
       setPaywayV2ModalData({

@@ -2,3 +2,15 @@ workflows:
   syncSpecToCollection:
     - spec: ../postman/specs/free-fire-box.openapi.yaml
       collection: ../postman/collections/Free Fire VIP Lucky Box
+    - spec: ../postman/specs/khqr-checkout.openapi.yaml
+      collection: ../postman/collections/Game KHQR checkout
+    - spec: ../postman/specs/free-fire-likes.openapi.yaml
+      collection: ../postman/collections/Free Fire Likes verification
+    - spec: ../postman/specs/roblox.openapi.yaml
+      collection: ../postman/collections/Roblox verification
+    - spec: ../postman/specs/paid-draws.json
+      collection: ../postman/collections/Riel paid draws
+    - spec: ../postman/specs/riel-overview.yaml
+      collection: ../postman/collections/Riel overview
+    - spec: ../postman/specs/tiktok-events.openapi.yaml
+      collection: ../postman/collections/TikTok Events

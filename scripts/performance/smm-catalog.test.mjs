@@ -207,7 +207,7 @@ test("homepage streams games and the Free Fire shop links before slow social pla
     "@/lib/services/gameService": {
       getClientGames: async () => [{ supplier: "webbuilder", code: "hok", name: "Honor of Kings", slug: "hok" }],
     },
-    "@/lib/services/bannerService": { getPublicBanners: async () => [] },
+    "@/lib/services/bannerService": { getPublicBanners: async () => [{ id: "fixture", imageUrl: "/banner.png" }] },
     "@/components/public/PromotionalBanner": { PromotionalBanner: textComponent("PROMOTIONS_READY") },
     "@/components/public/HomeCatalogue": { HomeCatalogue: HomeCatalogueFixture },
     "@/components/public/HomeFeaturedPackages": { HomeFeaturedPackages: textComponent("FEATURED_READY") },

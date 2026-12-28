@@ -1,0 +1,4 @@
+$kind: collection
+description: Accepts allowlisted browser events and forwards them to TikTok Events API. Purchase events are emitted only by the server after verified payment.
+variables:
+  baseUrl: http://127.0.0.1:3000

@@ -103,6 +103,7 @@ paths:
     post:
       operationId: receiveKhqrPay
       summary: Receive signed KHQRPay payment updates
+      description: Verify the original request signature and match the provider transaction to an order or a Free Fire, MLBB, Magic Chess or Robux box. Confirm payment with the provider before granting credit. Paid notifications with a missing or unconfirmed purchase are retried.
       parameters:
         - in: header
           name: X-Webhook-Signature
@@ -124,7 +125,7 @@ paths:
         '400': { description: Invalid event }
         '401': { description: Missing or invalid signature }
         '500': { description: Processing failed }
-        '503': { description: Verification incomplete }
+        '503': { description: Payment verification incomplete or paid transaction not yet linked }
 components:
   responses:
     Error:

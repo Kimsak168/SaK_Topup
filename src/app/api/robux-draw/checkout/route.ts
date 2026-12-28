@@ -9,7 +9,7 @@ import {
 } from "@/lib/services/robuxBoxService";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 240;
 
 export async function GET(req: NextRequest) {
   const boxType = req ? new URL(req.url).searchParams.get("boxType") ?? "standard" : "standard";
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: "Invalid box type." }, { status: 400 });
   }
   const quantity = body?.quantity === undefined ? 1 : body.quantity;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > (boxType === "vip" ? 1 : 5)) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
     return NextResponse.json({ success: false, error: "Invalid box quantity." }, { status: 400 });
   }
   if (!playerId || !token) {

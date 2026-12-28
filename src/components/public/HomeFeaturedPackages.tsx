@@ -1,6 +1,7 @@
 "use client";
 
 import { ChristmasLogo } from "./ChristmasLogo";
+import { preloadDraw } from "./drawRequest";
 import { LuckyDrawPoster, type LuckyDrawCategory } from "./LuckyDrawPoster";
 import styles from "./HomeFeaturedPackages.module.css";
 
@@ -24,9 +25,12 @@ export function HomeFeaturedPackages() {
             type="button"
             aria-label={card.game + " Lucky Box" + (card.price ? " · " + card.price : " · coming soon")}
             className={styles.card}
+            onPointerEnter={() => preloadDraw(card.category)}
+            onPointerDown={() => preloadDraw(card.category)}
+            onFocus={() => preloadDraw(card.category)}
             onClick={() => window.dispatchEvent(new CustomEvent("open-lucky-draw", { detail: { category: card.category } }))}
           >
-            <span className={styles.artwork}><LuckyDrawPoster category={card.category} /></span>
+            <span className={styles.artwork}><LuckyDrawPoster category={card.category} transparentBackground /></span>
             <span className={styles.cardTitle} lang="km">{card.title}</span>
             <span className={styles.game}>{card.game}</span>
             <span className={styles.price}>{card.price || "Coming soon"}</span>

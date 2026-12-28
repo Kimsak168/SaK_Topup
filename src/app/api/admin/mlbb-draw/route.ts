@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminAuth } from "@/lib/auth";
 import { MlbbDrawCampaign } from "@/models/MlbbDrawCampaign";
 import { MlbbDrawEntry } from "@/models/MlbbDrawEntry";
-import { isVngzzGameConfigured } from "@/lib/suppliers/vngzz2";
 import {
   ensureMlbbDrawCampaign,
   MLBB_CAMPAIGN_KEY,
   MLBB_REWARD_DEFINITIONS,
   getMlbbPackages,
+  isUsableProduct,
   refreshMlbbDrawDelivery,
   submitMlbbDrawDelivery,
 } from "@/lib/services/mlbbDrawService";
@@ -27,11 +27,12 @@ export async function GET(req: NextRequest) {
       return {
         ...definition,
         gameCategory: "mobile-legends",
-        probability: configured?.probability ?? 0,
+        productImage: product?.customImage || definition.productImage,
+        probability: configured?.probability ?? (["12-diamonds", "19-diamonds", "28-diamonds"].includes(definition.rewardId) ? 30 : 0.5),
         inventoryLimit: configured?.inventoryLimit ?? 0,
         awardedCount: configured?.awardedCount ?? 0,
         isActive: Boolean(configured?.isActive),
-        productAvailable: Boolean(product && product.isAvailable && product.isActive !== false && product.supplierStock !== 0),
+        productAvailable: isUsableProduct(product),
         catalogName: product?.name || null,
       };
     });
@@ -67,19 +68,36 @@ export async function PATCH(req: NextRequest) {
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || maxEntries > 100_000) {
     return NextResponse.json({ success: false, error: "Maximum entries must be between 1 and 100,000." }, { status: 400 });
   }
-  if (typeof body?.isEnabled !== "boolean" || !Array.isArray(body?.rewards) || body.rewards.length !== MLBB_REWARD_DEFINITIONS.length) {
-    return NextResponse.json({ success: false, error: "Campaign status and all four reward configurations are required." }, { status: 400 });
+  if (typeof body?.isEnabled !== "boolean" || !Array.isArray(body?.rewards) || body.rewards.length === 0) {
+    return NextResponse.json({ success: false, error: "Campaign status and reward configurations are required." }, { status: 400 });
   }
 
   const current = await ensureMlbbDrawCampaign();
   const paidBoxEnabled = body.paidBoxEnabled ?? current.paidBoxEnabled === true;
-  const submitted = new Map(body.rewards.map((reward: Record<string, unknown>) => [reward.rewardId, reward]));
-  if (MLBB_REWARD_DEFINITIONS.some((definition) => !submitted.has(definition.rewardId))) {
-    return NextResponse.json({ success: false, error: "The reward pool must contain each configured Mobile Legends reward exactly once." }, { status: 400 });
+  const submitted = new Map<string, Record<string, unknown>>();
+  const validIds = new Set<string>(MLBB_REWARD_DEFINITIONS.map((d) => d.rewardId));
+  for (const reward of body.rewards as Record<string, unknown>[]) {
+    const id = typeof reward?.rewardId === "string" ? reward.rewardId : "";
+    if (!validIds.has(id) || submitted.has(id)) {
+      return NextResponse.json({ success: false, error: "The reward pool contains an invalid or duplicate Mobile Legends reward." }, { status: 400 });
+    }
+    submitted.set(id, reward);
   }
 
-  const mappedRewards = current.rewards.map((saved) => {
-    const input = submitted.get(saved.rewardId) as Record<string, unknown>;
+  const mappedRewards = MLBB_REWARD_DEFINITIONS.map((definition) => {
+    const saved = current.rewards.find((reward) => reward.rewardId === definition.rewardId);
+    const awardedCount = saved?.awardedCount ?? 0;
+    const input = submitted.get(definition.rewardId);
+    if (!input) {
+      return {
+        ...definition,
+        gameCategory: "mobile-legends" as const,
+        probability: saved?.probability ?? 0,
+        inventoryLimit: saved?.inventoryLimit ?? 0,
+        awardedCount,
+        isActive: false,
+      };
+    }
     const probability = Number(input.probability);
     const inventoryLimit = Number(input.inventoryLimit);
     const isActive = input.isActive;
@@ -88,18 +106,15 @@ export async function PATCH(req: NextRequest) {
       !Number.isFinite(probability) || probability < 0 || probability > 100 ||
       Math.abs(probability * 100 - Math.round(probability * 100)) > 0.000001 ||
       !Number.isSafeInteger(inventoryLimit) || inventoryLimit < 0 || inventoryLimit > 1_000_000 ||
-      inventoryLimit < saved.awardedCount
+      (inventoryLimit !== 0 && inventoryLimit < awardedCount)
     ) return null;
 
     return {
-      rewardId: saved.rewardId,
+      ...definition,
       gameCategory: "mobile-legends" as const,
-      productSku: MLBB_REWARD_DEFINITIONS.find((definition) => definition.rewardId === saved.rewardId)!.productSku,
-      rewardName: MLBB_REWARD_DEFINITIONS.find((definition) => definition.rewardId === saved.rewardId)!.rewardName,
-      productImage: MLBB_REWARD_DEFINITIONS.find((definition) => definition.rewardId === saved.rewardId)!.productImage,
       probability,
       inventoryLimit,
-      awardedCount: saved.awardedCount,
+      awardedCount,
       isActive,
     };
   });
@@ -110,29 +125,32 @@ export async function PATCH(req: NextRequest) {
   const rewardValues = mappedRewards as NonNullable<(typeof mappedRewards)[number]>[];
   const enabledRewards = rewardValues.filter((reward) => reward.isActive);
   const enabledBasisPoints = enabledRewards.reduce((sum, reward) => sum + Math.round(reward.probability * 100), 0);
-  if ((body.isEnabled || paidBoxEnabled) && (
+  if (body.isEnabled && (
     enabledRewards.length < 2 ||
     enabledRewards.some((reward) => reward.probability <= 0) ||
     enabledBasisPoints !== 10_000
   )) {
     return NextResponse.json({ success: false, error: "Active reward probabilities must be greater than zero and total exactly 100% before enabling." }, { status: 400 });
   }
-  if (paidBoxEnabled && enabledRewards.length !== MLBB_REWARD_DEFINITIONS.length) return NextResponse.json({ success: false, error: "All four rewards must be active for paid checkout." }, { status: 400 });
 
   if (maxEntries < current.entriesIssued) {
     return NextResponse.json({ success: false, error: "The entry limit cannot be lower than entries already issued." }, { status: 409 });
   }
 
   if (body.isEnabled || paidBoxEnabled) {
-    if (!isVngzzGameConfigured()) {
-      return NextResponse.json({ success: false, error: "The campaign cannot be enabled until VNGZZ2 delivery is configured." }, { status: 409 });
+    if (!process.env.WEBBUILDER_API_KEY?.trim()) {
+      return NextResponse.json({ success: false, error: "The campaign cannot be enabled until WebBuilder delivery is configured." }, { status: 409 });
     }
     const products = await getMlbbPackages();
     const productsBySku = new Map(products.map((product) => [product.supplierProductCode, product]));
-    const unavailable = enabledRewards.find((reward) => {
+    const guaranteed = rewardValues.find(reward => reward.rewardId === "55-diamonds");
+    if (paidBoxEnabled && !guaranteed?.isActive) {
+      return NextResponse.json({ success: false, error: "Activate 55 Diamonds before enabling the paid box." }, { status: 400 });
+    }
+    const required = body.isEnabled ? enabledRewards : enabledRewards.filter(reward => reward.rewardId === "55-diamonds");
+    const unavailable = required.find((reward) => {
       const product = productsBySku.get(reward.productSku);
-      return !product || typeof product.sellingPrice !== "number" || product.sellingPrice <= 0 ||
-        product.isAvailable === false || product.isActive === false || product.supplierStock === 0 ||
+      return !isUsableProduct(product) ||
         (reward.inventoryLimit > 0 && reward.awardedCount >= reward.inventoryLimit);
     });
     if (unavailable) {
@@ -144,7 +162,7 @@ export async function PATCH(req: NextRequest) {
     const campaign = await MlbbDrawCampaign.findOneAndUpdate(
       { key: MLBB_CAMPAIGN_KEY, entriesIssued: { $lte: maxEntries } },
       { $set: { isEnabled: body.isEnabled, paidBoxEnabled, maxEntries, rewards: rewardValues, updatedAt: new Date() } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!campaign) return NextResponse.json({ success: false, error: "Campaign changed while saving. Refresh and try again." }, { status: 409 });
     return NextResponse.json({ success: true, campaign: { campaignId: campaign.campaignId, isEnabled: campaign.isEnabled, paidBoxEnabled: campaign.paidBoxEnabled, maxEntries: campaign.maxEntries, entriesIssued: campaign.entriesIssued } });

@@ -1,0 +1,10 @@
+$kind: collection
+description: ""
+variables:
+  baseUrl: http://127.0.0.1:3132
+scripts:
+  - type: http:afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Response contains a success flag", () => pm.expect(pm.response.json().success).to.be.a("boolean"));
+      if (pm.request.method !== "GET") pm.test("Placeholder credentials cannot authorize changes", () => pm.expect(pm.response.code).to.be.oneOf([400,401,403,404]));

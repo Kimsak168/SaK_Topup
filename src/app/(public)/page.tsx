@@ -1,6 +1,7 @@
+import { ResumePaidBox } from "@/components/public/ResumePaidBox";
 import { Suspense } from "react";
 import { getClientGames } from "@/lib/services/gameService";
-import { type PublicBanner } from "@/lib/services/bannerService";
+import { getPublicBanners } from "@/lib/services/bannerService";
 import { PromotionalBanner } from "@/components/public/PromotionalBanner";
 import { HomeCatalogue } from "@/components/public/HomeCatalogue";
 import { HomeFeaturedPackages } from "@/components/public/HomeFeaturedPackages";
@@ -19,38 +20,15 @@ export const metadata: Metadata = {
   description: "Riel Topup — Game top-up and social media services for Cambodia.",
 };
 
-const homepageBanners = [
-  {
-    id: "riel-welcome",
-    title: "Welcome to Riel Topup",
-    subtitle: "",
-    badge: "",
-    imageUrl: "/images/riel-welcome-banner.webp",
-    targetUrl: "",
-    ctaText: "",
-    accentColor: "pink",
-  },
-  {
-    id: "blue-eyes",
-    title: "Blue lightning eyes",
-    subtitle: "",
-    badge: "",
-    imageUrl: "/images/blue-eyes-banner.webp",
-    targetUrl: "",
-    ctaText: "",
-    accentColor: "cyan",
-  },
-  {
-    id: "riel-store-gold",
-    title: "Riel Store",
-    subtitle: "",
-    badge: "",
-    imageUrl: "/images/riel-store-gold-banner.webp",
-    targetUrl: "",
-    ctaText: "",
-    accentColor: "gold",
-  },
-] satisfies PublicBanner[];
+async function HomeBanners() {
+  const banners = await getPublicBanners().catch(() => []);
+  if (!banners.length) return null;
+  return (
+    <div className="storefront-banner-wrap mb-3 sm:mb-4">
+      <PromotionalBanner banners={banners} />
+    </div>
+  );
+}
 
 async function HomeGames() {
   const games = await getClientGames(undefined, undefined, { throwOnError: true }).catch(() => null);
@@ -67,10 +45,11 @@ async function HomeGames() {
 export default function HomePage() {
   return (
     <div className="storefront-home storefront-container">
+      <ResumePaidBox />
       {/* 1. Promotional Banner */}
-      <div className="storefront-banner-wrap mb-3 sm:mb-4">
-        <PromotionalBanner banners={homepageBanners} />
-      </div>
+      <Suspense fallback={null}>
+        <HomeBanners />
+      </Suspense>
 
       {/* 2. Games Section with Game Icons */}
       <Suspense fallback={<CatalogueSkeleton />}>

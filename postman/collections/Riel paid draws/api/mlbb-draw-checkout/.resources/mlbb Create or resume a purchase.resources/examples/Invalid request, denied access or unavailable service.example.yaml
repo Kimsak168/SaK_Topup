@@ -1,0 +1,22 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/mlbb-draw/checkout"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+        "userId": "string",
+        "zoneId": "string",
+        "checkoutToken": "string",
+        "quantity": 2
+      }
+response:
+  statusCode: 500
+  statusText: Internal Server Error
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 2000

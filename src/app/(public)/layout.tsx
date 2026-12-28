@@ -18,7 +18,7 @@ export default async function PublicCustomerLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="public-theme relative min-h-screen flex flex-col bg-black text-[#F8F5FF] selection:bg-[#7C3AED] selection:text-white">
+    <div className="public-theme relative min-h-screen flex flex-col text-[#F8F5FF] selection:bg-[#7C3AED] selection:text-white">
       <SplashCursor />
 
       <div className="relative z-10 flex flex-col flex-1 w-full min-w-0">

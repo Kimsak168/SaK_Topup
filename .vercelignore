@@ -4,3 +4,10 @@ artifacts
 .local-backups
 .git
 .env*
+telegram-store-bot/
+public/images/products/
+
+.spin-preview/
+/*.mp4
+/weekly*.png
+/spin-icons.png

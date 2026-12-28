@@ -35,6 +35,8 @@ before(async () => {
   };
   const load = loadTestModules(
     {
+      // Fixture requests have no Next.js lifecycle. Keep background polling out of teardown.
+      "next/server": { ...require("next/server"), after: () => {} },
       "@/lib/mongodb": { connectDB: async () => mongoose },
       "@/lib/auth": { requireAdminAuth: async () => ({ authorized: true }) },
       "@/lib/services/telegramNotificationService": {
@@ -228,13 +230,19 @@ test("Admin API can customize Normal and VIP Robux reward odds", async () => {
   );
 });
 
+test("ten standard boxes use the maximum allowed checkout quantity", async () => {
+  const created = await call("create", { playerId: "Saksuuu_KH", checkoutToken: token(), quantity: 10 });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.payment.amount, 6.8);
+});
+
 test("five standard boxes share one payment and retain five distinct entries on retry", async () => {
   const checkoutToken = token();
   const body = { playerId: "Saksuuu_KH", checkoutToken, quantity: 5 };
-  for (const quantity of [0, 1.5, 6, "5"]) {
+  for (const quantity of [0, 1.5, 11, "5"]) {
     assert.equal((await call("create", { ...body, quantity })).status, 400);
   }
-  assert.equal((await call("create", { ...body, boxType: "vip" })).status, 400);
+  assert.equal((await call("create", { ...body, boxType: "unknown" })).status, 400);
   const created = await call("create", body);
   assert.equal(created.status, 201, JSON.stringify(created));
   assert.equal(created.data.payment.amount, 3.4);

@@ -67,9 +67,54 @@ function fulfillmentLabel(order: AdminOrder) {
   return order.fulfillmentStatus;
 }
 
+function OrderStatus({ value }: { value: string }) {
+  const status = value.toLowerCase().replaceAll("_", " ");
+  const color = ["paid", "completed", "delivered"].includes(status) ? "#10b981"
+    : ["failed", "cancelled", "expired"].includes(status) ? "#f43f5e" : "#f59e0b";
+  return (
+    <span className="overview-order-status">
+      <i aria-hidden="true" style={{ backgroundColor: color }} />
+      {status.charAt(0).toUpperCase() + status.slice(1)}
+    </span>
+  );
+}
+
+function OrderSummary({ kpi }: { kpi: KPIStats }) {
+  const usd = (amount: number) => amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const metrics = [
+    { label: "Total orders", value: kpi.totalOrders.toLocaleString(), theme: "teal" },
+    { label: "Completed", value: kpi.completedCount.toLocaleString(), theme: "emerald" },
+    { label: "Pending", value: kpi.pendingCount.toLocaleString(), theme: "bronze" },
+    { label: "Failed", value: kpi.failedCount.toLocaleString(), theme: "navy" },
+    { label: "Revenue from completed orders", value: usd(kpi.totalRevenue), theme: "emerald" },
+    { label: "Today's profit", value: usd(kpi.profitToday ?? 0), theme: "bronze" },
+    { label: "Robux profit today", value: usd(kpi.robuxProfitToday ?? 0), theme: "teal" },
+    { label: "Lucky Draw revenue today", value: usd(kpi.luckyDrawTotalToday ?? 0), theme: "navy",
+      detail: (kpi.luckyDrawCountToday ?? 0) + " paid · " + usd(kpi.luckyDrawProfitToday ?? 0) + " profit" },
+  ];
+  return (
+    <section className="overview-kpi-grid orders-summary" aria-label="Order summary">
+      {metrics.map(metric => (
+        <article key={metric.label} className={"overview-kpi-card overview-kpi-" + metric.theme}>
+          <div className="overview-kpi-top" aria-hidden="true">
+            <span className="overview-kpi-chip" />
+            <span className="overview-kpi-mark"><i /><i /></span>
+          </div>
+          <div className="overview-kpi-body">
+            <h2>{metric.label}</h2>
+            <strong>{metric.value}</strong>
+            {metric.detail && <p>{metric.detail}</p>}
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 export default function AdminOrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [hasTotals, setHasTotals] = useState(false);
@@ -173,13 +218,14 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (background = false) => {
+    if (background && activeRequest.current) return;
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 20000);
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       setLoadError("");
       const params = new URLSearchParams({
         page: String(page),
@@ -202,6 +248,7 @@ export default function AdminOrdersPage() {
       const data = await res.json();
       if (activeRequest.current !== controller) return;
       if (data.success && data.kpi && data.pagination && Array.isArray(data.orders)) {
+        setUpdatedAt(new Date());
         setOrders(data.orders);
         setLoadedQuery(queryKey);
         setTotalPages(data.pagination.totalPages);
@@ -210,12 +257,16 @@ export default function AdminOrdersPage() {
       } else throw new Error("Incomplete orders response");
     } catch (err) {
       if (activeRequest.current !== controller) return;
+      if (background) return;
       console.error("Failed to load orders:", err);
       setLoadedQuery("");
       setLoadError(controller.signal.aborted ? "The orders request timed out." : "Could not load customer orders.");
     } finally {
       window.clearTimeout(timeout);
-      if (activeRequest.current === controller) setLoading(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setLoading(false);
+      }
     }
   }, [page, statusFilter, supplierFilter, debouncedSearch, router, queryKey]);
 
@@ -226,6 +277,21 @@ export default function AdminOrdersPage() {
       activeRequest.current = null;
     };
   }, [search, debouncedSearch, fetchOrders]);
+
+  useEffect(() => {
+    if (selectedOrder || reconcilingId || search !== debouncedSearch || loadedQuery !== queryKey) return;
+    const refresh = () => {
+      if (!document.hidden) void fetchOrders(true);
+    };
+    const timer = window.setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [fetchOrders, selectedOrder, reconcilingId, search, debouncedSearch, loadedQuery, queryKey]);
 
   const handleOpenDetail = (order: AdminOrder) => {
     setSelectedOrder(order);
@@ -335,211 +401,143 @@ export default function AdminOrdersPage() {
   };
 
   return (
-    <div className="admin-page animate-in fade-in duration-300">
+    <div className="admin-page overview-dashboard animate-in fade-in duration-300">
       {/* Top Title & Header */}
-      <div className="admin-page-heading">
+      <div className="overview-heading">
         <div>
-          <h1 className="text-2xl font-black tracking-tight">Customer Orders</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Real MongoDB order log, fulfillment auditing, and customer top-up verification.
-          </p>
+          <h1>Orders</h1>
+          <p>Track payments, check delivery status and review customer orders.</p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border border-white/10 bg-white/5 hover:bg-white/10 transition-all cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
-          </button>
+        <div className="overview-toolbar">
+          <div className="overview-controls">
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="overview-button"
+            >
+              <Download size={16} aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
 
-          <button
-            onClick={() => fetchOrders()}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold text-[#080D18] bg-[#22C55E] hover:bg-[#16A34A] transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>{loading && hasTotals ? "Refreshing..." : "Refresh"}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      {hasTotals && !loadError && (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
-            Total Orders
-          </span>
-          <div className="text-xl font-bold tracking-tight text-[#F8FAFC] mt-1">
-            {kpi.totalOrders}
-          </div>
-        </div>
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#22C55E]">
-            Completed
-          </span>
-          <div className="text-xl font-bold tracking-tight text-[#22C55E] mt-1">
-            {kpi.completedCount}
-          </div>
-        </div>
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#F59E0B]">
-            Pending / Queue
-          </span>
-          <div className="text-xl font-bold tracking-tight text-[#F59E0B] mt-1">
-            {kpi.pendingCount}
-          </div>
-        </div>
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
-            Failed / Errors
-          </span>
-          <div className="text-xl font-bold tracking-tight text-[#EF4444] mt-1">
-            {kpi.failedCount}
-          </div>
-        </div>
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#22C55E]">
-            Completed Revenue
-          </span>
-          <div className="text-xl font-bold tracking-tight text-[#22C55E] mt-1">
-            ${kpi.totalRevenue.toFixed(2)}
-          </div>
-        </div>
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#22C55E]">
-            Today Profit
-          </span>
-          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.profitToday ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
-            ${(kpi.profitToday ?? 0).toFixed(2)}
-          </div>
-        </div>
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
-            Robux Profit Today
-          </span>
-          <div className={`text-xl font-bold tracking-tight mt-1 ${(kpi.robuxProfitToday ?? 0) >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
-            ${(kpi.robuxProfitToday ?? 0).toFixed(2)}
-          </div>
-        </div>
-        <div className="rounded-xl p-4 border border-[#243047] bg-[#111A2B]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#FDE047]">
-            Lucky Draw Today
-          </span>
-          <div className="text-xl font-bold tracking-tight text-[#FDE047] mt-1">
-            ${(kpi.luckyDrawTotalToday ?? 0).toFixed(2)}
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
-            {kpi.luckyDrawCountToday ?? 0} paid · Profit ${(kpi.luckyDrawProfitToday ?? 0).toFixed(2)}
+            <button
+              type="button"
+              onClick={() => fetchOrders()}
+              disabled={loading}
+              className="overview-button overview-button-primary"
+            >
+              <RefreshCw size={16} className={loading ? "overview-spinning" : undefined} aria-hidden="true" />
+              <span>{loading && hasTotals ? "Refreshing…" : "Refresh"}</span>
+            </button>
           </div>
         </div>
       </div>
 
-      )}
-      {/* Filter and Search Bar */}
-      <div className="rounded-xl p-3.5 border border-[#243047] bg-[#111A2B] flex flex-col md:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search by Order #, Player ID, Game, or Customer Name..."
-            className="w-full rounded-lg border border-[#243047] bg-[#151F31] pl-10 pr-4 py-2 text-xs text-[#F8FAFC] placeholder-[#64748B] focus:border-[#22C55E] focus:outline-none focus:ring-1 focus:ring-[#22C55E]"
-          />
-        </div>
+      {hasTotals && !loadError && <OrderSummary kpi={kpi} />}
 
-        <div className="flex items-center gap-2 w-full md:w-auto">
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="rounded-lg border border-[#243047] bg-[#151F31] px-3 py-2 text-xs text-[#F8FAFC] focus:border-[#22C55E] focus:outline-none"
-          >
-            <option value="all">All Statuses</option>
-            <option value="completed">Completed</option>
-            <option value="pending">Pending</option>
-            <option value="failed">Failed</option>
-          </select>
-
-          {/* Supplier Filter */}
-          <select
-            value={supplierFilter}
-            onChange={(e) => {
-              setSupplierFilter(e.target.value);
-              setPage(1);
-            }}
-            className="rounded-lg border border-[#243047] bg-[#151F31] px-3 py-2 text-xs text-[#F8FAFC] focus:border-[#22C55E] focus:outline-none"
-          >
-            <option value="all">All Suppliers</option>
-            <option value="webbuilder">WebBuilder</option>
-            <option value="vngzz2">VNGZZ2</option>
-          </select>
+      <div className="overview-panel overview-recent orders-panel">
+        <div className="overview-recent-header">
+          <h2>Order history</h2>
+          {updatedAt && <span className="orders-refresh-note">Updated {updatedAt.toLocaleTimeString("en-GB")}</span>}
         </div>
-      </div>
+        <div className="orders-filters">
+          <div className="relative flex-1 w-full">
+            <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Search orders" placeholder="Order, player ID, game or name"
+              className="w-full pl-10 pr-4"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 w-full md:w-auto">
+            {/* Status Filter */}
+            <select
+              aria-label="Order status" value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3"
+            >
+              <option value="all">All statuses</option>
+              <option value="completed">Completed</option>
+              <option value="pending">Pending</option>
+              <option value="failed">Failed</option>
+            </select>
+
+            {/* Supplier Filter */}
+            <select
+              aria-label="Supplier" value={supplierFilter}
+              onChange={(e) => {
+                setSupplierFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3"
+            >
+              <option value="all">All suppliers</option>
+              <option value="webbuilder">WebBuilder</option>
+              <option value="vngzz2">VNGZZ2</option>
+            </select>
+          </div>
+        </div>
 
       {/* Orders Table */}
-      <div className="rounded-xl border border-[#243047] bg-[#111A2B] overflow-hidden">
         {loading && loadedQuery !== queryKey ? (
-          <div className="p-16 flex flex-col items-center justify-center gap-3 text-slate-400">
+          <div className="p-16 flex flex-col items-center justify-center gap-3 text-[var(--workspace-muted)]">
             <RefreshCw className="h-6 w-6 animate-spin text-[#22C55E]" />
             <span className="text-xs text-[#94A3B8]">Loading customer orders...</span>
           </div>
         ) : loadError ? (
           <div role="alert" className="p-12 text-center">
             <p>{loadError}</p>
-            <button type="button" className="mt-3 underline" onClick={fetchOrders}>Try again</button>
+            <button type="button" className="mt-3 underline" onClick={() => void fetchOrders()}>Try again</button>
           </div>
         ) : orders.length === 0 ? (
-          <div className="p-16 text-center text-slate-400">
+          <div className="p-16 text-center text-[var(--workspace-muted)]">
             <ShoppingCart className="h-10 w-10 text-slate-600 mx-auto mb-2" />
-            <p className="text-sm font-bold text-slate-300">No orders found</p>
+            <p className="text-sm font-bold text-[var(--workspace-text)]">No orders found</p>
             <p className="text-xs text-slate-500 mt-1">
-              Customer orders placed on the storefront will appear here with live fulfillment details.
+              Try a different search or change the filters.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overview-table-scroll">
             <table className="hidden md:table w-full text-xs text-left">
-              <thead className="bg-[#151F31] text-[#94A3B8] uppercase text-[10px] font-bold border-b border-[#243047]">
+              <thead>
                 <tr>
-                  <th className="py-2.5 px-3.5">Order #</th>
-                  <th className="py-2.5 px-3.5">Game & Package</th>
-                  <th className="py-2.5 px-3.5">Player Details</th>
+                  <th className="py-2.5 px-3.5">Order number</th>
+                  <th className="py-2.5 px-3.5">Game and package</th>
+                  <th className="py-2.5 px-3.5">Player</th>
                   <th className="py-2.5 px-3.5">Amount</th>
-                  <th className="py-2.5 px-3.5">Payment Txn</th>
+                  <th className="py-2.5 px-3.5">Transaction ID</th>
                   <th className="py-2.5 px-3.5">Payment</th>
-                  <th className="py-2.5 px-3.5">Fulfillment</th>
-                  <th className="py-2.5 px-3.5">Timestamps</th>
+                  <th className="py-2.5 px-3.5">Delivery</th>
+                  <th className="py-2.5 px-3.5">Order date</th>
                   <th className="py-2.5 px-3.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#243047]">
+              <tbody className="divide-y divide-[var(--workspace-border)]">
                 {orders.map((order) => {
-                  const payUpper = String(order.paymentStatus).toUpperCase();
-                  const fulUpper = String(order.fulfillmentStatus).toUpperCase();
                   const isReconciling = reconcilingId === order.id;
 
                   return (
                     <tr key={order.id} className="hover:bg-[#151F31]/50 transition-colors">
-                      <td className="py-2.5 px-3.5 font-mono text-[#F8FAFC] font-medium">
+                      <td className="py-2.5 px-3.5 font-mono text-[var(--workspace-text)] font-medium">
                         {order.orderNumber}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-bold text-white">{order.gameName}</div>
-                        <div className="text-slate-400 text-[11px] truncate max-w-xs">
+                        <div className="font-bold text-[var(--workspace-text)]">{order.gameName}</div>
+                        <div className="text-[var(--workspace-muted)] text-[11px] truncate max-w-xs">
                           {order.packageName}
                         </div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-slate-300">
+                      <td className="py-3 px-4 font-mono text-[var(--workspace-text)]">
                         <div>ID: {order.playerId}</div>
                         {order.serverId && (
                           <div className="text-[10px] text-slate-500">
@@ -553,7 +551,7 @@ export default function AdminOrdersPage() {
                         )}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-bold text-white">
+                        <div className="font-bold text-[var(--workspace-text)]">
                           ${order.amount.toFixed(2)} {order.currency || "USD"}
                         </div>
                         <div className={`text-[10px] ${order.profit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
@@ -562,7 +560,7 @@ export default function AdminOrdersPage() {
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px]">
                         {order.transactionId ? (
-                          <span className="text-slate-300 bg-white/5 px-2 py-0.5 rounded border border-white/10 select-all" title={order.transactionId}>
+                          <span className="text-[var(--workspace-text)] bg-white/5 px-2 py-0.5 rounded border border-white/10 select-all" title={order.transactionId}>
                             {order.transactionId.length > 16
                               ? `${order.transactionId.slice(0, 10)}...${order.transactionId.slice(-4)}`
                               : order.transactionId}
@@ -572,36 +570,16 @@ export default function AdminOrdersPage() {
                         )}
                       </td>
                       <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            payUpper === "PAID"
-                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                              : payUpper === "FAILED" || payUpper === "CANCELLED" || payUpper === "EXPIRED"
-                              ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                              : "bg-amber-500/15 text-amber-400 border border-amber-500/30 animate-pulse"
-                          }`}
-                        >
-                          {order.paymentStatus}
-                        </span>
+                        <OrderStatus value={order.paymentStatus} />
                       </td>
                       <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            fulUpper === "COMPLETED" || fulUpper === "DELIVERED"
-                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                              : fulUpper === "FAILED"
-                              ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                              : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                          }`}
-                        >
-                          {fulfillmentLabel(order)}
-                        </span>
+                        <OrderStatus value={fulfillmentLabel(order)} />
                       </td>
-                      <td className="py-3 px-4 text-slate-400 text-[11px] font-mono leading-tight space-y-0.5">
-                        <div>Cr: {new Date(order.createdAt).toLocaleDateString()}</div>
+                      <td className="py-3 px-4 text-[var(--workspace-muted)] text-[11px] font-mono leading-tight space-y-0.5">
+                        <div>{new Date(order.createdAt).toLocaleDateString()}</div>
                         {order.paidAt && (
                           <div className="text-emerald-400/90 text-[10px]">
-                            Pd: {new Date(order.paidAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            Paid at {new Date(order.paidAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </div>
                         )}
                       </td>
@@ -611,7 +589,7 @@ export default function AdminOrdersPage() {
                           onClick={() => handleReconcileOrder(order)}
                           disabled={isReconciling}
                           className="admin-table-action cursor-pointer"
-                          title="Protected Reconcile (Payment & Supplier)"
+                          title="Check payment and delivery"
                         >
                           <ShieldCheck className={`h-3.5 w-3.5 ${isReconciling ? "animate-spin" : ""}`} />
                         </button>
@@ -619,7 +597,7 @@ export default function AdminOrdersPage() {
                           type="button"
                           onClick={() => handleOpenDetail(order)}
                           className="admin-table-action cursor-pointer"
-                          title="View Details"
+                          title="View details"
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </button>
@@ -631,40 +609,38 @@ export default function AdminOrdersPage() {
             </table>
 
             {/* Mobile Cards View (< 768px): Clean, touch-friendly order tracking & reconciliation */}
-            <div className="block md:hidden divide-y divide-[#243047]/60">
+            <div className="block md:hidden divide-y divide-[var(--workspace-border)]/60">
               {orders.map((order) => {
-                const payUpper = String(order.paymentStatus).toUpperCase();
-                const fulUpper = String(order.fulfillmentStatus).toUpperCase();
                 const isReconciling = reconcilingId === order.id;
 
                 return (
-                  <div key={order.id} className="p-3.5 space-y-3 bg-[#111A2B]">
+                  <div key={order.id} className="p-3.5 space-y-3 bg-[var(--workspace-panel)]">
                     {/* Top Header: Order # + Date */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-black text-white">
+                      <span className="font-mono text-xs font-black text-[var(--workspace-text)]">
                         {order.orderNumber}
                       </span>
-                      <span className="text-[10px] text-slate-400 font-mono">
+                      <span className="text-[10px] text-[var(--workspace-muted)] font-mono">
                         {new Date(order.createdAt).toLocaleDateString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                       </span>
                     </div>
 
-                    {/* Game & Package */}
+                    {/* Game and package */}
                     <div>
-                      <div className="font-bold text-white text-xs">{order.gameName}</div>
-                      <div className="text-slate-400 text-xs mt-0.5">{order.packageName}</div>
+                      <div className="font-bold text-[var(--workspace-text)] text-xs">{order.gameName}</div>
+                      <div className="text-[var(--workspace-muted)] text-xs mt-0.5">{order.packageName}</div>
                     </div>
 
                     {/* Player Details & Amount */}
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#243047]/40 text-xs">
-                      <div className="font-mono text-slate-300">
+                      <div className="font-mono text-[var(--workspace-text)]">
                         <div>UID: {order.playerId}</div>
                         {order.playerName && (
                           <div className="text-[10px] text-emerald-400 font-sans">IGN: {order.playerName}</div>
                         )}
                       </div>
                       <div className="text-right">
-                        <div className="font-mono font-bold text-white">
+                        <div className="font-mono font-bold text-[var(--workspace-text)]">
                           ${order.amount.toFixed(2)} {order.currency || "USD"}
                         </div>
                         <div className={`text-[10px] ${order.profit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
@@ -675,31 +651,11 @@ export default function AdminOrdersPage() {
 
                     {/* Status Badges Row */}
                     <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#243047]/40">
-                      <span className="text-[10px] text-slate-400">Payment:</span>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          payUpper === "PAID"
-                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                            : payUpper === "FAILED" || payUpper === "CANCELLED" || payUpper === "EXPIRED"
-                            ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                            : "bg-amber-500/15 text-amber-400 border border-amber-500/30 animate-pulse"
-                        }`}
-                      >
-                        {order.paymentStatus}
-                      </span>
+                      <span className="text-[10px] text-[var(--workspace-muted)]">Payment:</span>
+                      <OrderStatus value={order.paymentStatus} />
 
-                      <span className="text-[10px] text-slate-400 ml-1">Delivery:</span>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          fulUpper === "COMPLETED" || fulUpper === "DELIVERED"
-                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                            : fulUpper === "FAILED"
-                            ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                            : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                        }`}
-                      >
-                        {fulfillmentLabel(order)}
-                      </span>
+                      <span className="text-[10px] text-[var(--workspace-muted)] ml-1">Delivery:</span>
+                      <OrderStatus value={fulfillmentLabel(order)} />
                     </div>
 
                     {/* Action Buttons Row */}
@@ -708,16 +664,16 @@ export default function AdminOrdersPage() {
                         type="button"
                         onClick={() => handleReconcileOrder(order)}
                         disabled={isReconciling}
-                        className="inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-[#243047] bg-[#151F31] hover:bg-[#1C283F] text-xs font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                        className="overview-button"
                       >
                         <ShieldCheck className={`h-3.5 w-3.5 ${isReconciling ? "animate-spin" : ""}`} />
-                        <span>{isReconciling ? "Reconciling..." : "Reconcile"}</span>
+                        <span>{isReconciling ? "Checking..." : "Check status"}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => handleOpenDetail(order)}
-                        className="inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-[#243047] bg-[#151F31] hover:bg-[#1C283F] text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+                        className="overview-button"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         <span>Details</span>
@@ -732,7 +688,7 @@ export default function AdminOrdersPage() {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="p-4 border-t border-white/5 flex items-center justify-between text-xs text-slate-400">
+          <div className="pt-4 flex flex-wrap gap-2 items-center justify-between text-xs text-[var(--workspace-muted)]">
             <span>
               Page {page} of {totalPages}
             </span>
@@ -740,14 +696,14 @@ export default function AdminOrdersPage() {
               <button
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/5 disabled:opacity-50 cursor-pointer"
+                className="overview-button"
               >
                 Previous
               </button>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/5 disabled:opacity-50 cursor-pointer"
+                className="overview-button"
               >
                 Next
               </button>
@@ -760,26 +716,30 @@ export default function AdminOrdersPage() {
       {selectedOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
           <div ref={detailRef} role="dialog" aria-modal="true" aria-label="Order details"
-            className="w-full max-w-2xl p-6 space-y-5 rounded-xl bg-[#111A2B] border border-[#243047] shadow-2xl">
+            className="overview-panel orders-detail w-full max-w-2xl space-y-5 shadow-2xl">
             {/* Modal Header */}
-            <div className="flex items-start justify-between border-b border-[#243047] pb-4">
+            <div className="flex items-start justify-between border-b border-[var(--workspace-border)] pb-4">
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-[#F8FAFC] font-mono">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-bold tracking-tight">
                     {selectedOrder.orderNumber}
                   </h3>
-                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[rgba(34,197,94,0.10)] text-[#22C55E] border border-[rgba(34,197,94,0.3)]">
+                  <span className="orders-supplier">
                     {selectedOrder.supplier}
                   </span>
                 </div>
-                <p className="text-xs text-[#94A3B8] mt-1">
+                <p className="text-xs text-[var(--workspace-muted)] mt-1">
                   Placed on {new Date(selectedOrder.createdAt).toLocaleString()}
                 </p>
+                <div className="mt-2 flex flex-wrap gap-4 text-xs">
+                  <span>Payment <OrderStatus value={selectedOrder.paymentStatus} /></span>
+                  <span>Delivery <OrderStatus value={fulfillmentLabel(selectedOrder)} /></span>
+                </div>
               </div>
               <button
                 onClick={() => setSelectedOrder(null)}
                 aria-label="Close order details"
-                className="p-1 rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#151F31]"
+                className="p-1 rounded-lg text-[var(--workspace-muted)] hover:text-[var(--workspace-text)] hover:bg-[var(--workspace-raised)]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -787,104 +747,104 @@ export default function AdminOrdersPage() {
 
             {/* Content Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="p-3.5 rounded-lg bg-[#151F31] border border-[#243047] space-y-2">
-                <span className="text-[10px] uppercase font-bold text-[#64748B]">
-                  Game & Package
+              <div className="p-3.5 rounded-lg bg-[var(--workspace-raised)] border border-[var(--workspace-border)] space-y-2">
+                <span className="text-sm font-semibold text-[var(--workspace-text)]">
+                  Game and package
                 </span>
-                <p className="font-bold text-[#F8FAFC] text-sm">
+                <p className="font-bold text-[var(--workspace-text)] text-sm">
                   {selectedOrder.gameName}
                 </p>
-                <p className="text-[#94A3B8]">{selectedOrder.packageName}</p>
-                <p className="font-mono text-[11px] text-[#64748B]">
+                <p className="text-[var(--workspace-muted)]">{selectedOrder.packageName}</p>
+                <p className="font-mono text-[11px] text-[var(--workspace-muted)]">
                   Code: {selectedOrder.supplierProductCode}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-[#151F31] border border-[#243047] space-y-2">
-                <span className="text-[10px] uppercase font-bold text-[#64748B]">
-                  Target Account
+              <div className="p-3.5 rounded-lg bg-[var(--workspace-raised)] border border-[var(--workspace-border)] space-y-2">
+                <span className="text-sm font-semibold text-[var(--workspace-text)]">
+                  Player account
                 </span>
-                <p className="font-mono font-bold text-[#F8FAFC]">
+                <p className="font-mono font-bold text-[var(--workspace-text)]">
                   Player ID: {selectedOrder.playerId}
                 </p>
                 {selectedOrder.serverId && (
-                  <p className="font-mono text-[#94A3B8]">
-                    Server/Zone: {selectedOrder.serverId}
+                  <p className="font-mono text-[var(--workspace-muted)]">
+                    Server or zone {selectedOrder.serverId}
                   </p>
                 )}
                 {selectedOrder.playerName && (
-                  <p className="text-[#22C55E] font-semibold">
-                    In-Game Name: {selectedOrder.playerName}
+                  <p className="text-[var(--workspace-accent-text)] font-semibold">
+                    Player name {selectedOrder.playerName}
                   </p>
                 )}
               </div>
 
-              <div className="p-3.5 rounded-lg bg-[#151F31] border border-[#243047] space-y-2">
-                <span className="text-[10px] uppercase font-bold text-[#64748B]">
-                  Financials & Margin
+              <div className="p-3.5 rounded-lg bg-[var(--workspace-raised)] border border-[var(--workspace-border)] space-y-2">
+                <span className="text-sm font-semibold text-[var(--workspace-text)]">
+                  Payment and profit
                 </span>
                 <div className="flex justify-between">
-                  <span className="text-[#94A3B8]">Customer Paid:</span>
-                  <span className="font-bold text-[#F8FAFC]">
+                  <span className="text-[var(--workspace-muted)]">Order amount</span>
+                  <span className="font-bold text-[var(--workspace-text)]">
                     ${selectedOrder.amount.toFixed(2)} USD
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#94A3B8]">Wholesale Cost:</span>
-                  <span className="font-mono text-[#94A3B8]">
+                  <span className="text-[var(--workspace-muted)]">Supplier cost</span>
+                  <span className="font-mono text-[var(--workspace-muted)]">
                     ${selectedOrder.buyingPrice.toFixed(2)} USD
                   </span>
                 </div>
-                <div className="flex justify-between pt-1 border-t border-[#243047]">
-                  <span className="text-[#94A3B8]">Gross Profit:</span>
-                  <span className={`font-bold ${selectedOrder.profit >= 0 ? "text-[#22C55E]" : "text-rose-400"}`}>
+                <div className="flex justify-between pt-1 border-t border-[var(--workspace-border)]">
+                  <span className="text-[var(--workspace-muted)]">Gross profit</span>
+                  <span className={`font-bold ${selectedOrder.profit >= 0 ? "text-[var(--workspace-accent-text)]" : "text-rose-400"}`}>
                     {formatSignedProfit(selectedOrder.profit)} USD
                   </span>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-[#151F31] border border-[#243047] space-y-2">
+              <div className="p-3.5 rounded-lg bg-[var(--workspace-raised)] border border-[var(--workspace-border)] space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold text-[#64748B]">
-                    Payment Gateway
+                  <span className="text-sm font-semibold text-[var(--workspace-text)]">
+                    Payment provider
                   </span>
                   <button
                     type="button"
                     onClick={() => handleReconcileOrder(selectedOrder)}
                     disabled={reconcilingId === selectedOrder.id}
-                    className="px-2.5 py-1 rounded-lg border border-[rgba(34,197,94,0.3)] bg-[rgba(34,197,94,0.10)] hover:bg-[rgba(34,197,94,0.20)] text-[#22C55E] text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                    className="overview-button"
                   >
                     <ShieldCheck className={`h-3 w-3 ${reconcilingId === selectedOrder.id ? "animate-spin" : ""}`} />
-                    <span>Reconcile Now</span>
+                    <span>Check status</span>
                   </button>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#94A3B8]">Method:</span>
-                  <span className="font-bold text-[#F8FAFC] uppercase">
+                  <span className="text-[var(--workspace-muted)]">Method:</span>
+                  <span className="font-bold text-[var(--workspace-text)] uppercase">
                     {selectedOrder.paymentMethod}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-[#94A3B8]">Payment Txn:</span>
-                  <span className="font-mono text-[#22C55E] truncate max-w-[160px] select-all">
+                  <span className="text-[var(--workspace-muted)]">Transaction ID</span>
+                  <span className="font-mono text-[var(--workspace-accent-text)] truncate max-w-[160px] select-all">
                     {selectedOrder.transactionId || "—"}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#94A3B8]">Supplier Order ID:</span>
-                  <span className="font-mono text-[#F8FAFC] truncate max-w-[150px]">
+                  <span className="text-[var(--workspace-muted)]">Supplier order ID</span>
+                  <span className="font-mono text-[var(--workspace-text)] truncate max-w-[150px]">
                     {selectedOrder.supplierOrderId || "Direct API"}
                   </span>
                 </div>
                 {selectedOrder.paidAt && (
                   <div className="flex justify-between text-[11px] text-emerald-400">
-                    <span>Paid At:</span>
+                    <span>Paid at</span>
                     <span>{new Date(selectedOrder.paidAt).toLocaleString()}</span>
                   </div>
                 )}
                 {selectedOrder.fulfilledAt && (
                   <div className="flex justify-between text-[11px] text-emerald-400">
-                    <span>Delivered At:</span>
+                    <span>Delivered at</span>
                     <span>{new Date(selectedOrder.fulfilledAt).toLocaleString()}</span>
                   </div>
                 )}
@@ -893,19 +853,19 @@ export default function AdminOrdersPage() {
 
             {/* Editable Status Form */}
             <div className="space-y-4 pt-2 border-t border-white/10">
-              <h4 className="text-xs font-bold uppercase text-slate-300">
-                Update Order Status & Audit Notes
+              <h4 className="text-base font-semibold text-[var(--workspace-text)]">
+                Order status and notes
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400">
-                    Fulfillment Status
+                  <label htmlFor="editFulfillment" className="text-xs font-semibold text-[var(--workspace-muted)]">
+                    Delivery status
                   </label>
                   <select
-                    value={editFulfillment}
+                    id="editFulfillment" value={editFulfillment}
                     onChange={(e) => setEditFulfillment(e.target.value)}
-                    className="w-full rounded-lg border border-[#243047] bg-[#151F31] px-3 py-2 text-xs text-[#F8FAFC] focus:border-[#22C55E] focus:outline-none"
+                    className="w-full rounded-lg border border-[var(--workspace-border)] bg-[var(--workspace-raised)] px-3 py-2 text-xs text-[var(--workspace-text)] focus:border-[var(--workspace-accent-text)] focus:outline-none"
                   >
                     <option value="NOT_STARTED">Not Started</option>
                     <option value="pending">Pending</option>
@@ -917,41 +877,41 @@ export default function AdminOrdersPage() {
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[#94A3B8]">
-                      Payment Status
+                    <label htmlFor="editPayment" className="text-xs font-semibold text-[var(--workspace-muted)]">
+                      Payment status
                     </label>
-                    <span className="text-[10px] text-[#64748B]">
-                      (Bypass disabled)
+                    <span className="text-[10px] text-[var(--workspace-muted)]">
+                      Provider verified only
                     </span>
                   </div>
                   <select
-                    value={editPayment}
+                    id="editPayment" value={editPayment}
                     onChange={(e) => setEditPayment(e.target.value)}
-                    className="w-full rounded-lg border border-[#243047] bg-[#151F31] px-3 py-2 text-xs text-[#F8FAFC] focus:border-[#22C55E] focus:outline-none"
+                    className="w-full rounded-lg border border-[var(--workspace-border)] bg-[var(--workspace-raised)] px-3 py-2 text-xs text-[var(--workspace-text)] focus:border-[var(--workspace-accent-text)] focus:outline-none"
                   >
                     <option value={selectedOrder.paymentStatus.toLowerCase() === "refunded" ? "refunded" : selectedOrder.paymentStatus.toUpperCase()}>{selectedOrder.paymentStatus.toUpperCase()}</option>
                     {selectedOrder.paymentStatus.toUpperCase() === "PENDING" && <option value="CANCELLED">CANCELLED</option>}
                   </select>
-                  <p className="text-[10px] text-[#64748B]">
-                    Use &ldquo;Reconcile Now&rdquo; to verify payment with the configured provider.
+                  <p className="text-[10px] text-[var(--workspace-muted)]">
+                    Use &ldquo;Check status&rdquo; to verify payment with the configured provider.
                   </p>
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#94A3B8]">
-                  Admin Internal Notes
+                <label htmlFor="editNotes" className="text-xs font-semibold text-[var(--workspace-muted)]">
+                  Internal notes
                 </label>
                 <textarea
                   rows={3}
-                  value={editNotes}
+                  id="editNotes" value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
                   placeholder="Audit notes or transaction references..."
-                  className="w-full rounded-lg border border-[#243047] bg-[#151F31] p-3 text-xs text-[#F8FAFC] placeholder-[#64748B] focus:border-[#22C55E] focus:outline-none"
+                  className="w-full rounded-lg border border-[var(--workspace-border)] bg-[var(--workspace-raised)] p-3 text-xs text-[var(--workspace-text)] placeholder-[var(--workspace-muted)] focus:border-[var(--workspace-accent-text)] focus:outline-none"
                 />
               </div>
               {["completed", "delivered", "failed"].includes(editFulfillment.toLowerCase()) && editFulfillment.toLowerCase() !== selectedOrder.fulfillmentStatus.toLowerCase() && (
-                <label className="flex items-start gap-2 text-xs text-slate-300">
+                <label className="flex items-start gap-2 text-xs text-[var(--workspace-text)]">
                   <input type="checkbox" checked={deliveryVerified} onChange={(event) => setDeliveryVerified(event.target.checked)} />
                   I verified this delivery outcome with the supplier. My notes record the evidence or failure reason.
                 </label>
@@ -961,7 +921,7 @@ export default function AdminOrdersPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedOrder(null)}
-                  className="px-3.5 py-1.5 rounded-lg border border-[#243047] hover:bg-[#151F31] text-xs font-semibold text-[#94A3B8] transition-colors"
+                  className="overview-button"
                 >
                   Cancel
                 </button>
@@ -969,14 +929,14 @@ export default function AdminOrdersPage() {
                   type="button"
                   onClick={handleSaveOrder}
                   disabled={isUpdating}
-                  className="px-4 py-2 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-xs font-bold text-[#080D18] flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors"
+                  className="overview-button overview-button-primary"
                 >
                   {isUpdating ? (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Save className="h-3.5 w-3.5" />
                   )}
-                  <span>Save Changes</span>
+                  <span>Save changes</span>
                 </button>
               </div>
             </div>

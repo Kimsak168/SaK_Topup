@@ -1,3 +1,4 @@
+import { notifyBoxPaymentFailure } from "./boxNotifications";
 import "server-only";
 import crypto from "crypto";
 import mongoose, { type ClientSession } from "mongoose";
@@ -410,10 +411,11 @@ export async function createRobuxBox(playerId: string, token: string, boxType: R
   return { checkout, created };
 }
 
-export async function watchRobuxBoxUntilSettled(orderNumber: string, maxWaitMs = 52_000): Promise<void> {
+export async function watchRobuxBoxUntilSettled(orderNumber: string, maxWaitMs = 180_000): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const interval = Date.now() - started < 30_000 ? 3000 : 15_000;
+    await new Promise((resolve) => setTimeout(resolve, interval));
     try {
       await prepare();
       const doc = await RobuxBoxCheckout.findOne({ orderNumber });
@@ -458,10 +460,11 @@ export async function reconcileRobuxBoxCheckout(initial: IRobuxBoxCheckout): Pro
       throw new RobuxBoxError("Payment details could not be verified. Keep your receipt and contact support.", 503);
     }
     if (payment.state === "EXPIRED" || payment.state === "FAILED") {
-      await RobuxBoxCheckout.updateOne(
+      const transition = await RobuxBoxCheckout.updateOne(
         { _id: checkout._id, paidAt: { $exists: false } },
         { $set: { paymentStatus: payment.state } }
       );
+      if (transition.modifiedCount && payment.state === "FAILED") notifyBoxPaymentFailure(checkout, ROBUX_BOX_CONFIG[checkout.boxType || "standard"].name);
     }
     return (await RobuxBoxCheckout.findById(checkout._id)) || checkout;
   }

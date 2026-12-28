@@ -2,9 +2,11 @@ import "server-only";
 import { connectDB } from "@/lib/mongodb";
 import { FreeFireBoxCheckout, type IFreeFireBoxCheckout } from "@/models/FreeFireBoxCheckout";
 import { MlbbBoxCheckout, type IMlbbBoxCheckout } from "@/models/MlbbBoxCheckout";
+import { MagicChessBoxCheckout, type IMagicChessBoxCheckout } from "@/models/MagicChessBoxCheckout";
 import { RobuxBoxCheckout, type IRobuxBoxCheckout } from "@/models/RobuxBoxCheckout";
 import { reconcileFreeFireBoxCheckout } from "./freeFireBoxService";
 import { reconcileMlbbBoxCheckout } from "./mlbbBoxService";
+import { reconcileMagicChessBoxCheckout } from "./magicChessBoxService";
 import { reconcileRobuxBoxCheckout } from "./robuxBoxService";
 
 export interface ReconciledBoxResult {
@@ -47,6 +49,15 @@ export async function reconcileAnyBoxByRef(ref: {
     };
   }
 
+  const mc = await MagicChessBoxCheckout.findOne(query);
+  if (mc) {
+    const saved = await reconcileMagicChessBoxCheckout(mc);
+    return {
+      orderNumber: saved.orderNumber,
+      paymentStatus: saved.paymentStatus,
+      isPaid: Boolean(saved.paidAt) && saved.paymentStatus === "PAID",
+    };
+  }
   const rbx = await RobuxBoxCheckout.findOne(query);
   if (rbx) {
     const saved = await reconcileRobuxBoxCheckout(rbx);
@@ -71,7 +82,7 @@ export async function reconcileRecentBoxCheckoutsBatch(
   const sort = { lastBackgroundPaymentCheckAt: 1, createdAt: 1 } as const;
   const cutoff = new Date(Date.now() - 40 * 60_000);
 
-  const [ffDocs, mlbbDocs, rbxDocs] = await Promise.all([
+  const [ffDocs, mlbbDocs, mcDocs, rbxDocs] = await Promise.all([
     FreeFireBoxCheckout.find({
       createdAt: { $gte: cutoff },
       paidAt: { $exists: false },
@@ -79,6 +90,12 @@ export async function reconcileRecentBoxCheckoutsBatch(
       paymentStatus: { $in: ["PENDING", "EXPIRED"] },
     }).sort(sort).limit(limit),
     MlbbBoxCheckout.find({
+      createdAt: { $gte: cutoff },
+      paidAt: { $exists: false },
+      transactionId: { $exists: true, $ne: "" },
+      paymentStatus: { $in: ["PENDING", "EXPIRED"] },
+    }).sort(sort).limit(limit),
+    MagicChessBoxCheckout.find({
       createdAt: { $gte: cutoff },
       paidAt: { $exists: false },
       transactionId: { $exists: true, $ne: "" },
@@ -95,11 +112,13 @@ export async function reconcileRecentBoxCheckoutsBatch(
   type Candidate =
     | { kind: "ff"; createdAt: Date; doc: IFreeFireBoxCheckout }
     | { kind: "mlbb"; createdAt: Date; doc: IMlbbBoxCheckout }
+    | { kind: "mc"; createdAt: Date; doc: IMagicChessBoxCheckout }
     | { kind: "rbx"; createdAt: Date; doc: IRobuxBoxCheckout };
 
   const candidates: Candidate[] = [
     ...ffDocs.map((doc) => ({ kind: "ff" as const, createdAt: doc.createdAt, doc })),
     ...mlbbDocs.map((doc) => ({ kind: "mlbb" as const, createdAt: doc.createdAt, doc })),
+    ...mcDocs.map((doc) => ({ kind: "mc" as const, createdAt: doc.createdAt, doc })),
     ...rbxDocs.map((doc) => ({ kind: "rbx" as const, createdAt: doc.createdAt, doc })),
   ].sort((a, b) =>
     (a.doc.lastBackgroundPaymentCheckAt?.getTime() ?? 0) -
@@ -121,6 +140,9 @@ export async function reconcileRecentBoxCheckoutsBatch(
         if (res.paidAt && res.paymentStatus === "PAID") paid += 1;
       } else if (item.kind === "mlbb") {
         const res = await reconcileMlbbBoxCheckout(item.doc);
+        if (res.paidAt && res.paymentStatus === "PAID") paid += 1;
+      } else if (item.kind === "mc") {
+        const res = await reconcileMagicChessBoxCheckout(item.doc);
         if (res.paidAt && res.paymentStatus === "PAID") paid += 1;
       } else {
         const res = await reconcileRobuxBoxCheckout(item.doc);

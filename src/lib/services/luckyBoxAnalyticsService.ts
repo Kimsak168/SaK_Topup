@@ -3,17 +3,20 @@ import "server-only";
 
 import { FreeFireBoxCheckout } from "@/models/FreeFireBoxCheckout";
 import { MlbbBoxCheckout } from "@/models/MlbbBoxCheckout";
+import { MagicChessBoxCheckout } from "@/models/MagicChessBoxCheckout";
 import { RobuxBoxCheckout } from "@/models/RobuxBoxCheckout";
 import { FreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
 import { MlbbDrawEntry } from "@/models/MlbbDrawEntry";
+import { MagicChessDrawEntry } from "@/models/MagicChessDrawEntry";
 import { RobuxDrawEntry } from "@/models/RobuxDrawEntry";
 import { GamePackage } from "@/models/GamePackage";
 import { FREE_FIRE_BOX_CONFIG } from "@/lib/freeFireBoxConfig";
 import { ROBUX_BOX_CONFIG } from "@/lib/robuxBoxConfig";
 
-export type LuckyBoxCategory = "free-fire" | "mlbb" | "robux";
+export type LuckyBoxCategory = "free-fire" | "mlbb" | "magic-chess" | "robux";
 
 export interface LuckyBoxAnalyticsRow {
+  remainingBoxes?: number;
   id: string;
   orderNumber: string;
   gameSlug: string;
@@ -100,10 +103,12 @@ type Options = {
   search?: string;
   today: Date;
   chartStart?: Date;
+  chartZone?: string;
   activeSince?: Date;
 };
 
 interface Box {
+  remainingBoxes?: number;
   _id: string;
   entry?: LinkedEntry;
   boxType?: "standard" | "vip";
@@ -122,6 +127,7 @@ interface Box {
 }
 
 interface Bucket {
+  currency: string;
   createdAt: Date;
   paidAt: Date;
   amount: number;
@@ -137,7 +143,7 @@ function pipeline(category: LuckyBoxCategory, from: string, options: Options): P
   const { status, search, supplier, today, chartStart, activeSince } = options;
   const config = category === "free-fire" ? FREE_FIRE_BOX_CONFIG : ROBUX_BOX_CONFIG;
   const filters: PipelineStage.FacetPipelineStage[] = [];
-  if (supplier && supplier !== "all" && supplier !== (category === "free-fire" ? "webbuilder" : "vngzz2")) {
+  if (supplier && supplier !== "all" && supplier !== (category === "robux" ? "vngzz2" : "webbuilder")) {
     filters.push({ $match: { _id: { $exists: false } } });
   }
   if (status === "completed") filters.push({ $match: { "entry.deliveryStatus": "delivered" } });
@@ -157,10 +163,10 @@ function pipeline(category: LuckyBoxCategory, from: string, options: Options): P
     } });
   }
   if (search) {
-    const name = category === "mlbb" ? "Mobile Legends Lucky Box"
+    const name = category === "magic-chess" ? "Magic Chess Lucky Box" : category === "mlbb" ? "Mobile Legends Lucky Box"
       : { $cond: [{ $eq: ["$boxType", "vip"] }, config.vip.name, config.standard.name] };
     filters.push({ $match: { $expr: { $gte: [{ $indexOfCP: [{ $toLower: { $concat: [
-      "$orderNumber", " ", category === "mlbb" ? "$userId" : "$playerId", " ", name, " ",
+      "$orderNumber", " ", category === "mlbb" || category === "magic-chess" ? "$userId" : "$playerId", " ", name, " ",
       { $ifNull: ["$reward.label", category === "robux" ? "Robux Lucky Box" : "Lucky Box"] },
       " ", { $ifNull: ["$playerName", ""] },
     ] } }, { $literal: search.toLowerCase() }] }, 0] } } });
@@ -168,11 +174,11 @@ function pipeline(category: LuckyBoxCategory, from: string, options: Options): P
   const paid = { $ifNull: ["$paidAt", "$createdAt"] };
   // Only group rows that contribute to exactly the same time windows and chart days.
   const day = (date: string | typeof paid) => chartStart && {
-    $cond: [{ $gte: [date, chartStart] }, { $dateToString: { date, format: "%Y-%m-%d" } }, null],
+    $cond: [{ $gte: [date, chartStart] }, { $dateToString: { date, format: "%Y-%m-%d", timezone: options.chartZone ?? "UTC" } }, null],
   };
   return [
     { $project: {
-      orderNumber: 1, amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1, zoneId: 1,
+      orderNumber: 1, remainingBoxes: 1, amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1, zoneId: 1,
       playerName: 1, paymentStatus: 1, transactionId: 1, paidAt: 1, createdAt: 1,
       "reward.label": 1, "reward.supplierProductCode": 1,
       link: { $convert: { input: "$entryId", to: "objectId", onError: null, onNull: null } },
@@ -183,14 +189,14 @@ function pipeline(category: LuckyBoxCategory, from: string, options: Options): P
     { $facet: {
       totals: [...filters, { $count: "n" }],
       rows: [...filters, { $sort: { createdAt: -1, _id: -1 } }, { $limit: options.limit },
-        { $project: { orderNumber: 1, amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1,
+        { $project: { orderNumber: 1, remainingBoxes: 1, amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1,
           zoneId: 1, playerName: 1, paymentStatus: 1, transactionId: 1, paidAt: 1, createdAt: 1, reward: 1,
           "entry.deliveryStatus": 1, "entry.providerOrderId": 1, "entry.deliveredAt": 1, "entry.deliveryError": 1 } }],
       buckets: [
         { $group: {
           _id: {
             paymentStatus: "$paymentStatus", deliveryStatus: "$entry.deliveryStatus",
-            amount: "$amount", code: "$reward.supplierProductCode",
+            amount: "$amount", code: "$reward.supplierProductCode", currency: { $ifNull: ["$currency", "USD"] },
             today: { $gte: [paid, today] },
             ...(chartStart && {
               createdDay: day("$createdAt"), paidDay: day(paid),
@@ -203,22 +209,23 @@ function pipeline(category: LuckyBoxCategory, from: string, options: Options): P
           count: { $sum: 1 }, createdAt: { $first: "$createdAt" }, paidAt: { $first: paid },
         } },
         { $project: { _id: 0, count: 1, createdAt: 1, paidAt: 1, amount: "$_id.amount",
-          code: "$_id.code", paymentStatus: "$_id.paymentStatus", deliveryStatus: "$_id.deliveryStatus" } },
+          currency: "$_id.currency", code: "$_id.code", paymentStatus: "$_id.paymentStatus", deliveryStatus: "$_id.deliveryStatus" } },
       ],
     } },
   ];
 }
 
 export async function loadLuckyBoxOrders(options: Options) {
-  const [[ff], [mlbb], [robux]] = await Promise.all([
+  const [[ff], [mlbb], [mc], [robux]] = await Promise.all([
     FreeFireBoxCheckout.aggregate<Result>(pipeline("free-fire", FreeFireDrawEntry.collection.name, options)),
     MlbbBoxCheckout.aggregate<Result>(pipeline("mlbb", MlbbDrawEntry.collection.name, options)),
+    MagicChessBoxCheckout.aggregate<Result>(pipeline("magic-chess", MagicChessDrawEntry.collection.name, options)),
     RobuxBoxCheckout.aggregate<Result>(pipeline("robux", RobuxDrawEntry.collection.name, options)),
   ]);
   const rawFfBoxes = ff.rows;
-  const rawMlbbBoxes = mlbb.rows;
+  const zoneBoxes = [...mlbb.rows.map(row => ({ ...row, category: "mlbb" as const })), ...mc.rows.map(row => ({ ...row, category: "magic-chess" as const }))];
   const rawRobuxBoxes = robux.rows;
-  const results = [ff, mlbb, robux];
+  const results = [ff, mlbb, mc, robux];
   const rawCodes = results.flatMap(result => result.buckets.map(bucket => bucket.code)).filter(Boolean);
   const searchCodes = [...new Set(rawCodes.flatMap((code) => {
     const clean = code.trim();
@@ -247,11 +254,11 @@ export async function loadLuckyBoxOrders(options: Options) {
     };
   };
 
-  const categories = ["free-fire", "mlbb", "robux"] as const;
+  const categories = ["free-fire", "mlbb", "magic-chess", "robux"] as const;
   const buckets = results.flatMap((result, i) => result.buckets.map(bucket => {
     const boxCategory = categories[i];
     const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(bucket.paymentStatus, bucket.deliveryStatus);
-    const { profit } = computeFinancials(boxCategory === "free-fire" ? "webbuilder" : "vngzz2",
+    const { profit } = computeFinancials(boxCategory === "robux" || (boxCategory === "mlbb" && !bucket.code?.startsWith("web_product_")) ? "vngzz2" : "webbuilder",
       bucket.amount, bucket.code || "", fulfillmentStatus, bucket.paymentStatus);
     return { ...bucket, boxCategory, fulfillmentStatus,
       amount: bucket.amount * bucket.count, profit: profit * bucket.count };
@@ -267,6 +274,7 @@ export async function loadLuckyBoxOrders(options: Options) {
       return {
         id: String(b._id),
         orderNumber: b.orderNumber,
+        remainingBoxes: b.remainingBoxes,
         gameSlug: b.boxType === "vip" ? "free-fire-vip-lucky-box" : "free-fire-lucky-box",
         gameName: boxCfg.name,
         packageName: b.reward?.label || "Lucky Box",
@@ -295,19 +303,21 @@ export async function loadLuckyBoxOrders(options: Options) {
         boxCategory: "free-fire",
       };
     }),
-    ...rawMlbbBoxes.map((b): LuckyBoxAnalyticsRow => {
+    ...zoneBoxes.map((b): LuckyBoxAnalyticsRow => {
       const linked = b.entry;
       const code = b.reward?.supplierProductCode || "";
+      const supplier = b.category === "magic-chess" || code.startsWith("web_product_") ? "webbuilder" : "vngzz2";
       const amount = Number(b.amount || 0);
       const fulfillmentStatus = mapLuckyBoxFulfillmentStatus(b.paymentStatus, linked?.deliveryStatus);
-      const { buyingPrice, profit, hasKnownCost } = computeFinancials("vngzz2", amount, code, fulfillmentStatus, b.paymentStatus);
+      const { buyingPrice, profit, hasKnownCost } = computeFinancials(supplier, amount, code, fulfillmentStatus, b.paymentStatus);
       return {
         id: String(b._id),
         orderNumber: b.orderNumber,
-        gameSlug: "mlbb-lucky-box",
-        gameName: "Mobile Legends Lucky Box",
+        remainingBoxes: b.remainingBoxes,
+        gameSlug: b.category + "-lucky-box",
+        gameName: b.category === "magic-chess" ? "Magic Chess Lucky Box" : "Mobile Legends Lucky Box",
         packageName: b.reward?.label || "Lucky Box",
-        supplier: "vngzz2",
+        supplier,
         supplierProductCode: code,
         playerId: b.userId,
         serverId: b.zoneId || null,
@@ -329,7 +339,7 @@ export async function loadLuckyBoxOrders(options: Options) {
         errorLog: linked?.deliveryError || "",
         createdAt: b.createdAt,
         updatedAt: b.paidAt || b.createdAt,
-        boxCategory: "mlbb",
+        boxCategory: b.category,
       };
     }),
     ...rawRobuxBoxes.map((b): LuckyBoxAnalyticsRow => {
@@ -342,6 +352,7 @@ export async function loadLuckyBoxOrders(options: Options) {
       return {
         id: String(b._id),
         orderNumber: b.orderNumber,
+        remainingBoxes: b.remainingBoxes,
         gameSlug: b.boxType === "vip" ? "robux-vip-lucky-box" : "robux-lucky-box",
         gameName: boxCfg.name,
         packageName: b.reward?.label || "Robux Lucky Box",

@@ -1,0 +1,8 @@
+$kind: "http-request"
+url: "{{baseUrl}}/api/admin/overview?range=all"
+method: "GET"
+order: 3000
+settings: {}
+description: ""
+queryParams:
+  range: "all"
