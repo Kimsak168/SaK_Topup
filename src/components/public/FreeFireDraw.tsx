@@ -511,9 +511,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const requestDraw = useCallback(async (url: string, options?: RequestInit) => {
     const resolvedUrl = isZoneGame
       ? url.replace("/api/free-fire-draw", drawApiBase)
-      : isRobux
-        ? url.replace("/api/free-fire-draw", "/api/robux-draw")
-        : url;
+      : url;
     const result = options?.cache === "no-store" && !options.method
       ? await loadDrawDetails(resolvedUrl)
       : await fetchDrawJson(resolvedUrl, options);
