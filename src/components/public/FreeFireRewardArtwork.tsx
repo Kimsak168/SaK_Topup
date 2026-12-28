@@ -101,7 +101,7 @@ export function FreeFireRewardArtwork({ rewardKey, image, eager = false }: { rew
     );
   }
   if (rewardKey === "weekly") {
-    return <div className={styles.membershipArtwork}><Image src="/images/packages/freefire-weekly-transparent.webp" alt="" fill sizes="220px" loading={loading} /></div>;
+    return <div className={styles.membershipArtwork}><Image src="/images/packages/ff-weekly.webp" alt="" fill sizes="220px" loading={loading} /></div>;
   }
   if (rewardKey === "weekly-lite") {
     return <div className={styles.membershipArtwork}><Image src="/images/packages/freefire-weekly-transparent.webp" alt="" fill sizes="220px" loading={loading} className={styles.liteArtwork} /><span className={styles.liteTag}>LITE</span></div>;

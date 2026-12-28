@@ -55,7 +55,15 @@ export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "sta
   await ensureDrawIndexes();
   const config = FREE_FIRE_BOX_CONFIG[boxType];
   let campaign = await FreeFireDrawCampaign.findOne({ key: config.campaignKey });
-  if (campaign) return campaign;
+  if (campaign) {
+    const allowedKeys = new Set<string>(config.rewardKeys);
+    const configuredRewards = campaign.rewards.filter((reward) => allowedKeys.has(reward.key));
+    if (configuredRewards.length !== campaign.rewards.length) {
+      campaign.rewards = configuredRewards;
+      await campaign.save();
+    }
+    return campaign;
+  }
 
   const packages = await getFreeFirePackages();
   const rewards = config.rewardKeys.flatMap((key) => {
