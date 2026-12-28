@@ -160,10 +160,7 @@ function KhqrPaymentDialog({
   useEffect(() => {
     if (pollingFinished || data.isLoading || data.transactionId === "generating" ||
         (!data.orderNumber && !data.transactionId && !checkoutToken)) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    let inFlight = false;
-    let refreshOnReturn = false;
+    let active: AbortController | undefined;
     const draw = paymentCheckUrl.endsWith("/checkout/check");
     let manual = false;
     let nextCheck: ReturnType<typeof setTimeout>;
@@ -173,16 +170,16 @@ function KhqrPaymentDialog({
     });
 
     const check = async (requested = false) => {
-      if (signal.aborted) return;
       if (requested) {
         manual = true;
         setIsCheckingPayment(true);
       }
-      if (inFlight) return;
+      if (active) return;
       if (!requested && (document.hidden || Date.now() >= deadline + 900_000)) return;
       clearTimeout(nextCheck);
-      inFlight = true;
-      refreshOnReturn = false;
+      active = new AbortController();
+      const { signal } = active;
+      const startedAt = Date.now();
       try {
         const response = await fetch(paymentCheckUrl, {
           method: "POST", headers: { "Content-Type": "application/json" }, body, signal: drawDeadline(12000, signal),
@@ -206,34 +203,49 @@ function KhqrPaymentDialog({
       } catch {
         if (manual && !signal.aborted) toast.error("Network error", { description: "Could not reach payment server." });
       } finally {
-        inFlight = false;
-        if (manual && !signal.aborted) setIsCheckingPayment(false);
-        manual = false;
+        if (!signal.aborted) {
+          active = undefined;
+          if (manual) setIsCheckingPayment(false);
+          manual = false;
+        }
       }
       if (!signal.aborted && !document.hidden && Date.now() < deadline + 900_000) {
-        // Keep the late-payment window, with fewer requests after QR expiry.
-        nextCheck = setTimeout(check, refreshOnReturn ? 0 : Date.now() >= deadline ? 30000 : draw ? 2000 : 5000);
+        // Count network time towards the interval without overlapping requests.
+        const interval = Date.now() >= deadline ? 10_000 : draw ? 2000 : 5000;
+        nextCheck = setTimeout(check, Math.max(500, interval - (Date.now() - startedAt)));
       }
     };
 
     manualCheck.current = () => { void check(true); };
-    const onReturn = () => {
-      if (document.hidden) return;
-      // A request started before the bank transfer can still report pending.
-      if (inFlight) refreshOnReturn = true;
-      else void check();
+    const pause = () => {
+      clearTimeout(nextCheck);
+      active?.abort();
+      active = undefined;
     };
+    const onReturn = () => {
+      // Do not wait for a pre-transfer request when the bank app hands back control.
+      if (document.hidden) {
+        pause();
+        return;
+      }
+      void check(manual);
+    };
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("offline", pause);
+    window.addEventListener("online", onReturn);
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
     window.addEventListener("pageshow", onReturn);
     nextCheck = setTimeout(check, draw ? 500 : 1500);
     return () => {
       manualCheck.current = null;
-      clearTimeout(nextCheck);
+      pause();
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("offline", pause);
+      window.removeEventListener("online", onReturn);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
       window.removeEventListener("pageshow", onReturn);
-      controller.abort();
     };
   }, [data.orderNumber, data.transactionId, data.isLoading, deadline, pollingFinished, paymentCheckUrl, checkoutToken, successDescription]);
 

@@ -414,7 +414,7 @@ export async function createRobuxBox(playerId: string, token: string, boxType: R
 export async function watchRobuxBoxUntilSettled(orderNumber: string, maxWaitMs = 180_000): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
-    const interval = Date.now() - started < 30_000 ? 3000 : 15_000;
+    const interval = Date.now() - started < 30_000 ? 3000 : 5000;
     await new Promise((resolve) => setTimeout(resolve, interval));
     try {
       await prepare();

@@ -29,7 +29,7 @@ export async function watchOrderPaymentUntilSettled(
 
     while (Date.now() - started < maxWaitMs) {
       // Wait before checking to give the customer time to transfer in ABA
-      const pollIntervalMs = Date.now() - started < 30_000 ? 2500 : 15_000;
+      const pollIntervalMs = Date.now() - started < 30_000 ? 2500 : 5000;
       await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
 
       // Fetch the latest order state to see if client polling or webhook already settled it

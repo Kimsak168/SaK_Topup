@@ -292,7 +292,7 @@ export async function createMagicChessBox(userId: string, token: string, zoneId:
 export async function watchMagicChessBoxUntilSettled(orderNumber: string, maxWaitMs = 180_000): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
-    const interval = Date.now() - started < 30_000 ? 2500 : 15_000;
+    const interval = Date.now() - started < 30_000 ? 2500 : 5000;
     await new Promise((resolve) => setTimeout(resolve, interval));
     try {
       await prepare();
