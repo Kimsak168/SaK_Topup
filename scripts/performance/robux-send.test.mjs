@@ -1,4 +1,4 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { loadTestModules } from "../lib/load-test-module.mjs";
 
@@ -51,8 +51,8 @@ function fixture() {
   });
   const { POST } = load("src/app/api/payment/vngzz2/create/route");
   const service = load("src/lib/services/fulfillmentService");
-  return { calls, service, current: () => order, checkout: sku => POST(new Request("http://localhost", {
-    method: "POST", body: JSON.stringify({ supplier: "vngzz2", gameSlug: "robux-send", playerId: "FixturePlayer", supplierProductCode: sku }),
+  return { calls, service, current: () => order, checkout: (sku, slug = "robux-send") => POST(new Request("http://localhost", {
+    method: "POST", body: JSON.stringify({ supplier: "vngzz2", gameSlug: slug, playerId: "FixturePlayer", supplierProductCode: sku }),
   })) };
 }
 
@@ -73,6 +73,18 @@ test("New Robux order submits only once after payment with the exact supplier fi
   await Promise.all([f.service.triggerAutomaticFulfillment(ref), f.service.triggerAutomaticFulfillment(ref)]);
   assert.deepEqual(f.calls, ["qr", { product_code: "roblox_send_50", game_user_id: "FixturePlayer", reference: ref }]);
   assert.equal((await f.service.reconcileSupplierFulfillment(ref)).fulfillmentStatus, "completed");
+});
+
+test("Synced Robux Send slug checks stock and submits after payment", async () => {
+  const f = fixture();
+  const slug = "vngzz2-robux-send";
+  assert.equal((await f.checkout("roblox_send_1500", slug)).status, 400);
+  assert.equal((await f.checkout("roblox_send_50", slug)).status, 200);
+  const order = f.current();
+  assert.equal(order.robuxAutoDelivery, true);
+  order.paymentStatus = "PAID";
+  await f.service.triggerAutomaticFulfillment(order.orderNumber);
+  assert.deepEqual(f.calls, ["qr", { product_code: "roblox_send_50", game_user_id: "FixturePlayer", reference: order.orderNumber }]);
 });
 
 test("Pre-rollout Robux orders cannot be submitted or retried", async () => {

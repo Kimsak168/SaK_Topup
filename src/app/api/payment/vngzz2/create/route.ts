@@ -1,3 +1,4 @@
+import { robuxSendSlugs } from "@/lib/robuxSend";
 import { after, NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { connectDB } from "@/lib/mongodb";
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (targetOrder.supplier === "vngzz2" && ["robux-send", "robux_send"].includes(targetOrder.gameSlug)) {
+      if (targetOrder.supplier === "vngzz2" && robuxSendSlugs.includes(targetOrder.gameSlug)) {
         if (!targetOrder.robuxAutoDelivery || !(await robuxAvailable(pkg.supplierProductCode))) {
           return NextResponse.json({ success: false, error: "This Robux checkout is unavailable. Start a new order." }, { status: 400 });
         }
@@ -239,7 +240,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const robuxAutoDelivery = cleanSupplier === "vngzz2" && ["robux-send", "robux_send"].includes(cleanGameSlug);
+      const robuxAutoDelivery = cleanSupplier === "vngzz2" && robuxSendSlugs.includes(cleanGameSlug);
       if (robuxAutoDelivery && (!/^roblox_send_[1-9]\d*$/.test(pkg.supplierProductCode) || !(await robuxAvailable(pkg.supplierProductCode)))) {
         return NextResponse.json({ success: false, error: "This Robux amount is unavailable. Choose another package." }, { status: 400 });
       }

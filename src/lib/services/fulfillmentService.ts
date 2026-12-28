@@ -1,3 +1,4 @@
+import { robuxSendSlugs } from "@/lib/robuxSend";
 import "server-only";
 import { connectDB } from "@/lib/mongodb";
 import { Order, IOrder } from "@/models/Order";
@@ -73,7 +74,7 @@ export async function triggerAutomaticFulfillment(
       $nor: [{
         supplier: "vngzz2",
         robuxAutoDelivery: { $ne: true },
-        $or: [{ gameSlug: { $in: ["robux-send", "robux_send"] } }, { supplierProductCode: /^roblox_send_/ }],
+        $or: [{ gameSlug: { $in: robuxSendSlugs } }, { supplierProductCode: /^roblox_send_/ }],
       }],
       fulfillmentStatus: { $in: ["NOT_STARTED", "pending"] },
     },
@@ -499,7 +500,7 @@ export async function reconcileSupplierFulfillment(
   if (order.supplier === "vngzz2") {
     if (String(order.paymentStatus).toUpperCase() !== "PAID") return { success: false, orderNumber, fulfillmentStatus: order.fulfillmentStatus, message: "Payment is not verified." };
 
-    if (!order.robuxAutoDelivery && (["robux-send", "robux_send"].includes(order.gameSlug) || order.supplierProductCode?.startsWith("roblox_send_"))) {
+    if (!order.robuxAutoDelivery && (robuxSendSlugs.includes(order.gameSlug) || order.supplierProductCode?.startsWith("roblox_send_"))) {
       return { success: false, orderNumber, fulfillmentStatus: order.fulfillmentStatus, message: "Existing Robux Send order requires manual review." };
     }
 

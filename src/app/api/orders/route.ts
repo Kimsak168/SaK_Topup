@@ -1,3 +1,4 @@
+import { robuxSendSlugs } from "@/lib/robuxSend";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { connectDB } from "@/lib/mongodb";
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
       packageId: String(pkg._id),
       packageName: pkg.name,
       supplierProductCode: pkg.supplierProductCode,
-      robuxAutoDelivery: cleanSupplier === "vngzz2" && /^roblox_send_[1-9]\d*$/.test(pkg.supplierProductCode) && ["robux-send", "robux_send"].includes(cleanGameSlug),
+      robuxAutoDelivery: cleanSupplier === "vngzz2" && /^roblox_send_[1-9]\d*$/.test(pkg.supplierProductCode) && robuxSendSlugs.includes(cleanGameSlug),
       playerId: cleanPlayerId,
       serverId: serverId ? String(serverId).trim() : undefined,
       playerName: playerName ? String(playerName).trim() : undefined,
