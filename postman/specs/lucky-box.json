@@ -223,7 +223,7 @@
                     "minimum": 1,
                     "maximum": 5,
                     "default": 1,
-                    "description": "VIP accepts only one. Standard boxes cost $0.68 each."
+                    "description": "VIP accepts only one. Standard boxes cost $0.69 each."
                   }
                 }
               }

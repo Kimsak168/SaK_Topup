@@ -6,7 +6,7 @@ import { FreeFireDrawCampaign, type IFreeFireDrawCampaign, type IFreeFireDrawRew
 import { FreeFireDrawEntry, type IFreeFireDrawEntry } from "@/models/FreeFireDrawEntry";
 import { GamePackage } from "@/models/GamePackage";
 import { checkWebBuilderPlayer, createWebBuilderOrder, getWebBuilderOrder } from "@/lib/suppliers/webbuilder";
-import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, FREE_FIRE_DEFAULT_PROBABILITIES, type FreeFireBoxType, type FreeFireRewardKey } from "@/lib/freeFireBoxConfig";
+import { FREE_FIRE_BOX_CONFIG, FREE_FIRE_BOX_REWARD_LABELS, type FreeFireBoxType, type FreeFireRewardKey } from "@/lib/freeFireBoxConfig";
 import { buildVerifyCacheKey, getCachedVerifyResult, setCachedVerifyResult } from "./playerVerifyCache";
 
 export const FREE_FIRE_CAMPAIGN_KEY = "free-fire";
@@ -75,15 +75,12 @@ export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "sta
   const rewards = config.rewardKeys.flatMap((key) => {
     const pkg = packages.find((candidate) => rewardKeyForName(candidate.name, boxType) === key);
     if (!pkg) return [];
-    const defaultProb = boxType === "vip"
-      ? (key === "weekly" || key === "diamonds-11500" || key === "monthly" || key === "3-in-1" ? 25 : 0)
-      : (FREE_FIRE_DEFAULT_PROBABILITIES[key] ?? 0);
     return [{
       key,
       label: FREE_FIRE_BOX_REWARD_LABELS[key],
       supplierProductCode: pkg.supplierProductCode,
       image: pkg.customImage || undefined,
-      probability: defaultProb,
+      probability: key === config.defaultReward ? 100 : 0,
       inventoryLimit: 0,
       awardedCount: 0,
       isEnabled: true,

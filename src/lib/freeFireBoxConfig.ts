@@ -38,7 +38,8 @@ export type CaseRarityTier = "blue" | "purple" | "pink" | "red" | "gold";
 
 export const FREE_FIRE_BOX_CONFIG = {
   standard: {
-    price: 0.68,
+    price: 0.69,
+    defaultReward: "weekly-lite",
     campaignKey: "free-fire",
     name: "Free Fire Lucky Box",
     poster: "/images/lucky-draw/free-fire-packages-poster.webp",
@@ -46,6 +47,7 @@ export const FREE_FIRE_BOX_CONFIG = {
   },
   vip: {
     price: 1.99,
+    defaultReward: "weekly",
     campaignKey: "free-fire-vip",
     name: "Free Fire VIP Lucky Box",
     rewardKeys: FREE_FIRE_VIP_REWARD_KEYS,
@@ -69,25 +71,6 @@ export const FREE_FIRE_BOX_REWARD_LABELS: Record<FreeFireRewardKey, string> = {
   "3-in-1": "3 in 1",
   "diamonds-5600": "5,600 Diamonds",
   "diamonds-11500": "11,500 Diamonds",
-};
-
-export const FREE_FIRE_DEFAULT_PROBABILITIES: Record<FreeFireRewardKey, number> = {
-  "diamonds-25": 40,
-  "weekly-lite": 50,
-  "weekly-lite-2": 10,
-  "weekly-lite-3": 0,
-  "diamonds-100": 0,
-  "weekly-lite-5": 0,
-  weekly: 0,
-  "diamonds-310": 0,
-  "weekly-2": 0,
-  "diamonds-520": 0,
-  "weekly-3": 0,
-  monthly: 0,
-  "weekly-5": 0,
-  "3-in-1": 0,
-  "diamonds-5600": 0,
-  "diamonds-11500": 25,
 };
 
 export const REWARD_RARITY_TIER: Record<string, CaseRarityTier> = {

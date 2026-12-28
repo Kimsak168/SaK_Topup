@@ -307,6 +307,7 @@ function selectMlbbCataloguePackages(
 }
 
 const FREE_FIRE_STANDARD_DISPLAY_KEYS = [
+  "weekly-lite",
   "weekly",
   "monthly",
   "3-in-1",
@@ -1196,7 +1197,6 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const Container = modalMode ? "div" : "main";
   const Heading = modalMode ? "h2" : "h1";
   const displayEntry = entry;
-  const miniPoolRewards = rewardCards.filter((reward) => !reward.key.startsWith("weekly-lite"));
   const paidReveal = paidCheckout && (paymentReady || Boolean(entry));
   const giftStage = paidCheckout && !paymentReady && !entry;
   // Older purchases must display the original pool saved with their checkout.
@@ -1489,13 +1489,13 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
           </div>
         </section>
 
-        {paidCheckout && paymentReady && miniPoolRewards.length > 0 && !fullBoxOpening && !entering && !entry && (
+        {paidCheckout && paymentReady && isZoneGame && rewardCards.length > 0 && !fullBoxOpening && !entering && !entry && (
           <section className={styles.miniPoolSection} aria-label="រង្វាន់ក្នុងប្រអប់">
             <div className={styles.miniPoolHeader} lang="km">
-              <span>រង្វាន់ក្នុងប្រអប់ ({miniPoolRewards.length})</span>
+              <span>រង្វាន់ក្នុងប្រអប់ ({rewardCards.length})</span>
             </div>
-            <div className={styles.miniPoolGrid} data-count={miniPoolRewards.length <= 5 ? "few" : "many"}>
-              {miniPoolRewards.map((reward) => {
+            <div className={styles.miniPoolGrid} data-count={rewardCards.length <= 5 ? "few" : "many"}>
+              {rewardCards.map((reward) => {
                 const rarity = getRewardRarity(reward.key);
                 return (
                   <div key={reward.key} className={styles.miniPoolCard} data-rarity={rarity} title={reward.label}>
