@@ -492,7 +492,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const isZoneGame = isMlbb || isMagicChess;
   const storePackages = useStorePackages(game);
   const standardFire = paidCheckout && !isZoneGame && activeBoxType === "standard";
-  const compactReceipt = modalMode && paidCheckout && !standardFire;
+  const compactReceipt = modalMode && paidCheckout && isZoneGame;
   const config = isMlbb ? MLBB_BOX : isMagicChess ? MAGIC_CHESS_BOX : FREE_FIRE_BOX_CONFIG[activeBoxType];
   const labels: Record<string, string> = isMlbb ? MLBB_LABELS : isMagicChess ? MAGIC_CHESS_LABELS : FREE_FIRE_BOX_REWARD_LABELS;
   const REWARD_CARDS = useMemo(() => config.rewardKeys.map((key) => ({
@@ -1197,6 +1197,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const Container = modalMode ? "div" : "main";
   const Heading = modalMode ? "h2" : "h1";
   const displayEntry = entry;
+  const visibleWinnerKey = entering ? revealedKey : entry?.rewardKey;
   const paidReveal = paidCheckout && (paymentReady || Boolean(entry));
   const giftStage = paidCheckout && !paymentReady && !entry;
   // Older purchases must display the original pool saved with their checkout.
@@ -1309,9 +1310,9 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
           )
         )}
         {paidReveal && !showFirePoster && !showMlbbPoster && !showMagicChessPoster && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
-          <div className={styles.artDrawGrid} data-has-winner={Boolean(revealedKey || (!entering && entry?.rewardKey)) || undefined}>
+          <div className={styles.artDrawGrid} data-has-winner={Boolean(visibleWinnerKey) || undefined}>
             {artDrawCards.map((reward) => {
-              const isRevealed = (entering && revealedKey === reward.key) || (!entering && entry?.rewardKey === reward.key);
+              const isRevealed = visibleWinnerKey === reward.key;
               const isHighlighted = entering && highlightedKey === reward.key;
               return (
                 <div
@@ -1322,15 +1323,15 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
                   aria-label={!isRevealed ? "Riel Topup mystery reward" : reward.label}
                 >
                   <div className={styles.artDrawInner}>
-                    <div className={styles.cardBack} data-card-back="true">
+                    <div className={styles.cardBack} data-card-back="true" aria-hidden={isRevealed}>
                       <span className={styles.cardShimmer} aria-hidden="true" />
                       <Image src="/images/riel-emblem-logo.webp" alt="Riel Topup mystery reward" width={110} height={110} priority />
                     </div>
-                    <div className={styles.artDrawFace}>
+                    {(isZoneGame || isRevealed) && <div className={styles.artDrawFace} aria-hidden={!isRevealed}>
                       <span className={styles.winnerGlow} aria-hidden="true" />
                       <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager />
                       <span className={styles.artDrawLabel}>{reward.label}</span>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               );
@@ -1559,7 +1560,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
 
       {showResult && displayEntry && createPortal((
         <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeResult(); }}>
-          <section ref={resultRef} data-draw-result="true" className={styles.resultModal + (modalMode && !standardFire ? " " + styles.blackGoldResult : "")} role="dialog" aria-modal="true" aria-labelledby="draw-result-title" lang="km">
+          <section ref={resultRef} data-draw-result="true" className={styles.resultModal + (modalMode && (isZoneGame || !paidCheckout) ? " " + styles.blackGoldResult : "")} role="dialog" aria-modal="true" aria-labelledby="draw-result-title" lang="km">
             <DrawReceiptHeader title={displayEntry.simulated ? "សាកល្បង" : paidCheckout ? localizedBoxName : "ប្រអប់សំណាង Free Fire"} onClose={closeResult} />
             <div className={styles.resultMembershipArtwork}><FreeFireRewardArtwork rewardKey={displayEntry.rewardKey} image={rewardCards.find(reward => reward.key === displayEntry.rewardKey)?.image || FALLBACK_ART[displayEntry.rewardKey]} eager /></div>
             <h2 id="draw-result-title" className={compactReceipt ? styles.visuallyHidden : undefined}>{compactReceipt ? displayEntry.rewardLabel : displayEntry.simulated ? "លទ្ធផលសាកល្បង" : "អបអរសាទរ!"}</h2>
