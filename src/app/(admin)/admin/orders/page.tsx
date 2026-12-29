@@ -33,6 +33,7 @@ interface AdminOrder {
   paymentMethod: string;
   paymentStatus: string;
   fulfillmentStatus: string;
+  remainingBoxes?: number;
   transactionId?: string | null;
   paidAt?: string | null;
   fulfilledAt?: string | null;
@@ -292,6 +293,38 @@ export default function AdminOrdersPage() {
       window.removeEventListener("focus", refresh);
     };
   }, [fetchOrders, selectedOrder, reconcilingId, search, debouncedSearch, loadedQuery, queryKey]);
+
+  const [openingOrder, setOpeningOrder] = useState<string | null>(null);
+
+  const handleOpenBox = async (order: AdminOrder, remainingBoxes: number) => {
+    if (!window.confirm(`Open one box from ${order.orderNumber} for player ${order.playerId} and submit the reward for delivery?`)) return;
+    setOpeningOrder(order.id);
+    try {
+      const response = await fetch("/api/admin/orders/open-box", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderNumber: order.orderNumber, remainingBoxes }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to open the box.");
+      toast.success(`Opened ${result.reward}. Delivery: ${result.deliveryStatus}.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not confirm the opening.");
+    } finally {
+      await fetchOrders(true);
+      setOpeningOrder(null);
+    }
+  };
+
+  const openBoxButton = (order: AdminOrder) => {
+    const remaining = order.remainingBoxes ?? (order.fulfillmentStatus === "pending" ? 1 : 0);
+    if (!/^free-fire(?:-lite|-vip)?-lucky-box$/.test(order.gameSlug) ||
+        order.paymentStatus.toUpperCase() !== "PAID" || remaining < 1) return null;
+    return <button type="button" className="overview-button" disabled={openingOrder !== null}
+      onClick={() => void handleOpenBox(order, remaining)}>
+      {openingOrder === order.id ? "Opening…" : "Open for client"}
+    </button>;
+  };
 
   const handleOpenDetail = (order: AdminOrder) => {
     setSelectedOrder(order);
@@ -584,6 +617,7 @@ export default function AdminOrdersPage() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        {openBoxButton(order)}
                         <button
                           type="button"
                           onClick={() => handleReconcileOrder(order)}
@@ -660,6 +694,7 @@ export default function AdminOrdersPage() {
 
                     {/* Action Buttons Row */}
                     <div className="grid grid-cols-2 gap-2 pt-1">
+                      {openBoxButton(order)}
                       <button
                         type="button"
                         onClick={() => handleReconcileOrder(order)}

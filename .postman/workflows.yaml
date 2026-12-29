@@ -14,3 +14,7 @@ workflows:
       collection: ../postman/collections/Riel overview
     - spec: ../postman/specs/tiktok-events.openapi.yaml
       collection: ../postman/collections/TikTok Events
+    - spec: ../postman/specs/admin-open-box.yaml
+      collection: ../postman/collections/Admin Free Fire box opening
+      options:
+        folderStrategy: Tags

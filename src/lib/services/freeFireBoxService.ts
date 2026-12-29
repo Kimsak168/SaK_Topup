@@ -493,6 +493,18 @@ export async function redeemFreeFireBox(token: string, requestId: string = crypt
   if (expectedOrderNumber && checkout.orderNumber !== expectedOrderNumber) throw new FreeFireBoxError("Order not found for this checkout.", 404);
   if (checkout.accountId && checkout.accountId !== accountId) throw new FreeFireBoxError("This order belongs to another customer account.", 403);
   await reconcileFreeFireBoxCheckout(checkout);
+  return openReservedBox(checkout, requestId);
+}
+
+export async function openFreeFireBoxForCustomer(orderNumber: string, remainingBoxes: number) {
+  await prepare();
+  const checkout = await FreeFireBoxCheckout.findOne({ orderNumber });
+  if (!checkout) throw new FreeFireBoxError("Box order not found.", 404);
+  const restored = await restoreLegacyBoxes(checkout);
+  return openReservedBox(restored, `admin-open-${remainingBoxes}`, remainingBoxes);
+}
+
+async function openReservedBox(checkout: IFreeFireBoxCheckout, requestId: string, expectedRemaining?: number) {
   const currentCheckout = await FreeFireBoxCheckout.findById(checkout._id);
   if (!currentCheckout) throw new FreeFireBoxError("Paid box order is unavailable.", 404);
   const paidCheckout = currentCheckout;
@@ -511,6 +523,9 @@ export async function redeemFreeFireBox(token: string, requestId: string = crypt
         return;
       }
       const totalBoxes = Math.max(1, current.totalBoxes || 1);
+      if (expectedRemaining !== undefined && totalBoxes - (current.openedBoxes || 0) !== expectedRemaining) {
+        throw new FreeFireBoxError("The box count changed. Refresh the order before opening another box.", 409);
+      }
       if ((current.openedBoxes || 0) >= totalBoxes) {
         if (totalBoxes === 1 && current.entryId) {
           const previousEntry = await FreeFireDrawEntry.findById(current.entryId).session(dbSession);

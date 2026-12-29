@@ -181,7 +181,14 @@ function pipeline(category: LuckyBoxCategory, from: string, options: Options): P
   };
   return [
     { $project: {
-      orderNumber: 1, remainingBoxes: 1, amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1, zoneId: 1,
+      orderNumber: 1,
+      remainingBoxes: category === "free-fire" ? { $ifNull: ["$remainingBoxes", {
+        $subtract: [
+          { $add: [1, { $size: { $ifNull: ["$extraRewards", []] } }] },
+          { $ifNull: ["$openedBoxes", { $cond: ["$entryId", 1, 0] }] },
+        ],
+      }] } : 1,
+      amount: 1, currency: 1, boxType: 1, playerId: 1, userId: 1, zoneId: 1,
       playerName: 1, paymentStatus: 1, transactionId: 1, paidAt: 1, createdAt: 1,
       "reward.label": 1, "reward.supplierProductCode": 1,
       link: { $convert: { input: "$entryId", to: "objectId", onError: null, onNull: null } },

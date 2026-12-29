@@ -1,0 +1,34 @@
+openapi: 3.0.3
+info:
+  title: Admin Free Fire box opening
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000
+paths:
+  /api/admin/orders/open-box:
+    post:
+      operationId: openCustomerBox
+      summary: Open one paid Free Fire box for its recorded player
+      security:
+        - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderNumber, remainingBoxes]
+              properties:
+                orderNumber: { type: string }
+                remainingBoxes: { type: integer, minimum: 1, maximum: 20 }
+      responses:
+        '200': { description: Saved opening and delivery status }
+        '400': { description: Invalid request }
+        '401': { description: Admin login required }
+        '402': { description: Payment or reservation unconfirmed }
+        '404': { description: Unknown checkout }
+        '409': { description: Box count changed }
+        '503': { description: Opening unavailable }
+components:
+  securitySchemes:
+    admin: { type: http, scheme: bearer }
