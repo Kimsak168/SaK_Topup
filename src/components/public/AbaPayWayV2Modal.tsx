@@ -382,13 +382,6 @@ function KhqrPaymentDialog({
                 <b>Scan to pay</b>
                 <span>or</span>
               </div>
-              {abaLink && !data.isLoading && paymentStatus === "PENDING" && (
-                <a className={styles.abaV2Download} href={abaLink}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/images/aba-logo.webp" alt="" width="24" height="24" />
-                  Open ABA Mobile
-                </a>
-              )}
               <button
                 type="button"
                 className={styles.abaV2Download}
