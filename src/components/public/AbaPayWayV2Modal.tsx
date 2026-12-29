@@ -9,7 +9,6 @@ import QRCode from "qrcode";
 import { getKhqrMerchantName } from "@/lib/khqr";
 import styles from "./AbaPayWayV2Modal.module.css";
 
-const bakongIcon = "/payments/bakong-round.svg";
 
 
 export interface AbaPayWayV2ModalData {
@@ -82,35 +81,32 @@ function KhqrPaymentDialog({
 
   const handleManualCheck = () => manualCheck.current?.();
 
+  const [confirmClose, setConfirmClose] = useState(false);
   const requestClose = () => {
-    if (data.isLoading || data.transactionId === "generating") {
+    if (!data.isLoading && data.transactionId !== "generating" && paymentStatus === "PENDING" && !paymentEnded && !confirmClose) {
+      setConfirmClose(true);
+    } else {
       onClose();
-      return;
     }
-    if (paymentStatus === "PENDING" && !paymentEnded && !window.confirm("Do you want to cancel this order?")) {
-      return;
-    }
-    onClose();
   };
 
   const autoLaunchedRef = useRef<string | null>(null);
+  const providerLink = data.deepLink?.trim();
+  const abaLink = providerLink?.startsWith("abamobilebank://") ? providerLink
+    : data.qrString?.startsWith("000201")
+      ? `abamobilebank://ababank.com?${new URLSearchParams({ type: "payway", qrcode: data.qrString })}`
+      : null;
 
   useEffect(() => {
-    if (data.isLoading || paymentEnded || paymentStatus !== "PENDING") return;
-    let deepLink = data.deepLink?.trim();
-    if (!deepLink?.startsWith("abamobilebank://")) {
-      if (!data.qrString?.startsWith("000201")) return;
-      const query = new URLSearchParams({ type: "payway", qrcode: data.qrString });
-      deepLink = `abamobilebank://ababank.com?${query}`;
-    }
+    if (!abaLink || data.isLoading || paymentEnded || paymentStatus !== "PENDING") return;
     if (autoLaunchedRef.current === data.transactionId) return;
     const isMobile =
       typeof navigator !== "undefined" &&
       /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if (!isMobile) return;
+    if (!isMobile || /TikTok|musical_ly|BytedanceWebview|trill/i.test(navigator.userAgent)) return;
     autoLaunchedRef.current = data.transactionId;
-    window.location.href = deepLink;
-  }, [data.deepLink, data.qrString, data.isLoading, data.transactionId, paymentEnded, paymentStatus]);
+    window.location.href = abaLink;
+  }, [abaLink, data.isLoading, data.transactionId, paymentEnded, paymentStatus]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -307,7 +303,13 @@ function KhqrPaymentDialog({
           </button>
         </header>
 
-        {isSuccess ? (
+        {confirmClose && !paymentEnded ? (
+          <div className={styles.abaV2Unavailable}>
+            <strong>Close this payment screen?</strong>
+            <button type="button" onClick={onClose}>Close payment</button>
+            <button type="button" onClick={() => setConfirmClose(false)}>Keep paying</button>
+          </div>
+        ) : isSuccess ? (
           <div className={styles.abaV2Success} role="status">
             <CheckCircle2 size={52} aria-hidden="true" />
             <h3>Payment received</h3>
@@ -354,8 +356,12 @@ function KhqrPaymentDialog({
                       }
                     }}
                   />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className={styles.bakongMark} src={bakongIcon} alt="" />
+                  <svg className={styles.bakongMark} aria-hidden="true" viewBox="-12 -12 224 224">
+                    <circle cx="100" cy="100" r="112" fill="#fff"/>
+                    <circle cx="100" cy="100" r="100" fill="#e61e26"/>
+                    <path fill="#fff" d="M185 93h-15l-16-16V44h-32L100 20 78 44H46v33l-23 23 23 23v33h32l22 24 22-24h32v-33l16-16h15l-20 21v40h-38l-27 28-27-28H35v-40L8 100l27-28V32h38l27-28 27 28h38v40Z"/>
+                    <path fill="#fff" d="M138 93h-11q-3-6-3-11v-7h-9c-4 0-7-4-15-4s-11 4-15 4h-9v8c0 5-4 8-4 17s4 12 4 17v8h9c4 0 7 4 15 4s11-4 15-4h9v-7q0-5 3-11h11l-3 11v18h-18c-5 0-8 4-17 4s-12-4-17-4H65v-18c0-5-4-9-4-18s4-13 4-18V64h18c5 0 8-4 17-4s12 4 17 4h18v18Z"/>
+                  </svg>
                 </>
               ) : (
                 <div className={styles.abaV2QrLoading}>
@@ -376,6 +382,13 @@ function KhqrPaymentDialog({
                 <b>Scan to pay</b>
                 <span>or</span>
               </div>
+              {abaLink && !data.isLoading && paymentStatus === "PENDING" && (
+                <a className={styles.abaV2Download} href={abaLink}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/images/aba-logo.webp" alt="" width="24" height="24" />
+                  Open ABA Mobile
+                </a>
+              )}
               <button
                 type="button"
                 className={styles.abaV2Download}
