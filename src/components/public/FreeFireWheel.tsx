@@ -1,0 +1,82 @@
+import { useId } from "react";
+
+type Prize = { key: string; label: string; image?: string | null };
+
+const storefrontProducts: Prize[] = [
+  { key: "3-in-1", label: "VIP 3 IN 1", image: "/images/packages/freefire-3in1-transparent.webp" },
+  { key: "diamonds-100", label: "100 Diamonds", image: "/images/packages/ff-100.webp" },
+  { key: "weekly", label: "Weekly", image: "/images/packages/freefire-weekly-transparent.webp" },
+  { key: "monthly", label: "Monthly", image: "/images/packages/freefire-monthly-transparent.webp" },
+  { key: "weekly-lite", label: "Weekly Lite", image: "/images/packages/ff-weeklylite.webp" },
+];
+
+const [bundle, diamonds, weekly, monthly, weeklyLite] = storefrontProducts;
+const vipProducts: Prize[] = [
+  { key: "diamonds-11500", label: "11,500 Diamonds", image: "/images/packages/ff-11500.webp" },
+  diamonds, weekly, bundle, monthly, weeklyLite,
+];
+
+const liteProducts: Prize[] = [
+  { ...weeklyLite, key: "weekly-lite-2", label: "Weekly Lite ×2" },
+  diamonds, weeklyLite,
+  { key: "diamonds-25", label: "25 Diamonds", image: "/images/packages/ff-25.webp" },
+  weekly, bundle, monthly,
+];
+
+export const WHEEL_DURATION = 3600;
+
+export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed = false, winningKey, spinning = false }: {
+  vip?: boolean;
+  lite?: boolean;
+  revealed?: boolean;
+  prizes?: readonly Prize[];
+  winningKey?: string | null;
+  spinning?: boolean;
+}) {
+  const id = useId().replace(/:/g, "");
+  const products = vip ? vipProducts : lite ? liteProducts : storefrontProducts;
+  const count = products.length;
+  const step = 360 / count;
+  const index = prizes.findIndex(prize => prize.key === winningKey);
+  const previewIndex = products.findIndex(product => product.key === winningKey);
+  const winningSegment = previewIndex >= 0 ? previewIndex : index % count;
+  const angle = index < 0 ? 0 : 1440 - winningSegment * step;
+  const half = step * Math.PI / 360;
+  const edgeX = 143 * Math.sin(half);
+  const edgeY = -143 * Math.cos(half);
+  const size = lite ? 52 : 64;
+  const winner = prizes[index];
+  return <svg viewBox="-160 -162 320 322" role="img" aria-label={vip ? "Free Fire VIP lucky draw prize wheel" : lite ? "Free Fire Lite lucky draw prize wheel" : "Free Fire lucky draw prize wheel"} style={{ display: "block", width: "100%", height: "100%", maxHeight: "min(85vw, 430px)" }}>
+    <defs>
+      {["#063bc1", "#7c08bb"].map((color, i) => <radialGradient id={id+i} key={color}><stop stopColor={color}/><stop offset="1" stopColor={i ? "#380465" : "#03174d"}/></radialGradient>)}
+      <radialGradient id={id+"jackpot"}><stop stopColor="#df260d"/><stop offset="1" stopColor="#630013"/></radialGradient>
+      <linearGradient id={id+"gold"} x2="0" y2="1"><stop stopColor="#fff9ae"/><stop offset=".35" stopColor="#ffa600"/><stop offset=".65" stopColor="#fff295"/><stop offset="1" stopColor="#bc5800"/></linearGradient>
+    </defs>
+    <circle r="156" fill={`url(#${id}gold)`} stroke="#ffcd59" strokeWidth="2"/>
+    {Array.from({ length: 36 }, (_, i) => <circle key={i} cy="-150" r="2.7" fill="#fffbdc" transform={`rotate(${10*i})`}/>)}
+    <g style={{ transform: `rotate(${angle}deg)`, transition: spinning ? `transform ${WHEEL_DURATION}ms cubic-bezier(.12,.65,.12,1)` : "none" }}>
+      <circle r="143" fill={`url(#${id}0)`}/>
+      {Array.from({ length: count }, (_, i) => {
+        const prize = revealed && winningSegment === i ? winner : products[i];
+        const jackpot = vip && prize?.key === "diamonds-11500";
+        return <g key={i} transform={`rotate(${i*step})`}>
+        {<path d={`M0 0 L${-edgeX} ${edgeY} A143 143 0 0 1 ${edgeX} ${edgeY} Z`} fill={`url(#${id}${vip && i === 0 ? "jackpot" : vip && i === 3 ? 0 : vip && i >= 4 ? (i+1)%2 : i%2})`} stroke="#ffc24d" strokeWidth="1.7"/>}
+        <g transform={`translate(0,-95) rotate(${-i*step})`}>
+          {jackpot ? <>
+            <image href={prize.image || vipProducts[0].image || undefined} x="-32" y="-27" width="64" height="44"/>
+            <text textAnchor="middle" fill="#ffe276" stroke="#301206" strokeWidth="1.8" paintOrder="stroke" fontWeight="900">
+              <tspan x="0" y="26" fontSize="15">11,500</tspan>
+              <tspan x="0" y="37" fontSize="9">DIAMONDS</tspan>
+            </text>
+          </> : prize ? <>
+          {prize.image && <image href={prize.image} x={-size/2} y={-size*.62} width={size} height={size}/>}
+          <text y={size*.56} textAnchor="middle" fill={vip && i === 0 ? "#ffe276" : "white"} stroke="#170c20" strokeWidth="2" paintOrder="stroke" fontSize={vip && i === 0 ? 10 : Math.min(13,size/5)} fontWeight="900">{prize.label}</text>
+          </> : <text textAnchor="middle" dominantBaseline="central" fontSize="30" fontWeight="900" fill="#ffe9a0">?</text>}
+        </g>
+      </g>; })}
+    </g>
+    <circle r="44" fill="#100e22" stroke={`url(#${id}gold)`} strokeWidth="5"/>
+    <image href="/images/riel-emblem-logo.webp" x="-37" y="-37" width="74" height="74"/>
+    <path d="M-12 -157 L12 -157 L15 -151 L0 -124 L-15 -151 Z" fill="#ee2715" stroke="#ffdd70" strokeWidth="3"/>
+  </svg>;
+}

@@ -10,6 +10,7 @@ import { useDrawResultDialog } from "./useDrawResultDialog";
 import { LuckyDrawPaymentNotice } from "./LuckyDrawPaymentNotice";
 import { FreeFireRewardArtwork } from "./FreeFireRewardArtwork";
 import { CaseOpeningRoulette, type CasePhase } from "./CaseOpeningRoulette";
+import { FreeFireWheel, WHEEL_DURATION } from "./FreeFireWheel";
 import { LuckyDrawPoster } from "./LuckyDrawPoster";
 import { LuckyDrawHelp, LuckyDrawIntro, LuckyDrawProgress } from "./LuckyDrawGuide";
 import AbaPayWayV2Modal, { type AbaPayWayV2ModalData } from "./AbaPayWayV2Modal";
@@ -568,6 +569,8 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const [checkoutEnded, setCheckoutEnded] = useState(false);
   const [paidRewards, setPaidRewards] = useState<DrawReward[] | null>(null);
   const [casePhase, setCasePhase] = useState<CasePhase>("idle");
+  const usesPrizeWheel = game === "free-fire";
+  const [wheelSpinning, setWheelSpinning] = useState(false);
   const [caseWinningKey, setCaseWinningKey] = useState<string | null>(null);
   const [caseSpinNonce, setCaseSpinNonce] = useState(0);
   const pendingWinEntryRef = useRef<DrawEntry | null>(null);
@@ -926,11 +929,13 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
         setRevealedKey(null);
         setHighlightedKey(null);
         const skipOpening = instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        setWheelSpinning(usesPrizeWheel && !skipOpening);
+        setCaseWinningKey(null);
         const baseCards = publicPackages.slice(0, 4);
         const preSpinOrder = getClockwiseOrder(baseCards.length);
         let preSpinDone = false;
         let preSpinPos = 0;
-        const preSpinLoop = (!skipOpening && baseCards.length > 1)
+        const preSpinLoop = (!usesPrizeWheel && !skipOpening && baseCards.length > 1)
           ? (async () => {
             while (!preSpinDone && animationRef.current) {
               setHighlightedKey(baseCards[preSpinOrder[preSpinPos % preSpinOrder.length]].key);
@@ -969,6 +974,12 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
           : [...baseCards.slice(0, 3), wonCard];
         if (skipOpening) {
           setHighlightedKey(won.rewardKey);
+          setRevealedKey(won.rewardKey);
+          setEntry(won);
+          setShowResult(true);
+        } else if (usesPrizeWheel) {
+          await new Promise(resolve => window.setTimeout(resolve, WHEEL_DURATION));
+          if (!animationRef.current) return;
           setRevealedKey(won.rewardKey);
           setEntry(won);
           setShowResult(true);
@@ -1285,32 +1296,24 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
       <div className={styles.shell}>
         {!modalMode && <><LuckyDrawIntro category={currentCategory} /><LuckyDrawProgress verified={Boolean(verifiedPlayer)} completed={Boolean(entry)} paidCheckout={paidCheckout} isPaid={paymentReady} /></>}
         {campaignError && !entry && <div className={styles.campaignAlert} role="alert"><p>Draw details could not be loaded. Check your connection and try again.</p><button type="button" disabled={campaignLoading} onClick={() => { void loadCampaign(); }}>{campaignLoading ? "Checking…" : "Try again"}</button></div>}
-        {showMlbbPoster && (
-          <LuckyDrawPackageGallery
-            catalogue
-            rewards={publicPackages}
-            title="កញ្ចប់ Mobile Legends"
-            guaranteedKey={rewardCards[0].key}
-          />
-        )}
-        {!showMlbbPoster && (giftStage || showFirePoster || showMagicChessPoster) && Boolean(activeRewardSource?.length) && rewardCards.length > 0 && (
-          !isZoneGame ? (
-            <div className={styles.singlePosterStage} data-gift-stage="true">
-              <div className={styles.singlePosterBox}>
-                <LuckyDrawPoster category={currentCategory} transparentBackground />
-              </div>
+        {(giftStage || showFirePoster) && (
+          <div className={styles.singlePosterStage} data-gift-stage="true">
+            <div className={styles.singlePosterBox}>
+              <LuckyDrawPoster category={currentCategory} transparentBackground />
             </div>
-          ) : (
-            <LuckyDrawPackageGallery
-              catalogue
-              rewards={publicPackages}
-              title={localizedBoxName}
-              guaranteedKey={rewardCards.length === 1 ? rewardCards[0].key : undefined}
-            />
-          )
+          </div>
         )}
         {paidReveal && !showFirePoster && !showMlbbPoster && !showMagicChessPoster && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
-          <div className={styles.artDrawGrid} data-has-winner={Boolean(visibleWinnerKey) || undefined}>
+          {usesPrizeWheel ? <FreeFireWheel
+            lite={activeBoxType === "lite"}
+            vip={activeBoxType === "vip"}
+            prizes={rewardCards.some(card => card.key === (caseWinningKey || entry?.rewardKey)) || !(caseWinningKey || entry)
+              ? rewardCards
+              : [...rewardCards, ...artDrawCards.filter(card => card.key === (caseWinningKey || entry?.rewardKey))]}
+            winningKey={entering ? caseWinningKey : entry?.rewardKey}
+            revealed={Boolean(entry) && !entering}
+            spinning={entering && wheelSpinning}
+          /> : <div className={styles.artDrawGrid} data-has-winner={Boolean(visibleWinnerKey) || undefined}>
             {artDrawCards.map((reward) => {
               const isRevealed = visibleWinnerKey === reward.key;
               const isHighlighted = entering && highlightedKey === reward.key;
@@ -1327,7 +1330,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
                       <span className={styles.cardShimmer} aria-hidden="true" />
                       <Image src="/images/riel-emblem-logo.webp" alt="Riel Topup mystery reward" width={110} height={110} priority />
                     </div>
-                    {(isZoneGame || isRevealed) && <div className={styles.artDrawFace} aria-hidden={!isRevealed}>
+                    {isRevealed && <div className={styles.artDrawFace} aria-hidden={!isRevealed}>
                       <span className={styles.winnerGlow} aria-hidden="true" />
                       <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager />
                       <span className={styles.artDrawLabel}>{reward.label}</span>
@@ -1336,9 +1339,9 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
                 </div>
               );
             })}
-          </div>
+          </div>}
         </section>}
-        <section hidden={giftStage || paidReveal} className={styles.rewardSection} aria-labelledby={headingId}>
+        {!paidCheckout && <section className={styles.rewardSection} aria-labelledby={headingId}>
           <div className={styles.sectionHeading} hidden={paidReveal && (entering || Boolean(entry))}>
             <div>
               <span className={styles.step}>{paidCheckout ? "YOUR REWARDS" : sandboxPreview ? "EXPLORE THE REWARDS" : "FREE PROMOTIONAL DRAW"}</span>
@@ -1371,7 +1374,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
             ))}
           </div>
 
-        </section>
+        </section>}
 
         {paidCheckout && paymentReady && !savedFireResult && <div className={styles.paidDrawActions}>
           {recoveredOrderNumber && <small className="block select-text break-all">{recoveredOrderNumber}</small>}
@@ -1384,7 +1387,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
                   : `បានទទួលការទូទាត់។ នៅសល់ ${remainingBoxCount} ប្រអប់។`}
             </p>
           )}
-          {!entry && <button type="button" className={styles.enterButton} onClick={() => void handleEnter()} disabled={entering || checkoutBusy || remainingBoxCount === 0} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Gift size={18} />}{entering ? "កំពុងបើក…" : "បើកប្រអប់"}</button>}
+          {!entry && <button type="button" className={styles.enterButton} onClick={() => void handleEnter()} disabled={entering || checkoutBusy || remainingBoxCount === 0} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Gift size={18} />}{activeBoxType === "vip" ? t(entering ? "Drawing…" : "Spin the VIP wheel", entering ? "កំពុងបង្វិល…" : "បង្វិលកង់សំណាង VIP") : entering ? "កំពុងបើក…" : "បើកប្រអប់"}</button>}
           {fullBoxOpening && !entry && !entering && (
             <button type="button" className={styles.instantOpening} onClick={() => void handleEnter(true)} disabled={checkoutBusy || remainingBoxCount === 0}>
               បើកដោយគ្មានចលនា
@@ -1489,27 +1492,6 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
             {!sandboxPreview && !paidCheckout && campaign?.isOpen && <p className={styles.limitNotice} lang="km">នៅសល់ {campaign.entriesRemaining.toLocaleString()} រង្វាន់។</p>}
           </div>
         </section>
-
-        {paidCheckout && paymentReady && isZoneGame && rewardCards.length > 0 && !fullBoxOpening && !entering && !entry && (
-          <section className={styles.miniPoolSection} aria-label="រង្វាន់ក្នុងប្រអប់">
-            <div className={styles.miniPoolHeader} lang="km">
-              <span>រង្វាន់ក្នុងប្រអប់ ({rewardCards.length})</span>
-            </div>
-            <div className={styles.miniPoolGrid} data-count={rewardCards.length <= 5 ? "few" : "many"}>
-              {rewardCards.map((reward) => {
-                const rarity = getRewardRarity(reward.key);
-                return (
-                  <div key={reward.key} className={styles.miniPoolCard} data-rarity={rarity} title={reward.label}>
-                    <div className={styles.miniPoolArt}>
-                      <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager />
-                    </div>
-                    <span className={styles.miniPoolLabel}>{isZoneGame ? reward.label : reward.label.replace(/\s*Diamonds$/i, " Dia").replace(/^Weekly Lite/i, "Lite")}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
 
         {displayEntry && !showResult && !entering && (
           <button type="button" className={styles.entryReceipt} onClick={() => setShowResult(true)}>

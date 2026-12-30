@@ -30,7 +30,7 @@ export function LuckyDrawIntro({ category }: { category: LuckyDrawCategory }) {
       <div className={styles.introCopy}>
         <span className={styles.eyebrow}><Gift size={16} aria-hidden="true" /> RIEL TOPUP REWARDS</span>
         <p className={styles.headline} lang={locale}>{headline}</p>
-        <p>Choose your game, check the rewards, and verify your account before entering.</p>
+        <p>Choose your game and verify your account before entering.</p>
       </div>
       <nav className={styles.categories} aria-label="Lucky draw categories">
         {categories.map((item) => (

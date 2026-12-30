@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Free Fire paid Lucky Box
   version: 1.2.1
-  description: Server-priced checkouts cost USD 0.69 for standard, USD 1.60 for Lite or USD 1.99 for VIP. Lite offers Weekly Lite x2, 100 Diamonds, Weekly Lite and 25 Diamonds, each with a default 25% chance. The default Standard reward is Weekly Lite (100%) and the default VIP reward is Weekly (100%). Settlement is verified before redemption; a token cannot switch box types. VIP has its own campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1. Authenticated Free Fire campaign administration accepts boxType (standard by default) as a GET query parameter and PATCH body field, with independent odds, inventory and paidBoxEnabled settings. Omitted paidBoxEnabled preserves its value. Free promotion settings are independent of paid checkout.
+  description: Server-priced checkouts cost USD 0.69 for standard, USD 1.60 for Lite or USD 1.99 for VIP. Lite offers Weekly Lite x2, 100 Diamonds, Weekly Lite and 25 Diamonds, each with a default 25% chance, plus Weekly, 3 in 1 and Monthly at 0% until the administrator assigns odds. The default Standard reward is Weekly Lite (100%) and the default VIP reward is Weekly (100%). Settlement is verified before redemption; a token cannot switch box types. VIP has its own campaign with Weekly, 11500 Diamonds, Monthly and 3-in-1. Authenticated Free Fire campaign administration accepts boxType (standard by default) as a GET query parameter and PATCH body field, with independent odds, inventory and paidBoxEnabled settings. Omitted paidBoxEnabled preserves its value. Free promotion settings are independent of paid checkout.
 servers:
   - url: http://localhost:3000
 paths:

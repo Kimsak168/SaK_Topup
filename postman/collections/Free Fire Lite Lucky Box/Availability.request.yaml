@@ -9,12 +9,12 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test("Lite is available at USD 1.60 with four winnable prizes", () => {
+      pm.test("Lite is available at USD 1.60 with seven configured prizes", () => {
         pm.response.to.have.status(200);
         const data = pm.response.json();
         pm.expect(data.boxType).to.eql("lite");
         pm.expect(data.isOpen).to.eql(true);
         pm.expect(data.price).to.eql(1.6);
-        pm.expect(data.rewards.map(r => r.key)).to.have.members(["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25"]);
-        pm.expect(data.rewards.every(r => r.probability === 25)).to.eql(true);
+        pm.expect(data.rewards.map(r => r.key)).to.have.members(["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25", "weekly", "3-in-1", "monthly"]);
+        pm.expect(data.rewards.every(r => r.probability === (["weekly", "3-in-1", "monthly"].includes(r.key) ? 0 : 25))).to.eql(true);
       });

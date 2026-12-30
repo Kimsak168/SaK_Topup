@@ -83,7 +83,7 @@ export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "sta
       supplierProductCode: pkg.supplierProductCode,
       image: pkg.customImage || undefined,
       probability: boxType === "lite"
-        ? 25
+        ? (["weekly", "3-in-1", "monthly"].includes(key) ? 0 : 25)
         : (key === config.defaultReward ? 100 : 0),
       inventoryLimit: 0,
       awardedCount: 0,
@@ -98,11 +98,8 @@ export async function ensureFreeFireDrawCampaign(boxType: FreeFireBoxType = "sta
     // Reconcile only the observed lineup. Preserve counts and limits from the current document.
     const updated = await FreeFireDrawCampaign.findOneAndUpdate(
       { _id: campaign._id, "rewards.key": { $nin: missing.map(reward => reward.key) }, rewards: { $size: savedKeys.length } },
-      [{ $set: { rewards: { $concatArrays: [
-        { $map: { input: "$rewards", as: "reward", in: { $mergeObjects: ["$$reward", { probability: 25 }] } } },
-        { $literal: missing },
-      ] } } }],
-      { updatePipeline: true, returnDocument: "after" },
+      { $push: { rewards: { $each: missing } } },
+      { returnDocument: "after" },
     );
     return updated ?? FreeFireDrawCampaign.findById(campaign._id).orFail();
   }

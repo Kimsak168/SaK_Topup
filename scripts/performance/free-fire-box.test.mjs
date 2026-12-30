@@ -446,7 +446,7 @@ test("background reconciliation rotates pending purchases across sweeps", async 
   assert.equal((await service.findFreeFireBox(second.checkoutToken)).paymentStatus, "PAID");
 });
 
-test("Lite charges USD 1.60 and delivers each of its four prizes on a resumed purchase", async () => {
+test("Lite charges USD 1.60 and delivers each of its four default positive-weight prizes on a resumed purchase", async () => {
   const keys = ["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25"];
   for (const [index, key] of keys.entries()) {
     const checkoutToken = token();
@@ -477,9 +477,9 @@ test("Lite restores missing catalogue rewards after sync without duplicating pri
   const results = await Promise.all([state(), state()]);
   for (const result of results) {
     assert.equal(result.isOpen, true);
-    assert.equal(result.rewards.length, 4);
-    assert.equal(new Set(result.rewards.map(reward => reward.key)).size, 4);
-    assert.ok(result.rewards.every(reward => reward.probability === 25));
+    assert.equal(result.rewards.length, 7);
+    assert.equal(new Set(result.rewards.map(reward => reward.key)).size, 7);
+    assert.ok(result.rewards.every(reward => reward.probability === (["weekly", "3-in-1", "monthly"].includes(reward.key) ? 0 : 25)));
   }
   const saved = await Campaign.findOne({ key: "free-fire-lite" });
   assert.equal(saved.rewards.find(reward => reward.key === "weekly-lite").awardedCount, 2);

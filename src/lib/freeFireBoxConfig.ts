@@ -50,7 +50,7 @@ export const FREE_FIRE_BOX_CONFIG = {
     defaultReward: "weekly-lite",
     campaignKey: "free-fire-lite",
     name: "Free Fire Lite Lucky Box",
-    rewardKeys: ["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25"],
+    rewardKeys: ["weekly-lite-2", "diamonds-100", "weekly-lite", "diamonds-25", "weekly", "3-in-1", "monthly"],
   },
   vip: {
     price: 1.99,
