@@ -31,7 +31,7 @@ export function HomeFeaturedPackages() {
             onFocus={() => preloadDraw(card.category)}
             onClick={() => window.dispatchEvent(new CustomEvent("open-lucky-draw", { detail: { category: card.category } }))}
           >
-            <span className={styles.artwork}><LuckyDrawPoster category={card.category} transparentBackground /></span>
+            <span className={styles.artwork}><LuckyDrawPoster storefront category={card.category} transparentBackground /></span>
             <span className={styles.cardTitle} lang="km">{card.title}</span>
             <span className={styles.game}>{card.game}</span>
             <span className={styles.price}>{card.price || "Coming soon"}</span>

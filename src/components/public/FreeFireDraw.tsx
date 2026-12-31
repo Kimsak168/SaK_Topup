@@ -10,7 +10,7 @@ import { useDrawResultDialog } from "./useDrawResultDialog";
 import { LuckyDrawPaymentNotice } from "./LuckyDrawPaymentNotice";
 import { FreeFireRewardArtwork } from "./FreeFireRewardArtwork";
 import { CaseOpeningRoulette, type CasePhase } from "./CaseOpeningRoulette";
-import { FreeFireWheel, WHEEL_DURATION } from "./FreeFireWheel";
+import { FreeFireWheel, startWheel, wheelAngle } from "./FreeFireWheel";
 import { LuckyDrawPoster } from "./LuckyDrawPoster";
 import { LuckyDrawHelp, LuckyDrawIntro, LuckyDrawProgress } from "./LuckyDrawGuide";
 import AbaPayWayV2Modal, { type AbaPayWayV2ModalData } from "./AbaPayWayV2Modal";
@@ -570,7 +570,8 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const [paidRewards, setPaidRewards] = useState<DrawReward[] | null>(null);
   const [casePhase, setCasePhase] = useState<CasePhase>("idle");
   const usesPrizeWheel = game === "free-fire";
-  const [wheelSpinning, setWheelSpinning] = useState(false);
+  const rotorRef = useRef<SVGGElement>(null);
+  const spinRef = useRef<ReturnType<typeof startWheel> | null>(null);
   const [caseWinningKey, setCaseWinningKey] = useState<string | null>(null);
   const [caseSpinNonce, setCaseSpinNonce] = useState(0);
   const pendingWinEntryRef = useRef<DrawEntry | null>(null);
@@ -597,6 +598,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
 
   useEffect(() => () => {
     animationRef.current = false;
+    spinRef.current?.cancel();
   }, []);
 
   const loadCampaign = useCallback(async () => {
@@ -929,7 +931,9 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
         setRevealedKey(null);
         setHighlightedKey(null);
         const skipOpening = instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        setWheelSpinning(usesPrizeWheel && !skipOpening);
+        if (usesPrizeWheel && !skipOpening && rotorRef.current?.animate) {
+          spinRef.current = startWheel(rotorRef.current);
+        }
         setCaseWinningKey(null);
         const baseCards = publicPackages.slice(0, 4);
         const preSpinOrder = getClockwiseOrder(baseCards.length);
@@ -978,7 +982,11 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
           setEntry(won);
           setShowResult(true);
         } else if (usesPrizeWheel) {
-          await new Promise(resolve => window.setTimeout(resolve, WHEEL_DURATION));
+          const target = wheelAngle(activeBoxType === "vip", activeBoxType === "lite", won.rewardKey,
+            rewardCards.findIndex(card => card.key === won.rewardKey));
+          await spinRef.current?.land(target);
+          if (!animationRef.current) return;
+          await new Promise(resolve => window.setTimeout(resolve, 550));
           if (!animationRef.current) return;
           setRevealedKey(won.rewardKey);
           setEntry(won);
@@ -1013,6 +1021,8 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
       setVerificationMessage(error instanceof Error ? error.message : "The free draw is temporarily unavailable.");
       setEntering(false);
     } finally {
+      spinRef.current?.cancel();
+      spinRef.current = null;
       openingInFlight.current = false;
       if (!(paidCheckout && pendingWinEntryRef.current)) {
         setEntering(false);
@@ -1312,7 +1322,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
               : [...rewardCards, ...artDrawCards.filter(card => card.key === (caseWinningKey || entry?.rewardKey))]}
             winningKey={entering ? caseWinningKey : entry?.rewardKey}
             revealed={Boolean(entry) && !entering}
-            spinning={entering && wheelSpinning}
+            rotorRef={rotorRef}
           /> : <div className={styles.artDrawGrid} data-has-winner={Boolean(visibleWinnerKey) || undefined}>
             {artDrawCards.map((reward) => {
               const isRevealed = visibleWinnerKey === reward.key;

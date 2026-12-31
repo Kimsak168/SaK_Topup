@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type Ref } from "react";
 
 type Prize = { key: string; label: string; image?: string | null };
 
@@ -23,15 +23,45 @@ const liteProducts: Prize[] = [
   weekly, bundle, monthly,
 ];
 
-export const WHEEL_DURATION = 3600;
+export function wheelAngle(vip: boolean, lite: boolean, key: string, fallbackIndex: number) {
+  const products = vip ? vipProducts : lite ? liteProducts : storefrontProducts;
+  const position = products.findIndex(product => product.key === key);
+  const segment = position >= 0 ? position : Math.max(0, fallbackIndex) % products.length;
+  return -segment * 360 / products.length;
+}
 
-export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed = false, winningKey, spinning = false }: {
+// Keep the same angular speed when switching from waiting to deceleration.
+const lapMs = 720;
+export function startWheel(rotor: SVGGElement) {
+  const waiting = rotor.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+    { duration: lapMs, iterations: Infinity });
+  let active = waiting;
+  return {
+    cancel: () => active.cancel(),
+    async land(target: number) {
+      const current = Number(waiting.currentTime) % lapMs * 360 / lapMs;
+      const distance = 720 + (target - current + 720) % 360;
+      waiting.cancel();
+      active = rotor.animate([
+        { transform: `rotate(${current}deg)` },
+        { transform: `rotate(${current + distance}deg)` },
+      ], {
+        duration: distance * lapMs / 180,
+        easing: "cubic-bezier(.3,.6,.55,1)",
+        fill: "forwards",
+      });
+      await active.finished;
+    },
+  };
+}
+
+export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed = false, winningKey, rotorRef }: {
   vip?: boolean;
   lite?: boolean;
   revealed?: boolean;
   prizes?: readonly Prize[];
   winningKey?: string | null;
-  spinning?: boolean;
+  rotorRef?: Ref<SVGGElement>;
 }) {
   const id = useId().replace(/:/g, "");
   const products = vip ? vipProducts : lite ? liteProducts : storefrontProducts;
@@ -40,7 +70,8 @@ export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed
   const index = prizes.findIndex(prize => prize.key === winningKey);
   const previewIndex = products.findIndex(product => product.key === winningKey);
   const winningSegment = previewIndex >= 0 ? previewIndex : index % count;
-  const angle = index < 0 ? 0 : 1440 - winningSegment * step;
+  const angle = index < 0 ? 0 : -winningSegment * step;
+  const correction = angle < -180 ? -360 - angle : -angle;
   const half = step * Math.PI / 360;
   const edgeX = 143 * Math.sin(half);
   const edgeY = -143 * Math.cos(half);
@@ -54,7 +85,7 @@ export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed
     </defs>
     <circle r="156" fill={`url(#${id}gold)`} stroke="#ffcd59" strokeWidth="2"/>
     {Array.from({ length: 36 }, (_, i) => <circle key={i} cy="-150" r="2.7" fill="#fffbdc" transform={`rotate(${10*i})`}/>)}
-    <g style={{ transform: `rotate(${angle}deg)`, transition: spinning ? `transform ${WHEEL_DURATION}ms cubic-bezier(.12,.65,.12,1)` : "none" }}>
+    <g ref={rotorRef} style={{ transform: `rotate(${angle}deg)`, transformOrigin: "0 0" }}>
       <circle r="143" fill={`url(#${id}0)`}/>
       {Array.from({ length: count }, (_, i) => {
         const prize = revealed && winningSegment === i ? winner : products[i];
@@ -62,6 +93,7 @@ export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed
         return <g key={i} transform={`rotate(${i*step})`}>
         {<path d={`M0 0 L${-edgeX} ${edgeY} A143 143 0 0 1 ${edgeX} ${edgeY} Z`} fill={`url(#${id}${vip && i === 0 ? "jackpot" : vip && i === 3 ? 0 : vip && i >= 4 ? (i+1)%2 : i%2})`} stroke="#ffc24d" strokeWidth="1.7"/>}
         <g transform={`translate(0,-95) rotate(${-i*step})`}>
+          <g style={{ transform: `rotate(${correction}deg)`, transition: winningKey && !revealed ? "transform 600ms ease-out" : "none" }}>
           {jackpot ? <>
             <image href={prize.image || vipProducts[0].image || undefined} x="-32" y="-27" width="64" height="44"/>
             <text textAnchor="middle" fill="#ffe276" stroke="#301206" strokeWidth="1.8" paintOrder="stroke" fontWeight="900">
@@ -72,6 +104,7 @@ export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed
           {prize.image && <image href={prize.image} x={-size/2} y={-size*.62} width={size} height={size}/>}
           <text y={size*.56} textAnchor="middle" fill={vip && i === 0 ? "#ffe276" : "white"} stroke="#170c20" strokeWidth="2" paintOrder="stroke" fontSize={vip && i === 0 ? 10 : Math.min(13,size/5)} fontWeight="900">{prize.label}</text>
           </> : <text textAnchor="middle" dominantBaseline="central" fontSize="30" fontWeight="900" fill="#ffe9a0">?</text>}
+          </g>
         </g>
       </g>; })}
     </g>
