@@ -477,13 +477,13 @@ function LuckyDrawPackageGallery({ rewards, title, guaranteedKey, catalogue = fa
   );
 }
 
-type FreeFireDrawProps = { resumeOrder?: string; modalMode?: boolean; sandboxPreview?: boolean; paidCheckout?: boolean; boxType?: FreeFireBoxType; game?: "free-fire" | "mobile-legends" | "magic-chess" };
+type FreeFireDrawProps = { resumeOrder?: string; recoveryToken?: string; modalMode?: boolean; sandboxPreview?: boolean; paidCheckout?: boolean; boxType?: FreeFireBoxType; game?: "free-fire" | "mobile-legends" | "magic-chess" };
 
 export function FreeFireDraw(props: FreeFireDrawProps) {
   return <FreeFireDrawContent {...props} />;
 }
 
-function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = false, paidCheckout = false, boxType = "standard", game = "free-fire" }: FreeFireDrawProps) {
+function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sandboxPreview = false, paidCheckout = false, boxType = "standard", game = "free-fire" }: FreeFireDrawProps) {
   const { t, locale } = useStorefrontLocale();
   const [boxQuantity, setBoxQuantity] = useState<number | "">(1);
   const [activeBoxType, setActiveBoxType] = useState<FreeFireBoxType>(boxType);
@@ -569,7 +569,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const [checkoutEnded, setCheckoutEnded] = useState(false);
   const [paidRewards, setPaidRewards] = useState<DrawReward[] | null>(null);
   const [casePhase, setCasePhase] = useState<CasePhase>("idle");
-  const usesPrizeWheel = game === "free-fire";
+  const usesPrizeWheel = game === "free-fire" && activeBoxType !== "standard";
   const rotorRef = useRef<SVGGElement>(null);
   const spinRef = useRef<ReturnType<typeof startWheel> | null>(null);
   const [caseWinningKey, setCaseWinningKey] = useState<string | null>(null);
@@ -660,13 +660,12 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
     const resume = async () => {
       try {
         let purchase: { token?: string; playerId?: string; zoneId?: string; quantity?: number } = {};
-        if (!resumeOrder || !isZoneGame) {
-          try { purchase = JSON.parse(localStorage.getItem(checkoutSessionKey) || "{}") || {}; }
-          catch { /* A valid HttpOnly recovery cookie can still restore Free Fire. */ }
-          if (!purchase.token || !/^[a-f0-9]{64}$/.test(purchase.token)) {
-            purchase = {};
-            if (isZoneGame || sandboxPreview) return;
-          }
+        try { purchase = JSON.parse(localStorage.getItem(checkoutSessionKey) || "{}") || {}; }
+        catch { /* A valid HttpOnly recovery cookie can still restore Free Fire. */ }
+        if (recoveryToken) purchase = { token: recoveryToken };
+        if (!purchase.token || !/^[a-f0-9]{64}$/.test(purchase.token)) {
+          purchase = {};
+          if (isZoneGame || sandboxPreview) return;
         }
         if (purchase.token && !resumeOrder) {
           setCheckoutToken(purchase.token);
@@ -680,7 +679,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
         let result = await check({ orderNumber: resumeOrder, checkoutToken: purchase.token });
         if (!active) return;
         if (resumeOrder && !isZoneGame && purchase.token) {
-          if (result.response.status === 404 || result.response.status === 403) {
+          if (!recoveryToken && (result.response.status === 404 || result.response.status === 403)) {
             result = await check({ orderNumber: resumeOrder });
           } else if (result.data.success && result.data.orderNumber === resumeOrder) {
             setCheckoutToken(purchase.token);
@@ -701,10 +700,11 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
         const { response, data } = result;
         if (!resumeOrder && !purchase.token && (!response.ok || !data.success || (data.boxType || "standard") !== activeBoxType ||
           ["EXPIRED", "FAILED"].includes(data.paymentStatus))) return;
-        if (resumeOrder && (!response.ok || !data.success || data.orderNumber !== resumeOrder || !data.isPaid)) {
+        if (resumeOrder && (!response.ok || !data.success || data.orderNumber !== resumeOrder)) {
           setVerificationMessage("Unable to resume this box. Return to your account and try again.");
           return;
         }
+        if (resumeOrder && isZoneGame && purchase.token) setCheckoutToken(purchase.token);
         if (!response.ok || !data.success) {
           if (response.status === 404) {
             localStorage.removeItem(checkoutSessionKey);
@@ -748,7 +748,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
     };
     void resume();
     return () => { active = false; };
-  }, [resumeOrder, paidCheckout, checkoutSessionKey, activeBoxType, isZoneGame, drawApiBase, hasGuestRecovery, requestDraw, sandboxPreview]);
+  }, [resumeOrder, recoveryToken, paidCheckout, checkoutSessionKey, activeBoxType, isZoneGame, drawApiBase, hasGuestRecovery, requestDraw, sandboxPreview]);
 
 
 
@@ -838,8 +838,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const animateToReward = async (
     rewardKey: string,
     cards: readonly CatalogueItem[] = REWARD_CARDS,
-    preSpinPromise?: Promise<unknown>,
-    startPos = 0,
+    startPos = -1,
   ) => {
     const pool = cards.length ? cards : REWARD_CARDS;
     const targetIdx = pool.findIndex((reward) => reward.key === rewardKey);
@@ -862,10 +861,9 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
       const pos = (currentPos + step) % order.length;
       setHighlightedKey(pool[order[pos]].key);
       const progress = step / totalSteps;
-      const delay = Math.round(70 + Math.pow(progress, 2.4) * 240);
+      const delay = Math.round(85 + Math.pow(progress, 3) * 225);
       await new Promise((resolve) => window.setTimeout(resolve, delay));
     }
-    if (preSpinPromise) await preSpinPromise;
     if (animationRef.current) {
       setHighlightedKey(rewardKey);
       setRevealedKey(rewardKey);
@@ -915,7 +913,8 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   const openingInFlight = useRef(false);
   const handleEnter = async (instant = false) => {
     if (openingInFlight.current) return;
-    if (!verifiedPlayer || verifiedPlayer.id !== playerId.trim() || entering || entry || (paidCheckout ? !paymentReady || remainingBoxCount === 0 : !sandboxPreview && !campaign?.isOpen)) return;
+    if (entering || entry) return;
+    if (paidCheckout && (!paymentReady || remainingBoxCount === 0)) return;
     openingInFlight.current = true;
     setEntering(true);
     try {
@@ -938,13 +937,14 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
         const baseCards = publicPackages.slice(0, 4);
         const preSpinOrder = getClockwiseOrder(baseCards.length);
         let preSpinDone = false;
-        let preSpinPos = 0;
+        // Keep the last illuminated position so the slowdown starts on the next card.
+        let preSpinPos = -1;
         const preSpinLoop = (!usesPrizeWheel && !skipOpening && baseCards.length > 1)
           ? (async () => {
             while (!preSpinDone && animationRef.current) {
-              setHighlightedKey(baseCards[preSpinOrder[preSpinPos % preSpinOrder.length]].key);
-              await new Promise((resolve) => window.setTimeout(resolve, 85));
               preSpinPos = (preSpinPos + 1) % preSpinOrder.length;
+              setHighlightedKey(baseCards[preSpinOrder[preSpinPos]].key);
+              await new Promise((resolve) => window.setTimeout(resolve, 85));
             }
           })()
           : Promise.resolve();
@@ -992,13 +992,14 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
           setEntry(won);
           setShowResult(true);
         } else {
-          await animateToReward(won.rewardKey, spinCards, undefined, preSpinPos);
+          await animateToReward(won.rewardKey, spinCards, preSpinPos);
           setEntry(won);
         }
         openingRequestIdRef.current = null;
         try { sessionStorage.removeItem(requestKey); } catch { /* The next attempt gets a fresh request ID. */ }
         return;
       }
+      if (!verifiedPlayer || verifiedPlayer.id !== playerId.trim() || (!sandboxPreview && !campaign?.isOpen)) return;
       if (sandboxPreview) {
         const simulatedEntry = createSandboxPreview(rewardCards, verifiedPlayer);
         setEntry(simulatedEntry);
@@ -1033,7 +1034,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
   // The QR modal owns polling while visible. Keep the same order recoverable
   // after a bank-app return, a reload or closing the payment overlay.
   useEffect(() => {
-    if (!paidCheckout || showPayment || checkoutBusy || paymentReady || checkoutEnded ||
+    if (!paidCheckout || showPayment || checkoutBusy || paymentReady ||
       !hasCheckout || paymentData?.paymentStatus === "REVIEW") return;
     const controller = new AbortController();
     let busy = false;
@@ -1071,7 +1072,7 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
           if (["FAILED", "EXPIRED", "REVIEW"].includes(data.paymentStatus)) {
             setCheckoutEnded(data.paymentStatus !== "REVIEW");
             setVerificationMessage(data.notice || "Payment ended. If already paid, check this order again before starting another.");
-            return;
+            if (data.paymentStatus !== "EXPIRED") return;
           }
         }
       } catch {
@@ -1097,14 +1098,16 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("pageshow", onReturn);
     window.addEventListener("focus", onReturn);
+    window.addEventListener("online", onReturn);
     return () => {
       controller.abort();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("pageshow", onReturn);
       window.removeEventListener("focus", onReturn);
+      window.removeEventListener("online", onReturn);
     };
-  }, [paidCheckout, showPayment, checkoutBusy, paymentReady, checkoutEnded, hasCheckout, paymentData,
+  }, [paidCheckout, showPayment, checkoutBusy, paymentReady, hasCheckout, paymentData,
     requestDraw, drawApiBase, checkoutToken, recoveredOrderNumber, isZoneGame]);
 
 
@@ -1125,7 +1128,12 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
       let body: Record<string, unknown> = { orderNumber: recoveredOrderNumber };
       if (!resumeGuest) {
         const token = (!newPayment && checkoutToken) || Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, "0")).join("");
-        localStorage.setItem(checkoutSessionKey, JSON.stringify({ token, playerId, ...(isZoneGame ? { zoneId } : {}), quantity: boxQuantity }));
+        try {
+          localStorage.setItem(checkoutSessionKey, JSON.stringify({ token, playerId, ...(isZoneGame ? { zoneId } : {}), quantity: boxQuantity }));
+        } catch {
+          // Free Fire also saves a recovery cookie. Other games require the local token.
+          if (isZoneGame) throw new Error("Enable browser storage to save and resume this payment.");
+        }
         setCheckoutToken(token);
         body = { ...(isZoneGame ? { userId: playerId, zoneId } : { playerId, boxType: activeBoxType }), checkoutToken: token, quantity: boxQuantity };
       }
@@ -1293,6 +1301,8 @@ function FreeFireDrawContent({ resumeOrder, modalMode = false, sandboxPreview = 
     return (
       <main className="mx-auto max-w-lg p-6 text-center" role="status">
         {checkoutBusy ? t("Loading your box…", "កំពុងផ្ទុកប្រអប់របស់អ្នក…")
+          : recoveredOrderNumber === resumeOrder && paymentData?.paymentStatus === "PENDING" && !checkoutEnded
+          ? t("Checking your payment. Your box will appear here when payment is confirmed.", "កំពុងពិនិត្យការទូទាត់។ ប្រអប់របស់អ្នកនឹងបង្ហាញនៅទីនេះពេលការទូទាត់បានបញ្ជាក់។")
           : t("Reopen this link in the same browser and website you paid on. If it still fails, contact support with your receipt. Do not pay again.", "សូមបើកតំណនេះក្នុងកម្មវិធីរុករក និងគេហទំព័រដែលអ្នកបានបង់ប្រាក់។ បើនៅតែមិនបាន សូមទាក់ទងផ្នែកជំនួយដោយភ្ជាប់បង្កាន់ដៃ។ កុំបង់ប្រាក់ម្ដងទៀត។")}
         <p className="mt-3 break-all">{resumeOrder}</p>
         {!checkoutBusy && <button className={styles.secondaryButton} type="button" onClick={() => window.location.reload()}>ព្យាយាមម្ដងទៀត</button>}

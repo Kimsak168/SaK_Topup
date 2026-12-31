@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { issueBoxRecovery } from "./recovery";
 import { toast } from "sonner";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
@@ -78,6 +79,28 @@ function OrderStatus({ value }: { value: string }) {
       {status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
   );
+}
+
+function BoxRecoveryLink({ order }: { order: AdminOrder }) {
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!/^(?:RIEL-(?:FF|VIP|LITE)-|FFBOX-|VIPBOX-)/i.test(order.orderNumber) || order.paymentStatus.toUpperCase() !== "PAID") return null;
+  async function createLink() {
+    setBusy(true);
+    try {
+      const path = await issueBoxRecovery(order.orderNumber);
+      if (path) setLink(new URL(path, window.location.origin).href);
+      else toast.error("Recovery is available for paid guest boxes only.");
+    } catch { toast.error("Could not create the recovery link. Try again."); }
+    finally { setBusy(false); }
+  }
+  return <div className="mt-3 grid gap-2">
+    {link ? <label className="grid gap-1 text-sm">Private customer link · valid for 24 hours
+      <input aria-label="Private customer recovery link" className="rounded border p-2" value={link} readOnly onFocus={event => event.target.select()} />
+    </label> : <button className="overview-button" type="button" disabled={busy} onClick={createLink}>
+      {busy ? "Creating link…" : "Create customer recovery link"}
+    </button>}
+  </div>;
 }
 
 function OrderSummary({ kpi }: { kpi: KPIStats }) {
@@ -770,6 +793,7 @@ export default function AdminOrdersPage() {
                   <span>Payment <OrderStatus value={selectedOrder.paymentStatus} /></span>
                   <span>Delivery <OrderStatus value={fulfillmentLabel(selectedOrder)} /></span>
                 </div>
+                <BoxRecoveryLink key={selectedOrder.orderNumber} order={selectedOrder} />
               </div>
               <button
                 onClick={() => setSelectedOrder(null)}

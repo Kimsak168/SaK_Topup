@@ -88,7 +88,11 @@ async function restoreLegacyBoxes(checkout: IFreeFireBoxCheckout) {
 
 export async function findFreeFireBox(token: string) {
   await prepare();
-  const checkout = await FreeFireBoxCheckout.findOne({ tokenHash: hashToken(token) });
+  const digest = hashToken(token);
+  const checkout = await FreeFireBoxCheckout.findOne({ $or: [
+    { tokenHash: digest },
+    { recoveryHash: digest, recoveryExpiresAt: { $gt: new Date() }, paymentStatus: "PAID", accountId: null },
+  ] });
   if (!checkout) throw new FreeFireBoxError("Checkout not found. Use the original browser to resume your purchase.", 404);
   return restoreLegacyBoxes(checkout);
 }

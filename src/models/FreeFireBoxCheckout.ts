@@ -3,6 +3,8 @@ import type { GenerateQrResult } from "@/lib/services/vngzzPayWayService";
 
 export interface IFreeFireBoxCheckout extends Document {
   tokenHash: string;
+  recoveryHash?: string;
+  recoveryExpiresAt?: Date;
   boxType: "standard" | "vip" | "lite";
   orderNumber: string;
   campaignId: string;
@@ -36,6 +38,8 @@ export interface IFreeFireBoxCheckout extends Document {
 
 const schema = new Schema<IFreeFireBoxCheckout>({
   tokenHash: { type: String, required: true, unique: true },
+  recoveryHash: { type: String, select: false, index: true, sparse: true },
+  recoveryExpiresAt: Date,
   boxType: { type: String, enum: ["standard", "vip", "lite"], default: "standard", immutable: true },
   orderNumber: { type: String, required: true, unique: true },
   campaignId: { type: String, required: true, index: true },

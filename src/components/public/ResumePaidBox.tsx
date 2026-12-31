@@ -4,16 +4,23 @@ import { useEffect, useState } from "react";
 import { Gift } from "lucide-react";
 import { fetchDrawJson } from "./drawRequest";
 
-type PendingBox = { orderNumber: string; category: string; remaining: number };
+type PendingBox = { orderNumber: string; category: string; remaining: number; paid: boolean };
 
 export function ResumePaidBox() {
   const [boxes, setBoxes] = useState<PendingBox[]>([]);
 
   useEffect(() => {
     let active = true;
-    let sequence = 0;
+    let running = false;
+    let refreshAgain = false;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
-      const current = ++sequence;
+      if (!active || document.hidden) return;
+      if (running) { refreshAgain = true; return; }
+      running = true;
+      clearTimeout(timer);
+      let retry = false;
       const tokens = new Set<string>();
       for (const key of ["riel-free-fire-box-checkout", "riel-free-fire-vip-box-checkout", "riel-free-fire-lite-box-checkout"]) {
         try {
@@ -27,26 +34,44 @@ export function ResumePaidBox() {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ checkoutToken }), cache: "no-store",
         });
-        if (response.ok && data.success && data.isPaid && data.remainingBoxes > 0 && data.orderNumber) {
+        const pending = response.ok && data.success && data.paymentStatus === "PENDING";
+        if (pending || response.status >= 500) retry = true;
+        if (response.ok && data.success && (pending || (data.isPaid && data.remainingBoxes > 0)) && data.orderNumber) {
           found.set(data.orderNumber, {
             orderNumber: data.orderNumber, category: data.boxType === "vip" || data.boxType === "lite" ? data.boxType : "free-fire",
-            remaining: data.remainingBoxes,
+            remaining: data.remainingBoxes, paid: data.isPaid === true,
           });
         }
       };
-      await Promise.allSettled([...tokens].map(check));
+      const results = await Promise.allSettled([...tokens].map(check));
+      if (results.some(result => result.status === "rejected")) retry = true;
       if (!found.size) {
         try {
           const { data } = await fetchDrawJson("/api/free-fire-draw/checkout?boxType=standard", { cache: "no-store" });
           if (data.hasGuestRecovery) await check();
-        } catch { /* Leave the regular catalogue available. */ }
+        } catch { retry = true; }
       }
-      if (active && sequence === current) setBoxes([...found.values()]);
+      running = false;
+      if (!active) return;
+      if (!retry || found.size) setBoxes([...found.values()]);
+      if (refreshAgain) {
+        refreshAgain = false;
+        void refresh();
+      } else if (retry && ++attempts < 30) timer = setTimeout(refresh, attempts < 4 ? 3000 : 10000);
     }
-    const onReturn = (event: PageTransitionEvent) => { if (event.persisted) void refresh(); };
+    const onReturn = () => { attempts = 0; void refresh(); };
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) onReturn(); };
     void refresh();
-    window.addEventListener("pageshow", onReturn);
-    return () => { active = false; window.removeEventListener("pageshow", onReturn); };
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("online", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("online", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
   }, []);
 
   return boxes.map(box => (
@@ -54,10 +79,10 @@ export function ResumePaidBox() {
       className="my-3 flex items-center gap-3 rounded-2xl border border-amber-400/50 bg-slate-950 p-4 text-white shadow-lg" lang="km">
       <Gift aria-hidden="true" className="shrink-0 text-amber-300" />
       <div className="min-w-0 flex-1">
-        <strong className="block text-sm">បានបង់ប្រាក់រួច · នៅសល់ {box.remaining} ប្រអប់</strong>
+        <strong className="block text-sm">{box.paid ? `បានបង់ប្រាក់រួច · នៅសល់ ${box.remaining} ប្រអប់` : "កំពុងរង់ចាំការបញ្ជាក់ទូទាត់"}</strong>
         <span className="break-all text-xs text-slate-300">{box.orderNumber}</span>
       </div>
-      <span className="rounded-xl bg-amber-300 px-3 py-2 text-sm font-bold text-slate-950">បើកប្រអប់</span>
+      <span className="rounded-xl bg-amber-300 px-3 py-2 text-sm font-bold text-slate-950">{box.paid ? "បើកប្រអប់" : "ពិនិត្យការទូទាត់"}</span>
     </a>
   ));
 }

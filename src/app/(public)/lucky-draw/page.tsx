@@ -26,11 +26,15 @@ export default async function LuckyDrawPage({
 
   if (query.resume !== undefined) {
     const order = typeof query.resume === "string" ? query.resume.toUpperCase() : "";
+    if (/^RIEL-(ML|MC)-[A-F0-9]{8}$/.test(order)) {
+      return <FreeFireDraw key={order} paidCheckout game={order.startsWith("RIEL-ML-") ? "mobile-legends" : "magic-chess"} resumeOrder={order} />;
+    }
     if (!/^RIEL-(FF|VIP|LITE)-[A-F0-9]{8}$/.test(order) && !/^(FFBOX|VIPBOX)-[A-F0-9-]{36}$/.test(order)) {
       return <p role="alert">Invalid receipt link. Please check your order number.</p>;
     }
     const vip = /^(RIEL-VIP-|VIPBOX-)/.test(order);
-    return <FreeFireDraw key={order} paidCheckout boxType={vip ? "vip" : order.startsWith("RIEL-LITE-") ? "lite" : "standard"} resumeOrder={query.resume} />;
+    const receipt = order.startsWith("RIEL-") ? order : order.slice(0, order.indexOf("-") + 1) + order.slice(order.indexOf("-") + 1).toLowerCase();
+    return <FreeFireDraw key={order} paidCheckout boxType={vip ? "vip" : order.startsWith("RIEL-LITE-") ? "lite" : "standard"} resumeOrder={receipt} />;
   }
   if (category === "free-fire") return <FreeFireDraw key="standard" paidCheckout />;
   if (category === "mobile-legends") return <FreeFireDraw key="mlbb" paidCheckout game="mobile-legends" />;

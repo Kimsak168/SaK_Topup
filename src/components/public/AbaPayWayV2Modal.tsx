@@ -69,9 +69,11 @@ function KhqrPaymentDialog({
   const qrError = !renderedQr && (!data.qrString || generationFailed);
   const manualCheck = useRef<(() => void) | null>(null);
 
+  const isBox = paymentCheckUrl.endsWith("/checkout/check");
+  const inReview = isBox && paymentStatus === "REVIEW";
   const isExpired = timeLeft === 0 || paymentStatus === "EXPIRED";
   const isFailed = paymentStatus === "FAILED";
-  const paymentEnded = isExpired || isFailed || isSuccess;
+  const paymentEnded = isExpired || isFailed || isSuccess || inReview;
   // Keep checking late transfers for 15 minutes after the visual countdown.
   const pollingFinished = isSuccess || isFailed;
   const confirmation = useRef<Record<string, unknown>>({});
@@ -157,7 +159,6 @@ function KhqrPaymentDialog({
     if (pollingFinished || data.isLoading || data.transactionId === "generating" ||
         (!data.orderNumber && !data.transactionId && !checkoutToken)) return;
     let active: AbortController | undefined;
-    const draw = paymentCheckUrl.endsWith("/checkout/check");
     let manual = false;
     let nextCheck: ReturnType<typeof setTimeout>;
     const body = JSON.stringify({
@@ -192,7 +193,7 @@ function KhqrPaymentDialog({
             return;
           }
           if (status === "FAILED") return;
-          if (manual) toast.info("Payment not detected yet", { description: "If you already transferred in ABA, wait a few seconds and tap again." });
+          if (manual && status === "PENDING") toast.info("Payment not detected yet", { description: "If you already transferred in ABA, wait a few seconds and tap again." });
         } else if (manual) {
           toast.error("Could not verify payment. Please try again.");
         }
@@ -207,7 +208,7 @@ function KhqrPaymentDialog({
       }
       if (!signal.aborted && !document.hidden && Date.now() < deadline + 900_000) {
         // Count network time towards the interval without overlapping requests.
-        const interval = Date.now() >= deadline ? 10_000 : draw ? 2000 : 5000;
+        const interval = Date.now() >= deadline ? 10_000 : isBox ? 2000 : 5000;
         nextCheck = setTimeout(check, Math.max(500, interval - (Date.now() - startedAt)));
       }
     };
@@ -232,7 +233,7 @@ function KhqrPaymentDialog({
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
     window.addEventListener("pageshow", onReturn);
-    nextCheck = setTimeout(check, draw ? 500 : 1500);
+    nextCheck = setTimeout(check, isBox ? 500 : 1500);
     return () => {
       manualCheck.current = null;
       pause();
@@ -243,7 +244,7 @@ function KhqrPaymentDialog({
       window.removeEventListener("focus", onReturn);
       window.removeEventListener("pageshow", onReturn);
     };
-  }, [data.orderNumber, data.transactionId, data.isLoading, deadline, pollingFinished, paymentCheckUrl, checkoutToken, successDescription]);
+  }, [data.orderNumber, data.transactionId, data.isLoading, deadline, pollingFinished, paymentCheckUrl, checkoutToken, successDescription, isBox]);
 
   useEffect(() => {
     if (!isSuccess) return;
@@ -306,14 +307,21 @@ function KhqrPaymentDialog({
         {confirmClose && !paymentEnded ? (
           <div className={styles.abaV2Unavailable}>
             <strong>Close this payment screen?</strong>
+            {isBox && <span>Return to this box in the same browser to resume payment.</span>}
             <button type="button" onClick={onClose}>Close payment</button>
             <button type="button" onClick={() => setConfirmClose(false)}>Keep paying</button>
+          </div>
+        ) : inReview ? (
+          <div className={styles.abaV2Unavailable} role="status">
+            <strong>Payment received for review</strong>
+            <span>Do not pay again. Contact support with order {data.orderNumber}.</span>
+            <button type="button" onClick={onClose}>Close</button>
           </div>
         ) : isSuccess ? (
           <div className={styles.abaV2Success} role="status">
             <CheckCircle2 size={52} aria-hidden="true" />
             <h3>Payment received</h3>
-            <p>Your {data.packageName} order is being processed.</p>
+            <p>{isBox ? successDescription : `Your ${data.packageName} order is being processed.`}</p>
           </div>
         ) : !paymentEnded && (renderedQr || data.isLoading || data.transactionId === "generating" || (!qrError && timeLeft > 0)) ? (
           <div className={styles.abaV2Body}>
@@ -402,7 +410,7 @@ function KhqrPaymentDialog({
                 ? "Payment unsuccessful"
                 : "KHQR unavailable"}
             </strong>
-            <span>Create a new secure payment session to continue.</span>
+            <span>{isBox && isExpired ? "Already transferred? Check this order before paying again." : "Create a new secure payment session to continue."}</span>
             {isExpired && (
               <button
                 type="button"
@@ -415,7 +423,7 @@ function KhqrPaymentDialog({
               </button>
             )}
             {onRetry && (
-              <button type="button" onClick={onRetry}>
+              <button type="button" onClick={onRetry} disabled={isCheckingPayment}>
                 Create new payment
               </button>
             )}

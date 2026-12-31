@@ -30,24 +30,37 @@ export function wheelAngle(vip: boolean, lite: boolean, key: string, fallbackInd
   return -segment * 360 / products.length;
 }
 
-// Keep the same angular speed when switching from waiting to deceleration.
 const lapMs = 720;
 export function startWheel(rotor: SVGGElement) {
-  const waiting = rotor.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
-    { duration: lapMs, iterations: Infinity });
+  // Accelerate from rest to one lap per 720ms, then coast until the server responds.
+  const rampMs = 240;
+  const rampAngle = 180 * rampMs / lapMs;
+  const ramp = rotor.animate([
+    { transform: "rotate(0deg)" },
+    { transform: `rotate(${rampAngle}deg)` },
+  ], { duration: rampMs, easing: "cubic-bezier(.33,0,.67,.34)" });
+  const waiting = rotor.animate([
+    { transform: `rotate(${rampAngle}deg)` },
+    { transform: `rotate(${rampAngle + 360}deg)` },
+  ], { delay: rampMs, duration: lapMs, iterations: Infinity });
   let active = waiting;
   return {
-    cancel: () => active.cancel(),
+    cancel() {
+      ramp.cancel();
+      active.cancel();
+    },
     async land(target: number) {
-      const current = Number(waiting.currentTime) % lapMs * 360 / lapMs;
-      const distance = 720 + (target - current + 720) % 360;
+      await ramp.finished;
+      const progress = waiting.effect?.getComputedTiming().progress ?? 0;
+      const current = rampAngle + progress * 360;
+      const distance = 720 + (target - current + 1080) % 360;
       waiting.cancel();
       active = rotor.animate([
         { transform: `rotate(${current}deg)` },
         { transform: `rotate(${current + distance}deg)` },
       ], {
         duration: distance * lapMs / 180,
-        easing: "cubic-bezier(.3,.6,.55,1)",
+        easing: "cubic-bezier(.5,1,.7,1)",
         fill: "forwards",
       });
       await active.finished;

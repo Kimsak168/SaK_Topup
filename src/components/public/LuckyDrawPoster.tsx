@@ -9,7 +9,7 @@ export function LuckyDrawPoster({ category, storefront = false, transparentBackg
   storefront?: boolean;
   transparentBackground?: boolean;
 }) {
-  if (!storefront && (category === "free-fire" || category === "vip" || category === "lite")) return <FreeFireWheel lite={category === "lite"} vip={category === "vip"} />;
+  if (!storefront && (category === "vip" || category === "lite")) return <FreeFireWheel lite={category === "lite"} vip={category === "vip"} />;
   const useCutout = transparentBackground;
   const artwork = category === "vip"
     ? "/images/lucky-draw/free-fire-vip-gift-box.webp"
@@ -17,7 +17,7 @@ export function LuckyDrawPoster({ category, storefront = false, transparentBackg
   return (
     <div className={`${styles.imagePoster}${useCutout ? ` ${styles.transparentPoster}` : ""}`}>
       <Image
-        src={storefront ? artwork : "/images/riel-emblem-logo.webp"}
+        src={storefront || category === "free-fire" ? artwork : "/images/riel-emblem-logo.webp"}
         style={storefront && category === "vip" ? { mixBlendMode: "screen" } : undefined}
         alt="Unopened lucky box"
         fill

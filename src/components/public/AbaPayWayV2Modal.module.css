@@ -415,6 +415,23 @@
   }
 }
 
+@keyframes paymentFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .abaV2Qr > img,
+  .bakongMark,
+  .abaV2Success {
+    animation: paymentFadeIn 160ms ease-out;
+  }
+
+  .abaV2QrLoading {
+    animation: paymentFadeIn 120ms ease-out 100ms backwards;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .abaV2Card {
     transition: none;

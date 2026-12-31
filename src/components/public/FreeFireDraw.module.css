@@ -4240,7 +4240,7 @@
   height: 100%;
   border-radius: inherit;
   transform-style: preserve-3d;
-  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform;
 }
 
@@ -4299,6 +4299,7 @@
 }
 
 .artDrawCard[data-highlighted="true"] .cardBack {
+  transition-duration: 65ms;
   border-color: #fde047;
   box-shadow:
     inset 0 0 32px rgba(253, 224, 71, 0.32),
@@ -4307,8 +4308,19 @@
 }
 
 .artDrawCard[data-highlighted="true"] .cardBack > img {
+  transition-duration: 75ms;
   transform: scale(1.08);
   filter: drop-shadow(0 0 20px rgba(253, 224, 71, 0.8));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artDrawCard, .artDrawInner, .artDrawCard .cardBack, .artDrawCard .cardBack > img {
+    transition: none;
+  }
+
+  .cardShimmer {
+    animation: none;
+  }
 }
 
 .artDrawFace {
