@@ -3222,7 +3222,7 @@
 }
 
 .giftPoster {
-  width: min(100%, 340px, 38dvh);
+  width: min(100%, 220px, 25dvh);
   aspect-ratio: 5 / 6;
   overflow: hidden;
   border: 1px solid #303034;
@@ -3238,7 +3238,7 @@
 
 @media (max-height: 600px) {
   .giftPoster {
-    width: min(100%, 23dvh);
+    width: min(100%, 17dvh);
     border-radius: 12px;
   }
 
@@ -4232,6 +4232,138 @@
 .artDrawGrid[data-has-winner="true"] .artDrawCard:not([data-revealed="true"]) {
   opacity: 0.42;
   filter: saturate(0.75);
+}
+
+.artDrawGrid[data-classic] {
+  gap: 10px;
+}
+
+.artDrawGrid[data-classic] .artDrawCard {
+  height: min(220px, 26dvh);
+  overflow: hidden;
+  border: 1px solid #59451f;
+  border-radius: 14px;
+  background: #090805;
+}
+
+.classicBack {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 50% 40%, #342813, #0a0804 75%);
+}
+
+.pickCard {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: transparent;
+  border-radius: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pickCard:focus-visible,
+.pickCard:hover:not(:disabled) {
+  outline: 2px solid #ffe3a0;
+  outline-offset: -3px;
+}
+
+.artDrawGrid[data-classic] .artDrawCard[data-revealed]:not([data-highlighted]) .artDrawFace {
+  filter: grayscale(70%) brightness(.72);
+  border-color: #665434;
+  box-shadow: none;
+}
+
+.wonLabel {
+  position: absolute;
+  z-index: 2;
+  top: 5px;
+  padding: 2px 14px;
+  border-radius: 14px;
+  border: 1px solid #ffdc75;
+  background: #231300;
+  color: #ffdc75;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .artDrawGrid[data-picking] .artDrawCard {
+    --stack-x: calc(50% + 5px);
+    --stack-y: calc(50% + 5px);
+    --turn: -6deg;
+    --glow-delay: 0ms;
+    animation: dealCard 960ms cubic-bezier(.2,.8,.25,1) both;
+  }
+
+  .artDrawGrid[data-picking] .artDrawCard:nth-child(even) {
+    --stack-x: calc(-50% - 5px);
+    --turn: 5deg;
+    --glow-delay: 400ms;
+  }
+
+  .artDrawGrid[data-picking] .artDrawCard:nth-child(n+3) {
+    --stack-y: calc(-50% - 5px);
+    --turn: -2deg;
+    --glow-delay: 1200ms;
+  }
+
+  .artDrawGrid[data-picking] .artDrawCard:nth-child(4) {
+    --turn: 0deg;
+    --glow-delay: 800ms;
+  }
+
+  .artDrawGrid[data-picking] .pickCard {
+    animation: traceCard 1600ms ease-in-out calc(960ms + var(--glow-delay)) infinite;
+  }
+
+  .artDrawGrid[data-picking]:focus-within .pickCard {
+    animation: none;
+  }
+
+  .artDrawCard[data-highlighted]:not([data-revealed]) .classicBack img {
+    animation: cardPulse 700ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes dealCard {
+  0%, 30% {
+    transform: translate(var(--stack-x), var(--stack-y)) rotate(var(--turn)) scale(.9);
+    visibility: visible;
+    pointer-events: none;
+  }
+  75% { pointer-events: none; }
+  100% { transform: none; pointer-events: auto; }
+}
+
+@keyframes traceCard {
+  0%, 28%, 100% { box-shadow: inset 0 0 0 1px transparent; }
+  12% { box-shadow: inset 0 0 0 2px #ffd56b, inset 0 0 32px #ffaf2259; }
+}
+
+@keyframes cardPulse {
+  to { transform: scale(1.12); filter: drop-shadow(0 0 10px #ffcc56); }
+}
+
+.classicBack::after {
+  position: absolute;
+  inset: 7px;
+  border: 1px solid #c8a65444;
+  border-radius: 8px;
+  content: "";
+}
+
+.artDrawGrid[data-classic] .artDrawCard[data-highlighted] {
+  border-color: #ffe3a0;
+  box-shadow: 0 0 16px #d6a83b60;
+}
+
+.artDrawCard[data-highlighted] .classicBack {
+  background: radial-gradient(ellipse at 50% 40%, #705022, #1f1607 80%);
 }
 
 .artDrawInner {

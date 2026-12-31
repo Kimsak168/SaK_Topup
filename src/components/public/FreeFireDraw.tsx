@@ -569,7 +569,9 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
   const [checkoutEnded, setCheckoutEnded] = useState(false);
   const [paidRewards, setPaidRewards] = useState<DrawReward[] | null>(null);
   const [casePhase, setCasePhase] = useState<CasePhase>("idle");
-  const usesPrizeWheel = game === "free-fire" && activeBoxType !== "standard";
+  const classicBox = game === "free-fire" && activeBoxType === "standard";
+  const [selectedCard, setSelectedCard] = useState<number | null>(null);
+  const usesPrizeWheel = game === "free-fire" && !classicBox;
   const rotorRef = useRef<SVGGElement>(null);
   const spinRef = useRef<ReturnType<typeof startWheel> | null>(null);
   const [caseWinningKey, setCaseWinningKey] = useState<string | null>(null);
@@ -579,7 +581,10 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
   const openingRequestIdRef = useRef<string | null>(null);
   const closeResult = useCallback(() => {
     setShowResult(false);
-    if (paidCheckout && remainingBoxCount !== null && remainingBoxCount > 0) setEntry(null);
+    if (paidCheckout && remainingBoxCount !== null && remainingBoxCount > 0) {
+      setSelectedCard(null);
+      setEntry(null);
+    }
   }, [paidCheckout, remainingBoxCount]);
   const showSavedResult = useCallback(() => setShowResult(true), []);
   const resultRef = useDrawResultDialog(showResult, closeResult);
@@ -911,11 +916,15 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
   useCaseReveal(casePhase, setCasePhase, finishCase);
 
   const openingInFlight = useRef(false);
-  const handleEnter = async (instant = false) => {
+  const handleEnter = async (instant = false, cardIndex?: number) => {
     if (openingInFlight.current) return;
     if (entering || entry) return;
     if (paidCheckout && (!paymentReady || remainingBoxCount === 0)) return;
     openingInFlight.current = true;
+    if (cardIndex !== undefined) {
+      setSelectedCard(cardIndex);
+      setVerificationMessage("");
+    }
     setEntering(true);
     try {
       if (paidCheckout) {
@@ -939,7 +948,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
         let preSpinDone = false;
         // Keep the last illuminated position so the slowdown starts on the next card.
         let preSpinPos = -1;
-        const preSpinLoop = (!usesPrizeWheel && !skipOpening && baseCards.length > 1)
+        const preSpinLoop = (isZoneGame && !skipOpening && baseCards.length > 1)
           ? (async () => {
             while (!preSpinDone && animationRef.current) {
               preSpinPos = (preSpinPos + 1) % preSpinOrder.length;
@@ -976,7 +985,16 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
         const spinCards = baseCards.some((c) => c.key === won.rewardKey)
           ? baseCards
           : [...baseCards.slice(0, 3), wonCard];
-        if (skipOpening) {
+        if (classicBox) {
+          setRevealedKey(won.rewardKey);
+          // Only mount the other card faces after the winning flip has finished.
+          await new Promise(resolve => window.setTimeout(resolve, skipOpening ? 400 : 900));
+          if (!animationRef.current) return;
+          setEntry(won);
+          await new Promise(resolve => window.setTimeout(resolve, skipOpening ? 800 : 1500));
+          if (!animationRef.current) return;
+          setShowResult(true);
+        } else if (skipOpening) {
           setHighlightedKey(won.rewardKey);
           setRevealedKey(won.rewardKey);
           setEntry(won);
@@ -1018,6 +1036,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
       await animateToReward(data.entry.rewardKey);
       await loadCampaign();
     } catch (error) {
+      setSelectedCard(null);
       setCasePhase("idle");
       setVerificationMessage(error instanceof Error ? error.message : "The free draw is temporarily unavailable.");
       setEntering(false);
@@ -1209,6 +1228,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
   };
 
   const startAnotherBox = () => {
+    setSelectedCard(null);
     try { localStorage.removeItem(checkoutSessionKey); } catch { /* Storage may be blocked. */ }
     setBoxPrice(null);
     openingRequestIdRef.current = null;
@@ -1245,7 +1265,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
       image: publicPackageImage(item, storePackages),
     }))
     : rewardCards;
-  const publicPackages = !catalogueSource.length
+  const publicPackages = !catalogueSource.length && !classicBox
     ? []
     : isMagicChess
       ? selectMagicChessCataloguePackages(catalogueSource)
@@ -1274,14 +1294,19 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
   const artDrawCards = useMemo(() => {
     const base = publicPackages.slice(0, 4);
     const activeWinKey = entering ? caseWinningKey : entry?.rewardKey;
-    if (!activeWinKey || base.some(item => item.key === activeWinKey)) return base;
+    if (!activeWinKey) return base;
     const winner = rewardCards.find(item => item.key === activeWinKey) ?? {
       key: activeWinKey,
       label: entry?.rewardLabel || labels[activeWinKey] || activeWinKey,
       image: publicPackageImage({ key: activeWinKey, label: entry?.rewardLabel || activeWinKey, image: null }, storePackages),
     };
-    return [...base.slice(0, 3), winner];
-  }, [publicPackages, entering, caseWinningKey, entry, rewardCards, labels, storePackages]);
+    if (classicBox && selectedCard !== null) {
+      const previews = base.filter(card => card.key !== activeWinKey).slice(0, 3);
+      previews.splice(selectedCard, 0, winner);
+      return previews;
+    }
+    return base.some(item => item.key === activeWinKey) ? base : [...base.slice(0, 3), winner];
+  }, [publicPackages, entering, caseWinningKey, entry, rewardCards, labels, storePackages, classicBox, selectedCard]);
   const savedFireResult = modalMode && fullBoxOpening && Boolean(entry) && !entering;
   const caseBoxImage = isMlbb
     ? MLBB_BOX.chest
@@ -1296,7 +1321,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
       ? "ប្រអប់សំណាង Magic Chess"
       : activeBoxType === "vip"
         ? "ប្រអប់សំណាង VIP"
-        : "ប្រអប់សំណាង Free Fire";
+        : activeBoxType === "lite" ? "កាតសំណាង Free Fire" : "ប្រអប់សំណាង Free Fire";
   if (resumeOrder && !paymentReady && !entry) {
     return (
       <main className="mx-auto max-w-lg p-6 text-center" role="status">
@@ -1317,14 +1342,25 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
         {!modalMode && <><LuckyDrawIntro category={currentCategory} /><LuckyDrawProgress verified={Boolean(verifiedPlayer)} completed={Boolean(entry)} paidCheckout={paidCheckout} isPaid={paymentReady} /></>}
         {campaignError && !entry && <div className={styles.campaignAlert} role="alert"><p>Draw details could not be loaded. Check your connection and try again.</p><button type="button" disabled={campaignLoading} onClick={() => { void loadCampaign(); }}>{campaignLoading ? "Checking…" : "Try again"}</button></div>}
         {(giftStage || showFirePoster) && (
-          <div className={styles.singlePosterStage} data-gift-stage="true">
-            <div className={styles.singlePosterBox}>
-              <LuckyDrawPoster category={currentCategory} transparentBackground />
+          <div className={classicBox ? styles.giftStage : styles.singlePosterStage} data-gift-stage="true">
+            <div className={classicBox ? styles.giftPoster : styles.singlePosterBox}>
+              {classicBox
+                ? <Image src="/images/lucky-draw/free-fire-gift-box.webp" width={340} height={408} alt="Free Fire Lucky Box" className="h-full w-full object-contain" priority />
+                : <LuckyDrawPoster category={currentCategory} transparentBackground />}
             </div>
           </div>
         )}
         {paidReveal && !showFirePoster && !showMlbbPoster && !showMagicChessPoster && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
-          {usesPrizeWheel ? <FreeFireWheel
+          {classicBox && (!entry || selectedCard !== null) && <p role="status" lang="km">
+            {visibleWinnerKey ? "អ្នកឈ្នះរង្វាន់នៅលើកាតដែលអ្នកបានជ្រើសរើស" : entering ? "កំពុងបើកកាត…" : "សូមជ្រើសរើសកាតមួយ ដើម្បីទទួលរង្វាន់"}
+          </p>}
+          {classicBox && entry && selectedCard === null ? (
+            <div className={styles.drawWindow} data-reward={entry.rewardKey}>
+              <div className={styles.drawWindowArt}>
+                <FreeFireRewardArtwork rewardKey={entry.rewardKey} image={drawnReward?.image || FALLBACK_ART[entry.rewardKey]} eager />
+              </div>
+            </div>
+          ) : usesPrizeWheel ? <FreeFireWheel
             lite={activeBoxType === "lite"}
             vip={activeBoxType === "vip"}
             prizes={rewardCards.some(card => card.key === (caseWinningKey || entry?.rewardKey)) || !(caseWinningKey || entry)
@@ -1333,25 +1369,35 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
             winningKey={entering ? caseWinningKey : entry?.rewardKey}
             revealed={Boolean(entry) && !entering}
             rotorRef={rotorRef}
-          /> : <div className={styles.artDrawGrid} data-has-winner={Boolean(visibleWinnerKey) || undefined}>
-            {artDrawCards.map((reward) => {
-              const isRevealed = visibleWinnerKey === reward.key;
-              const isHighlighted = entering && highlightedKey === reward.key;
+          /> : <div className={styles.artDrawGrid} data-classic={classicBox || undefined}
+            data-picking={classicBox && !entering && !entry && !checkoutBusy && remainingBoxCount !== 0 || undefined}
+            data-has-winner={Boolean(visibleWinnerKey) || undefined}>
+            {artDrawCards.map((reward, index) => {
+              const chosen = classicBox && selectedCard === index;
+              const isRevealed = classicBox
+                ? Boolean(visibleWinnerKey && (chosen || entry))
+                : visibleWinnerKey === reward.key;
+              const isHighlighted = classicBox ? chosen : entering && highlightedKey === reward.key;
               return (
                 <div
-                  key={reward.key}
+                  key={classicBox ? index : reward.key}
                   className={styles.artDrawCard}
                   data-highlighted={isHighlighted || undefined}
                   data-revealed={isRevealed || undefined}
-                  aria-label={!isRevealed ? "Riel Topup mystery reward" : reward.label}
+                  aria-label={classicBox ? undefined : isRevealed ? reward.label : "Riel Topup mystery reward"}
                 >
+                  {classicBox && !isRevealed && <button type="button" className={styles.pickCard}
+                    aria-label={t("Choose card", "ជ្រើសរើសកាត") + " " + (index + 1)}
+                    disabled={entering || checkoutBusy || remainingBoxCount === 0}
+                    onClick={() => void handleEnter(false, index)} />}
                   <div className={styles.artDrawInner}>
-                    <div className={styles.cardBack} data-card-back="true" aria-hidden={isRevealed}>
-                      <span className={styles.cardShimmer} aria-hidden="true" />
-                      <Image src="/images/riel-emblem-logo.webp" alt="Riel Topup mystery reward" width={110} height={110} priority />
+                    <div className={classicBox ? styles.classicBack : styles.cardBack} data-card-back="true" aria-hidden={isRevealed}>
+                      {!classicBox && <span className={styles.cardShimmer} aria-hidden="true" />}
+                      <Image src="/images/riel-emblem-logo.webp" alt={classicBox ? "" : "Riel Topup mystery reward"} width={classicBox ? 76 : 110} height={classicBox ? 76 : 110} priority />
                     </div>
                     {isRevealed && <div className={styles.artDrawFace} aria-hidden={!isRevealed}>
-                      <span className={styles.winnerGlow} aria-hidden="true" />
+                      {(!classicBox || chosen) && <span className={styles.winnerGlow} aria-hidden="true" />}
+                      {chosen && <strong className={styles.wonLabel} lang="km">ឈ្នះ</strong>}
                       <FreeFireRewardArtwork rewardKey={reward.key} image={reward.image || FALLBACK_ART[reward.key]} eager />
                       <span className={styles.artDrawLabel}>{reward.label}</span>
                     </div>}
@@ -1407,7 +1453,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
                   : `បានទទួលការទូទាត់។ នៅសល់ ${remainingBoxCount} ប្រអប់។`}
             </p>
           )}
-          {!entry && <button type="button" className={styles.enterButton} onClick={() => void handleEnter()} disabled={entering || checkoutBusy || remainingBoxCount === 0} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Gift size={18} />}{activeBoxType === "vip" ? t(entering ? "Drawing…" : "Spin the VIP wheel", entering ? "កំពុងបង្វិល…" : "បង្វិលកង់សំណាង VIP") : entering ? "កំពុងបើក…" : "បើកប្រអប់"}</button>}
+          {!classicBox && !entry && <button type="button" className={styles.enterButton} onClick={() => void handleEnter()} disabled={entering || checkoutBusy || remainingBoxCount === 0} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Gift size={18} />}{activeBoxType === "vip" ? t(entering ? "Drawing…" : "Spin the VIP wheel", entering ? "កំពុងបង្វិល…" : "បង្វិលកង់សំណាង VIP") : entering ? "កំពុងបើក…" : "បើកប្រអប់"}</button>}
           {fullBoxOpening && !entry && !entering && (
             <button type="button" className={styles.instantOpening} onClick={() => void handleEnter(true)} disabled={checkoutBusy || remainingBoxCount === 0}>
               បើកដោយគ្មានចលនា

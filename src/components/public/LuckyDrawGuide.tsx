@@ -10,7 +10,7 @@ import styles from "./LuckyDrawGuide.module.css";
 
 const categories = [
   { id: "free-fire", label: "Free Fire" },
-  { id: "lite", label: "Free Fire Lite", note: "$1.60" },
+  { id: "lite", label: "កាតសំណាង Free Fire", note: "$1.60" },
   { id: "vip", label: "VIP", note: "$1.99" },
   { id: "mobile-legends", label: "Mobile Legends" },
   { id: "magic-chess", label: "Magic Chess" },
@@ -24,7 +24,7 @@ export function LuckyDrawIntro({ category }: { category: LuckyDrawCategory }) {
       ? <>ប្រអប់សំណាង<br /><span>Magic Chess</span></>
       : category === "vip"
         ? <>ប្រអប់សំណាង<br /><span>VIP</span></>
-        : <>ប្រអប់សំណាង<br /><span>Free Fire</span></>;
+        : <>{category === "lite" ? "កាតសំណាង" : "ប្រអប់សំណាង"}<br /><span>Free Fire</span></>;
   return (
     <header className={styles.intro}>
       <div className={styles.introCopy}>

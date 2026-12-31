@@ -100,11 +100,9 @@ export function FreeFireRewardArtwork({ rewardKey, image, eager = false }: { rew
       </div>
     );
   }
-  if (rewardKey === "weekly") {
-    return <div className={styles.membershipArtwork}><Image src="/images/packages/ff-weekly.webp" alt="" fill sizes="220px" loading={loading} /></div>;
-  }
-  if (rewardKey === "weekly-lite") {
-    return <div className={styles.membershipArtwork}><Image src={image || "/images/packages/ff-weeklylite.webp"} alt="" fill sizes="220px" loading={loading} /></div>;
+  if (rewardKey === "weekly" || rewardKey === "weekly-lite") {
+    const artwork = rewardKey === "weekly-lite" ? "/images/packages/ff-weeklylite.webp" : "/images/packages/ff-weekly.webp";
+    return <div className={styles.membershipArtwork}><Image src={artwork} alt="" fill sizes="220px" loading={loading} /></div>;
   }
   if (rewardKey === "monthly") {
     return <div className={styles.membershipArtwork}><Image src={image || "/images/packages/freefire-monthly-transparent.webp"} alt="" fill sizes="220px" loading={loading} /></div>;

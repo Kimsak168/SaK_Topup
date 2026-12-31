@@ -131,7 +131,7 @@ export function LuckyDrawModal() {
     "mobile-legends": "ប្រអប់សំណាង Mobile Legends",
     "magic-chess": "ប្រអប់សំណាង Magic Chess",
     "free-fire": "ប្រអប់សំណាង Free Fire",
-    lite: "Free Fire Lite",
+    lite: "កាតសំណាង Free Fire",
     vip: "ប្រអប់សំណាង VIP",
   })[category];
 

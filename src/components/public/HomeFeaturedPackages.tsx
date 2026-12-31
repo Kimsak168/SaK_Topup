@@ -24,7 +24,7 @@ export function HomeFeaturedPackages() {
           <button
             key={card.category}
             type="button"
-            aria-label={card.game + " Lucky Box" + (card.price ? " · " + card.price : " · coming soon")}
+            aria-label={(card.category === "lite" ? card.title + " " + card.game : card.game + " Lucky Box") + (card.price ? " · " + card.price : " · coming soon")}
             className={styles.card}
             onPointerEnter={() => preloadDraw(card.category)}
             onPointerDown={() => preloadDraw(card.category)}

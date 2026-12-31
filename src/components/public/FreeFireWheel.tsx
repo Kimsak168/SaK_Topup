@@ -90,7 +90,7 @@ export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed
   const edgeY = -143 * Math.cos(half);
   const size = lite ? 52 : 64;
   const winner = prizes[index];
-  return <svg viewBox="-160 -162 320 322" role="img" aria-label={vip ? "Free Fire VIP lucky draw prize wheel" : lite ? "Free Fire Lite lucky draw prize wheel" : "Free Fire lucky draw prize wheel"} style={{ display: "block", width: "100%", height: "100%", maxHeight: "min(85vw, 430px)" }}>
+  return <svg viewBox="-160 -162 320 322" role="img" aria-label={vip ? "Free Fire VIP lucky draw prize wheel" : lite ? "កង់រង្វាន់កាតសំណាង Free Fire" : "Free Fire lucky draw prize wheel"} style={{ display: "block", width: "100%", height: "100%", maxHeight: "min(85vw, 430px)" }}>
     <defs>
       {["#063bc1", "#7c08bb"].map((color, i) => <radialGradient id={id+i} key={color}><stop stopColor={color}/><stop offset="1" stopColor={i ? "#380465" : "#03174d"}/></radialGradient>)}
       <radialGradient id={id+"jackpot"}><stop stopColor="#df260d"/><stop offset="1" stopColor="#630013"/></radialGradient>
