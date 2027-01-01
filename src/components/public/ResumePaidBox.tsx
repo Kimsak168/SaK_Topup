@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { Gift } from "lucide-react";
 import { fetchDrawJson } from "./drawRequest";
 
-type PendingBox = { orderNumber: string; category: string; remaining: number; paid: boolean };
+type SavedBox = { orderNumber: string; category: string; remaining: number };
 
 export function ResumePaidBox() {
-  const [boxes, setBoxes] = useState<PendingBox[]>([]);
+  const [boxes, setBoxes] = useState<SavedBox[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -28,7 +28,7 @@ export function ResumePaidBox() {
           if (typeof token === "string" && /^[a-f0-9]{64}$/.test(token)) tokens.add(token);
         } catch { /* The HttpOnly cookie may still be available. */ }
       }
-      const found = new Map<string, PendingBox>();
+      const found = new Map<string, SavedBox>();
       const check = async (checkoutToken?: string) => {
         const { response, data } = await fetchDrawJson("/api/free-fire-draw/checkout/check", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -36,21 +36,20 @@ export function ResumePaidBox() {
         });
         const pending = response.ok && data.success && data.paymentStatus === "PENDING";
         if (pending || response.status >= 500) retry = true;
-        if (response.ok && data.success && (pending || (data.isPaid && data.remainingBoxes > 0)) && data.orderNumber) {
+        if (response.ok && data.success && data.isPaid === true && data.remainingBoxes > 0 && data.orderNumber) {
           found.set(data.orderNumber, {
             orderNumber: data.orderNumber, category: data.boxType === "vip" || data.boxType === "lite" ? data.boxType : "free-fire",
-            remaining: data.remainingBoxes, paid: data.isPaid === true,
+            remaining: data.remainingBoxes,
           });
         }
       };
       const results = await Promise.allSettled([...tokens].map(check));
       if (results.some(result => result.status === "rejected")) retry = true;
-      if (!found.size) {
-        try {
-          const { data } = await fetchDrawJson("/api/free-fire-draw/checkout?boxType=standard", { cache: "no-store" });
-          if (data.hasGuestRecovery) await check();
-        } catch { retry = true; }
-      }
+      try {
+        const { response, data } = await fetchDrawJson("/api/free-fire-draw/checkout?boxType=standard", { cache: "no-store" });
+        if (response.status >= 500) retry = true;
+        if (data.hasGuestRecovery) await check();
+      } catch { retry = true; }
       running = false;
       if (!active) return;
       if (!retry || found.size) setBoxes([...found.values()]);
@@ -64,12 +63,14 @@ export function ResumePaidBox() {
     void refresh();
     window.addEventListener("pageshow", onPageShow);
     window.addEventListener("online", onReturn);
+    window.addEventListener("free-fire-checkout-updated", onReturn);
     document.addEventListener("visibilitychange", onReturn);
     return () => {
       active = false;
       clearTimeout(timer);
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("online", onReturn);
+      window.removeEventListener("free-fire-checkout-updated", onReturn);
       document.removeEventListener("visibilitychange", onReturn);
     };
   }, []);
@@ -79,10 +80,10 @@ export function ResumePaidBox() {
       className="my-3 flex items-center gap-3 rounded-2xl border border-amber-400/50 bg-slate-950 p-4 text-white shadow-lg" lang="km">
       <Gift aria-hidden="true" className="shrink-0 text-amber-300" />
       <div className="min-w-0 flex-1">
-        <strong className="block text-sm">{box.paid ? `បានបង់ប្រាក់រួច · នៅសល់ ${box.remaining} ប្រអប់` : "កំពុងរង់ចាំការបញ្ជាក់ទូទាត់"}</strong>
+        <strong className="block text-sm">បានបង់ប្រាក់រួច · នៅសល់ {box.remaining} ប្រអប់</strong>
         <span className="break-all text-xs text-slate-300">{box.orderNumber}</span>
       </div>
-      <span className="rounded-xl bg-amber-300 px-3 py-2 text-sm font-bold text-slate-950">{box.paid ? "បើកប្រអប់" : "ពិនិត្យការទូទាត់"}</span>
+      <span className="rounded-xl bg-amber-300 px-3 py-2 text-sm font-bold text-slate-950">បើកប្រអប់</span>
     </a>
   ));
 }

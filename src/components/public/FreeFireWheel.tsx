@@ -13,7 +13,9 @@ const storefrontProducts: Prize[] = [
 const [bundle, diamonds, weekly, monthly, weeklyLite] = storefrontProducts;
 const vipProducts: Prize[] = [
   { key: "diamonds-11500", label: "11,500 Diamonds", image: "/images/packages/ff-11500.webp" },
-  diamonds, weekly, bundle, monthly, weeklyLite,
+  { key: "diamonds-512", label: "512 Diamonds", image: diamonds.image },
+  weekly, bundle, monthly,
+  { ...weekly, key: "weekly-2", label: "Weekly ×2" },
 ];
 
 const liteProducts: Prize[] = [
@@ -30,40 +32,41 @@ export function wheelAngle(vip: boolean, lite: boolean, key: string, fallbackInd
   return -segment * 360 / products.length;
 }
 
-const lapMs = 720;
 export function startWheel(rotor: SVGGElement) {
-  // Accelerate from rest to one lap per 720ms, then coast until the server responds.
-  const rampMs = 240;
+  const lapMs = 1600;
+  const rampMs = 800;
   const rampAngle = 180 * rampMs / lapMs;
-  const ramp = rotor.animate([
-    { transform: "rotate(0deg)" },
-    { transform: `rotate(${rampAngle}deg)` },
-  ], { duration: rampMs, easing: "cubic-bezier(.33,0,.67,.34)" });
-  const waiting = rotor.animate([
-    { transform: `rotate(${rampAngle}deg)` },
-    { transform: `rotate(${rampAngle + 360}deg)` },
-  ], { delay: rampMs, duration: lapMs, iterations: Infinity });
-  let active = waiting;
+  const pictures = Array.from(rotor.querySelectorAll<SVGGElement>("[data-wheel-picture]"));
+  // Counter-rotate the artwork on the same timeline so it stays upright.
+  function rotate(from: number, to: number, options: KeyframeAnimationOptions) {
+    return [rotor, ...pictures].map((element, index) => {
+      const direction = index === 0 ? 1 : -1;
+      return element.animate([
+        { transform: `rotate(${direction * from}deg)` },
+        { transform: `rotate(${direction * to}deg)` },
+      ], options);
+    });
+  }
+  const ramp = rotate(0, rampAngle, { duration: rampMs, easing: "cubic-bezier(.3333,0,.6667,.3333)" });
+  const coast = rotate(rampAngle, rampAngle + 360, { delay: rampMs, duration: lapMs, iterations: Infinity });
+  let landing: Animation[] = [];
   return {
     cancel() {
-      ramp.cancel();
-      active.cancel();
+      for (const animation of [...ramp, ...coast, ...landing]) animation.cancel();
     },
     async land(target: number) {
-      await ramp.finished;
-      const progress = waiting.effect?.getComputedTiming().progress ?? 0;
+      await ramp[0].finished;
+      const progress = coast[0].effect?.getComputedTiming().progress ?? 0;
       const current = rampAngle + progress * 360;
-      const distance = 720 + (target - current + 1080) % 360;
-      waiting.cancel();
-      active = rotor.animate([
-        { transform: `rotate(${current}deg)` },
-        { transform: `rotate(${current + distance}deg)` },
-      ], {
+      // Keep the braking distance between one and two laps, even after a slow response.
+      const distance = 360 + ((target - current) % 360 + 360) % 360;
+      landing = rotate(current, current + distance, {
         duration: distance * lapMs / 180,
-        easing: "cubic-bezier(.5,1,.7,1)",
+        easing: "cubic-bezier(.4,.8,.6,1)",
         fill: "forwards",
       });
-      await active.finished;
+      for (const animation of coast) animation.cancel();
+      await landing[0].finished;
     },
   };
 }
@@ -83,8 +86,8 @@ export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed
   const index = prizes.findIndex(prize => prize.key === winningKey);
   const previewIndex = products.findIndex(product => product.key === winningKey);
   const winningSegment = previewIndex >= 0 ? previewIndex : index % count;
-  const angle = index < 0 ? 0 : -winningSegment * step;
-  const correction = angle < -180 ? -360 - angle : -angle;
+  const angle = winningSegment < 0 ? 0 : -winningSegment * step;
+  const correction = -angle;
   const half = step * Math.PI / 360;
   const edgeX = 143 * Math.sin(half);
   const edgeY = -143 * Math.cos(half);
@@ -101,17 +104,26 @@ export function FreeFireWheel({ vip = false, lite = false, prizes = [], revealed
     <g ref={rotorRef} style={{ transform: `rotate(${angle}deg)`, transformOrigin: "0 0" }}>
       <circle r="143" fill={`url(#${id}0)`}/>
       {Array.from({ length: count }, (_, i) => {
-        const prize = revealed && winningSegment === i ? winner : products[i];
+        const product = products[i];
+        const prize = revealed && winningSegment === i && winner
+          ? { ...winner, image: winner.image || product.image }
+          : product;
         const jackpot = vip && prize?.key === "diamonds-11500";
         return <g key={i} transform={`rotate(${i*step})`}>
         {<path d={`M0 0 L${-edgeX} ${edgeY} A143 143 0 0 1 ${edgeX} ${edgeY} Z`} fill={`url(#${id}${vip && i === 0 ? "jackpot" : vip && i === 3 ? 0 : vip && i >= 4 ? (i+1)%2 : i%2})`} stroke="#ffc24d" strokeWidth="1.7"/>}
         <g transform={`translate(0,-95) rotate(${-i*step})`}>
-          <g style={{ transform: `rotate(${correction}deg)`, transition: winningKey && !revealed ? "transform 600ms ease-out" : "none" }}>
+          <g data-wheel-picture="" style={{ transform: `rotate(${correction}deg)` }}>
           {jackpot ? <>
             <image href={prize.image || vipProducts[0].image || undefined} x="-32" y="-27" width="64" height="44"/>
             <text textAnchor="middle" fill="#ffe276" stroke="#301206" strokeWidth="1.8" paintOrder="stroke" fontWeight="900">
               <tspan x="0" y="26" fontSize="15">11,500</tspan>
               <tspan x="0" y="37" fontSize="9">DIAMONDS</tspan>
+            </text>
+          </> : vip && (prize?.key === "weekly-2" || prize?.key === "diamonds-512") ? <>
+            <image href={prize.image || undefined} x="-31" y="-36" width="62" height="54"/>
+            <text textAnchor="middle" stroke="#10132b" strokeWidth="2" paintOrder="stroke" fontWeight="900">
+              <tspan x="0" y="23" fill="#ffe276" fontSize="16">{prize.key === "weekly-2" ? "×2" : "512"}</tspan>
+              <tspan x="0" y="35" fill="white" fontSize="10">{prize.key === "weekly-2" ? "WEEKLY" : "DIAMONDS"}</tspan>
             </text>
           </> : prize ? <>
           {prize.image && <image href={prize.image} x={-size/2} y={-size*.62} width={size} height={size}/>}

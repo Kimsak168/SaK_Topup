@@ -4317,12 +4317,8 @@
     --glow-delay: 800ms;
   }
 
-  .artDrawGrid[data-picking] .pickCard {
+  .artDrawGrid[data-picking] .classicBack {
     animation: traceCard 1600ms ease-in-out calc(960ms + var(--glow-delay)) infinite;
-  }
-
-  .artDrawGrid[data-picking]:focus-within .pickCard {
-    animation: none;
   }
 
   .artDrawCard[data-highlighted]:not([data-revealed]) .classicBack img {
@@ -4341,8 +4337,8 @@
 }
 
 @keyframes traceCard {
-  0%, 28%, 100% { box-shadow: inset 0 0 0 1px transparent; }
-  12% { box-shadow: inset 0 0 0 2px #ffd56b, inset 0 0 32px #ffaf2259; }
+  0%, 32%, 100% { box-shadow: inset 0 0 0 1px transparent; }
+  8%, 20% { box-shadow: inset 0 0 0 3px #ffd56b, inset 0 0 48px #ffaf2266; }
 }
 
 @keyframes cardPulse {

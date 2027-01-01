@@ -986,8 +986,30 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
           ? baseCards
           : [...baseCards.slice(0, 3), wonCard];
         if (classicBox) {
+          if (cardIndex !== undefined) {
+            const order = [0, 1, 3, 2];
+            const start = order.indexOf(cardIndex);
+            let stop = start;
+            // Rotate the reveal position only. The server already selected the reward.
+            try {
+              const key = "riel-free-fire-last-card";
+              const previous = sessionStorage.getItem(key);
+              if (previous !== null && /^[0-3]$/.test(previous)) stop = (Number(previous) + 1) % 4;
+              sessionStorage.setItem(key, String(stop));
+            } catch { /* Use the tapped position when storage is unavailable. */ }
+            if (!skipOpening) {
+              const steps = 8 + (stop - start + 4) % 4;
+              for (let step = 0; step < steps; step++) {
+                if (!animationRef.current) return;
+                setSelectedCard(order[(start + step) % 4]);
+                await new Promise(resolve => window.setTimeout(resolve, 95 + 210 * (step / steps) ** 3));
+              }
+            }
+            if (!animationRef.current) return;
+            setSelectedCard(order[stop]);
+          }
           setRevealedKey(won.rewardKey);
-          // Only mount the other card faces after the winning flip has finished.
+          // Let the winning card finish flipping before showing its receipt.
           await new Promise(resolve => window.setTimeout(resolve, skipOpening ? 400 : 900));
           if (!animationRef.current) return;
           setEntry(won);
@@ -1049,6 +1071,22 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
       }
     }
   };
+
+  useEffect(() => {
+    if (paidCheckout && !isZoneGame && recoveredOrderNumber) {
+      window.dispatchEvent(new Event("free-fire-checkout-updated"));
+    }
+  }, [paidCheckout, isZoneGame, recoveredOrderNumber, paymentReady, remainingBoxCount]);
+
+  const autoStartedVipOrder = useRef("");
+  useEffect(() => {
+    const order = recoveredOrderNumber || checkoutToken;
+    if (!paidCheckout || !usesPrizeWheel || activeBoxType !== "vip" || !paymentReady ||
+      checkoutBusy || showPayment || entering || entry || !remainingBoxCount ||
+      !order || autoStartedVipOrder.current === order) return;
+    autoStartedVipOrder.current = order;
+    void handleEnter();
+  });
 
   // The QR modal owns polling while visible. Keep the same order recoverable
   // after a bank-app return, a reload or closing the payment overlay.
@@ -1274,11 +1312,11 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
         : selectFreeFireCataloguePackages(catalogueSource, storePackages, activeBoxType);
 
   // A saved order can win a package outside today's public gallery.
-  const reelCards = useMemo(() => {
-    const winner = rewardCards.find(item => item.key === (entering ? caseWinningKey : entry?.rewardKey));
-    if (!winner || publicPackages.some(item => item.key === winner.key)) return publicPackages;
-    return [...publicPackages.slice(0, 9), winner];
-  }, [publicPackages, rewardCards, entering, caseWinningKey, entry?.rewardKey]);
+  const activeWinKey = entering ? caseWinningKey : entry?.rewardKey;
+  const winningReward = rewardCards.find(item => item.key === activeWinKey);
+  const reelCards = winningReward && !publicPackages.some(item => item.key === winningReward.key)
+    ? [...publicPackages.slice(0, 9), winningReward]
+    : publicPackages;
   const dialogPayment = preparingQr ? {
     isLoading: true, transactionId: "generating", orderNumber: "",
     amount: boxPrice * Number(boxQuantity), currency: "USD",
@@ -1291,11 +1329,10 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
 
   const showFireCatalogue = !isZoneGame && giftStage && rewardCards.length === 1;
   const showMagicChessPoster = isMagicChess && paidCheckout && !paidReveal && !entry && casePhase === "idle";
-  const artDrawCards = useMemo(() => {
+  function getArtDrawCards() {
     const base = publicPackages.slice(0, 4);
-    const activeWinKey = entering ? caseWinningKey : entry?.rewardKey;
     if (!activeWinKey) return base;
-    const winner = rewardCards.find(item => item.key === activeWinKey) ?? {
+    const winner = winningReward ?? {
       key: activeWinKey,
       label: entry?.rewardLabel || labels[activeWinKey] || activeWinKey,
       image: publicPackageImage({ key: activeWinKey, label: entry?.rewardLabel || activeWinKey, image: null }, storePackages),
@@ -1306,7 +1343,8 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
       return previews;
     }
     return base.some(item => item.key === activeWinKey) ? base : [...base.slice(0, 3), winner];
-  }, [publicPackages, entering, caseWinningKey, entry, rewardCards, labels, storePackages, classicBox, selectedCard]);
+  }
+  const artDrawCards = getArtDrawCards();
   const savedFireResult = modalMode && fullBoxOpening && Boolean(entry) && !entering;
   const caseBoxImage = isMlbb
     ? MLBB_BOX.chest
@@ -1352,7 +1390,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
         )}
         {paidReveal && !showFirePoster && !showMlbbPoster && !showMagicChessPoster && <section className={styles.singleDraw} data-single-draw="true" aria-label="Draw one reward" aria-busy={entering}>
           {classicBox && (!entry || selectedCard !== null) && <p role="status" lang="km">
-            {visibleWinnerKey ? "អ្នកឈ្នះរង្វាន់នៅលើកាតដែលអ្នកបានជ្រើសរើស" : entering ? "កំពុងបើកកាត…" : "សូមជ្រើសរើសកាតមួយ ដើម្បីទទួលរង្វាន់"}
+            {visibleWinnerKey ? "អ្នកឈ្នះរង្វាន់ហើយ!" : entering ? "កំពុងចាប់រង្វាន់…" : "ប៉ះកាតណាមួយដើម្បីចាប់រង្វាន់"}
           </p>}
           {classicBox && entry && selectedCard === null ? (
             <div className={styles.drawWindow} data-reward={entry.rewardKey}>
@@ -1375,7 +1413,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
             {artDrawCards.map((reward, index) => {
               const chosen = classicBox && selectedCard === index;
               const isRevealed = classicBox
-                ? Boolean(visibleWinnerKey && (chosen || entry))
+                ? Boolean(visibleWinnerKey && chosen)
                 : visibleWinnerKey === reward.key;
               const isHighlighted = classicBox ? chosen : entering && highlightedKey === reward.key;
               return (
