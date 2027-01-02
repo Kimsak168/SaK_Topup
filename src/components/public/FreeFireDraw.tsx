@@ -569,8 +569,19 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
   const [checkoutEnded, setCheckoutEnded] = useState(false);
   const [paidRewards, setPaidRewards] = useState<DrawReward[] | null>(null);
   const [casePhase, setCasePhase] = useState<CasePhase>("idle");
-  const classicBox = game === "free-fire" && activeBoxType === "standard";
+  const classicBox = game === "free-fire" && activeBoxType !== "lite";
   const [selectedCard, setSelectedCard] = useState<number | null>(null);
+  const cardGridRef = useRef<HTMLDivElement>(null);
+  const canPickCard = classicBox && paymentReady && !entering && !entry && !checkoutBusy && remainingBoxCount !== 0;
+  useEffect(() => {
+    if (!canPickCard || modalMode) return;
+    const grid = cardGridRef.current;
+    if (!grid) return;
+    const bounds = grid.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+      grid.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+  }, [canPickCard, modalMode]);
   const usesPrizeWheel = game === "free-fire" && !classicBox;
   const rotorRef = useRef<SVGGElement>(null);
   const spinRef = useRef<ReturnType<typeof startWheel> | null>(null);
@@ -986,28 +997,6 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
           ? baseCards
           : [...baseCards.slice(0, 3), wonCard];
         if (classicBox) {
-          if (cardIndex !== undefined) {
-            const order = [0, 1, 3, 2];
-            const start = order.indexOf(cardIndex);
-            let stop = start;
-            // Rotate the reveal position only. The server already selected the reward.
-            try {
-              const key = "riel-free-fire-last-card";
-              const previous = sessionStorage.getItem(key);
-              if (previous !== null && /^[0-3]$/.test(previous)) stop = (Number(previous) + 1) % 4;
-              sessionStorage.setItem(key, String(stop));
-            } catch { /* Use the tapped position when storage is unavailable. */ }
-            if (!skipOpening) {
-              const steps = 8 + (stop - start + 4) % 4;
-              for (let step = 0; step < steps; step++) {
-                if (!animationRef.current) return;
-                setSelectedCard(order[(start + step) % 4]);
-                await new Promise(resolve => window.setTimeout(resolve, 95 + 210 * (step / steps) ** 3));
-              }
-            }
-            if (!animationRef.current) return;
-            setSelectedCard(order[stop]);
-          }
           setRevealedKey(won.rewardKey);
           // Let the winning card finish flipping before showing its receipt.
           await new Promise(resolve => window.setTimeout(resolve, skipOpening ? 400 : 900));
@@ -1022,7 +1011,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
           setEntry(won);
           setShowResult(true);
         } else if (usesPrizeWheel) {
-          const target = wheelAngle(activeBoxType === "vip", activeBoxType === "lite", won.rewardKey,
+          const target = wheelAngle(false, true, won.rewardKey,
             rewardCards.findIndex(card => card.key === won.rewardKey));
           await spinRef.current?.land(target);
           if (!animationRef.current) return;
@@ -1077,16 +1066,6 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
       window.dispatchEvent(new Event("free-fire-checkout-updated"));
     }
   }, [paidCheckout, isZoneGame, recoveredOrderNumber, paymentReady, remainingBoxCount]);
-
-  const autoStartedVipOrder = useRef("");
-  useEffect(() => {
-    const order = recoveredOrderNumber || checkoutToken;
-    if (!paidCheckout || !usesPrizeWheel || activeBoxType !== "vip" || !paymentReady ||
-      checkoutBusy || showPayment || entering || entry || !remainingBoxCount ||
-      !order || autoStartedVipOrder.current === order) return;
-    autoStartedVipOrder.current = order;
-    void handleEnter();
-  });
 
   // The QR modal owns polling while visible. Keep the same order recoverable
   // after a bank-app return, a reload or closing the payment overlay.
@@ -1383,7 +1362,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
           <div className={classicBox ? styles.giftStage : styles.singlePosterStage} data-gift-stage="true">
             <div className={classicBox ? styles.giftPoster : styles.singlePosterBox}>
               {classicBox
-                ? <Image src="/images/lucky-draw/free-fire-gift-box.webp" width={340} height={408} alt="Free Fire Lucky Box" className="h-full w-full object-contain" priority />
+                ? <Image src={activeBoxType === "vip" ? "/images/lucky-draw/free-fire-vip-gift-box.webp" : "/images/lucky-draw/free-fire-gift-box.webp"} width={340} height={408} alt={localizedBoxName} className="h-full w-full object-contain" priority />
                 : <LuckyDrawPoster category={currentCategory} transparentBackground />}
             </div>
           </div>
@@ -1399,16 +1378,15 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
               </div>
             </div>
           ) : usesPrizeWheel ? <FreeFireWheel
-            lite={activeBoxType === "lite"}
-            vip={activeBoxType === "vip"}
+            lite
             prizes={rewardCards.some(card => card.key === (caseWinningKey || entry?.rewardKey)) || !(caseWinningKey || entry)
               ? rewardCards
               : [...rewardCards, ...artDrawCards.filter(card => card.key === (caseWinningKey || entry?.rewardKey))]}
             winningKey={entering ? caseWinningKey : entry?.rewardKey}
             revealed={Boolean(entry) && !entering}
             rotorRef={rotorRef}
-          /> : <div className={styles.artDrawGrid} data-classic={classicBox || undefined}
-            data-picking={classicBox && !entering && !entry && !checkoutBusy && remainingBoxCount !== 0 || undefined}
+          /> : <div ref={cardGridRef} className={styles.artDrawGrid} data-classic={classicBox || undefined}
+            data-picking={canPickCard || undefined}
             data-has-winner={Boolean(visibleWinnerKey) || undefined}>
             {artDrawCards.map((reward, index) => {
               const chosen = classicBox && selectedCard === index;
@@ -1426,7 +1404,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
                 >
                   {classicBox && !isRevealed && <button type="button" className={styles.pickCard}
                     aria-label={t("Choose card", "ជ្រើសរើសកាត") + " " + (index + 1)}
-                    disabled={entering || checkoutBusy || remainingBoxCount === 0}
+                    disabled={!canPickCard}
                     onClick={() => void handleEnter(false, index)} />}
                   <div className={styles.artDrawInner}>
                     <div className={classicBox ? styles.classicBack : styles.cardBack} data-card-back="true" aria-hidden={isRevealed}>
@@ -1491,7 +1469,7 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
                   : `បានទទួលការទូទាត់។ នៅសល់ ${remainingBoxCount} ប្រអប់។`}
             </p>
           )}
-          {!classicBox && !entry && <button type="button" className={styles.enterButton} onClick={() => void handleEnter()} disabled={entering || checkoutBusy || remainingBoxCount === 0} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Gift size={18} />}{activeBoxType === "vip" ? t(entering ? "Drawing…" : "Spin the VIP wheel", entering ? "កំពុងបង្វិល…" : "បង្វិលកង់សំណាង VIP") : entering ? "កំពុងបើក…" : "បើកប្រអប់"}</button>}
+          {!classicBox && !entry && <button type="button" className={styles.enterButton} onClick={() => void handleEnter()} disabled={entering || checkoutBusy || remainingBoxCount === 0} lang="km">{entering ? <LoaderCircle className={styles.spinIcon} size={18} /> : <Gift size={18} />}{entering ? "កំពុងបើក…" : "បើកប្រអប់"}</button>}
           {fullBoxOpening && !entry && !entering && (
             <button type="button" className={styles.instantOpening} onClick={() => void handleEnter(true)} disabled={checkoutBusy || remainingBoxCount === 0}>
               បើកដោយគ្មានចលនា
