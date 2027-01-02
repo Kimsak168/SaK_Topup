@@ -1403,13 +1403,14 @@ function FreeFireDrawContent({ resumeOrder, recoveryToken, modalMode = false, sa
                   aria-label={classicBox ? undefined : isRevealed ? reward.label : "Riel Topup mystery reward"}
                 >
                   {classicBox && !isRevealed && <button type="button" className={styles.pickCard}
-                    aria-label={t("Choose card", "ជ្រើសរើសកាត") + " " + (index + 1)}
+                    lang="km" aria-label={"បើកប្រអប់ " + (index + 1)}
                     disabled={!canPickCard}
                     onClick={() => void handleEnter(false, index)} />}
                   <div className={styles.artDrawInner}>
                     <div className={classicBox ? styles.classicBack : styles.cardBack} data-card-back="true" aria-hidden={isRevealed}>
                       {!classicBox && <span className={styles.cardShimmer} aria-hidden="true" />}
                       <Image src="/images/riel-emblem-logo.webp" alt={classicBox ? "" : "Riel Topup mystery reward"} width={classicBox ? 76 : 110} height={classicBox ? 76 : 110} priority />
+                      {classicBox && <span className={styles.cardPrompt} lang="km" aria-hidden="true">បើកប្រអប់</span>}
                     </div>
                     {isRevealed && <div className={styles.artDrawFace} aria-hidden={!isRevealed}>
                       {(!classicBox || chosen) && <span className={styles.winnerGlow} aria-hidden="true" />}
